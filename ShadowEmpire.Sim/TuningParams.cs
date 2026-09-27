@@ -42,42 +42,6 @@ namespace ShadowEmpire.Sim
         public float W2_Modulation = 0.5f;
 
         // ====================================================================
-        // §15.4 反应矩阵 · 体制原型调制系数（R5-C S-3 · 2026-09-22 port）
-        //
-        // 下沉理由（公理 1 / ADR-0002 D1）：这三个原型的调制系数此前**写死在
-        // §15.4 参考实现的 GetAxisModulation 代码常量里**，是 §六.2 三处镜像
-        // （文档 / node 复算 / C#）里唯一没有 JSON 权威源的一份。本 port 把它们
-        // 搬进 tuning JSON。
-        //
-        // ★ 浪潮型（Wave）= §16.5 封圣公式的载体，**必须保持 1.0**：
-        //     净Δ(主战) = −40 + 20 + k × 58.0125   （南郑基线）
-        //   若这里给 LossMul/HawkVacMul 任何非 1 的缩放，净Δ 的符号翻转点
-        //   就不再是 §16.5 的 k* ≈ 0.3448 —— H23（舆论准备杠杆）与 H30（k* 定位）
-        //   会**同时失效**，而这两条正是 R5-C 跑场的验收对象（T-1 / R-2 / R-4）。
-        //   历史留痕：2026-09-22 前此处为 LossMul=0.4 / HawkVacMul=1.5，
-        //   使南郑净Δ 恒 ≥ +14（永不翻转），与 §16.5 表 + r5_recalc.js 直接冲突。
-        // ====================================================================
-        public float ModWaveLossMul = 1.0f;
-        public float ModWaveHawkVacMul = 1.0f;
-        public float ModWaveDoveVacMul = 1.0f;
-        public float ModWaveFengShengMul = 1.0f;
-
-        // 枢轴型 = "斩首即转向"：无封圣效应（§15.4 表 · 封圣列 0）
-        public float ModPivotalLossMul = 1.0f;
-        public float ModPivotalHawkVacMul = 1.0f;
-        public float ModPivotalDoveVacMul = 1.0f;
-        public float ModPivotalFengShengMul = 0.0f;
-
-        // 联席型 = "政策摇摆 2-4 tick"：议会拉择 → 单次冲击被摊薄
-        // ⚠️ [PLACEHOLDER·R5] 这三项是**当前唯一没有文档数值来源**的一行
-        //   （§15.4 表只给"摇摆"的定性描述，§16.5 只给浪潮型基线）。
-        //   保留现有校准值以免推翻既有 H22 判定；口径统一登记为待裁定项。
-        public float ModCoalitionLossMul = 0.025f;
-        public float ModCoalitionHawkVacMul = 0.0f;
-        public float ModCoalitionDoveVacMul = 0.0f;
-        public float ModCoalitionFengShengMul = 0.0f;
-
-        // ====================================================================
         // ADR-0006 D3/D8 · 投递层参数表（2026-09-25 桥实现落地）
         //
         // 归口理由（公理 1 / ADR-0002 D1）：渠道延迟与保真度是**数值**，
@@ -106,98 +70,6 @@ namespace ShadowEmpire.Sim
         // ====================================================================
         public AlienationTuning Alienation;
 
-        
-        // ====================================================================
-        // v0.53.1 #30 派系分歧触发器（2026-09-23 W4-2 落地）
-        // §15.6 链式传播新增"派系内分歧"通道 + §20 少壮派 + §16.4 联动
-        //   分裂概率 = min(基础概率 + 事件冲击 × 派系凝聚力倒数, 30%)
-        //   基础概率 = 0.05 · 事件冲击 = 0.10-0.20 · 上限 = 30%
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        public float FactionSplitBaseProb = 0.05f;
-        public float FactionSplitEventShock_Min = 0.10f;
-        public float FactionSplitEventShock_Max = 0.20f;
-        public float FactionSplitMaxProb = 0.30f;
-        public float FactionCohesionHistoryWeight = 0.3f;
-        public float FactionCohesionExperienceWeight = 0.4f;
-        public float FactionCohesionLeaderWeight = 0.3f;
-        public float FactionAlignmentThreshold_High = 0.6f;
-        public float FactionAlignmentThreshold_Low = 0.4f;
-        public float FactionYoungMainstreamRatio = 0.7f;
-        public float FactionYoungBreakawayRatio = 0.3f;
-
-        // ====================================================================
-        // v0.53.2 #31 经济半殖民机制（2026-09-23 W4-2 落地）
-        // §8.5 半殖民指数 + §15.4 economic_dependence 冲击类型
-        //   半殖民指数 = 0.3×关税 + 0.3×租界 + 0.2×洋行 + 0.2×外资（Q9-A 拍板锁定）
-        //   上限 = 0.8 · 触发 = 0.5 · 持续 = 3 tick · 反应强度上限 = 0.7
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        public float SemiColonialWeight_TariffAutonomy = 0.3f;
-        public float SemiColonialWeight_ConcessionArea = 0.3f;
-        public float SemiColonialWeight_ForeignFirm = 0.2f;
-        public float SemiColonialWeight_ForeignCapital = 0.2f;
-        public float SemiColonialMaxIndex = 0.8f;
-        public float SemiColonialTriggerThreshold = 0.5f;
-        public int SemiColonialMinSustainedTicks = 3;
-        public float SemiColonialReactionStrengthCap = 0.7f;
-        public float SemiColonialTariffFormulaCoeff = 0.8f;   // 反应强度公式外资权重
-        public float SemiColonialForeignCapitalFormulaCoeff = 0.2f;
-        public float SemiColonialHawkVacMul = 0f;            // 经济依赖不产生主战真空
-        public float SemiColonialDoveVacMul = 0.8f;          // 主和派真空系数
-
-        // ====================================================================
-        // v0.53.3 #32 列强多极化补丁（2026-09-23 W4-2 落地）
-        // §16.4.2 苍狼内部 5 派系层（东陲/瀚海/西洋/南洋/内陆 · Q10-A 拍板）
-        // §16.4.6 第 5 类派系"列强利益集团" + §15.7 列强利益分化 AI 行为
-        //   反制概率 = 力量对比 × 0.4 + 本土压力 × 0.6 · 下限 0.3 上限 0.5（Q10-A 拍板锁定）
-        //   5 派制衡稳态判据：任一派系 < 50% + 力量对比 ≥ 0.3
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        public float LeaguePowerBaseContribution = 0f;
-        public float LeaguePowerEconomicWeight = 0.4f;
-        public float LeaguePowerMilitaryWeight = 0.3f;
-        public float LeaguePowerDiplomaticWeight = 0.3f;
-        public float CounterProbabilityPowerRatioWeight = 0.4f;
-        public float CounterProbabilityLocalPressureWeight = 0.6f;
-        public float CounterProbabilityMin = 0.3f;
-        public float CounterProbabilityMax = 0.5f;
-        public float MaxSingleFactionRatio = 0.5f;
-        public float MinBalanceRatio = 0.3f;
-        public float MaxBalanceRatio = 0.7f;
-        public float CanguPolicyModifierScale = 0.4f;
-
-        // ====================================================================
-        // v0.53.5 #34 历史质感剧本库（2026-09-23 W4-2 落地 · 最小可用实现）
-        // §19 第五幕 1936 西安事变 + §19 附录 B 7 节点 = 8 节点（Q12-A 拍板）
-        //   触发 = (历史背景匹配) AND (玩家可做动作 ≥ 3) AND (涌现复杂度 ≥ 中)
-        //   上限 = 8 · 下限 = 0 · 玩家决策空间保护（至少 3 个动作可用）
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        public int ScriptNodeCount_Core = 1;        // 第五幕（西安事变）
-        public int ScriptNodeCount_AppendixB = 7;   // 附录 B 节点数
-        public int ScriptNodeTotalCount = 8;        // 总节点数（Q12-A 拍板锁定）
-        public int ScriptPlayerDecisionMin = 3;     // 玩家决策空间下限（公理 6）
-        public float ScriptTriggerMinComplexity_Level = 2f;  // 中=2, 高=3, 低=1
-        public int ScriptTriggerFrequencyPerRun_High = 1;
-        public int ScriptTriggerFrequencyPerRun_Medium = 2;
-        public int ScriptTriggerFrequencyPerRun_Low = 3;
-
-        // ====================================================================
-        // §15.5 动态人物生成器（R5-C S-5 · 2026-09-22 port）
-        //
-        //   能力 = clamp(基准 ± 随机方差, 下限 = f(稳定度), 上限 = f(人才储备))
-        // §15.5 原文只给函数形式，不给数值 → 以下 5 项全部是 [PLACEHOLDER·R5]，
-        // 已登记在 PLACEHOLDER_Table.md（R5-C 批次）。
-        // ====================================================================
-        public float PersonAbilityBaseline = 50.0f;
-        public float PersonAbilitySpread = 15.0f;
-        public float PersonStabilityFloorCoef = 0.5f;
-        public float PersonTalentCeiling = 90.0f;
-        public float PersonVoidStabilityThreshold = 20.0f;
-        public float PersonRelationProbability = 0.5f;
-        public float PersonSecondaryTemplateProbability = 0.3333f;
-
         // ====================================================================
         // 2026-09-20 解耦修订：DefaultTuningPath 已删除
         //
@@ -208,56 +80,6 @@ namespace ShadowEmpire.Sim
         // 《暗流涅槃》的布局，不是引擎的属性）。解耦后路径由游戏层通过
         // IGameDataPaths 注入，引擎只调用 JsonLoader.LoadTuning(path)。
         // ====================================================================
-
-        // ====================================================================
-        // §二十二 v0.5 传播引擎 + 紧急会议 + VIP 决策 + 类型转变（2026-09-23 W4-1 全 A 拍板）
-        // §一 4 类 × 4 途径 × 距离衰减 + §二 紧急会议 + §三 VIP 决策 + §四 类型转变
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        // 传播类型权重（Q5-A）
-        public float PropagationTypePublicOpinion = 0.3f;
-        public float PropagationTypeEconomy = 0.7f;
-        public float PropagationTypeMilitary = 0.5f;
-        public float PropagationTypeIntelligence = 0.4f;
-        // 传播途径权重（Q5-A）
-        public float PropagationChannelInterpersonal = 0.9f;
-        public float PropagationChannelIntelligence = 0.7f;
-        public float PropagationChannelLeadership = 0.5f;
-        public float PropagationChannelPublic = 0.3f;
-        // 距离衰减（Q6-A）
-        public float DistanceBaseDecay = 0.5f;
-        public float DistanceScaleKm = 100f;
-        // 紧急会议（Q7-A）
-        public int EmergencyMeetingMaxPerTick = 1;
-        public int EmergencyMeetingCooldownTicks = 3;
-        // VIP 决策（Q8-A）
-        public int VipDecisionMaxPerTick = 3;
-        // 类型转变基础率（§四）
-        public float TypeBaseRate_PublicOpinion = 0.05f;
-        public float TypeBaseRate_Economy = 0.07f;
-        public float TypeBaseRate_Military = 0.04f;
-        public float TypeBaseRate_Intelligence = 0.03f;
-        public float TypeSupportDeltaMaxTicks = 10f;
-        public float TypeSupportDeltaTriggerThreshold = 0.3f;
-
-        // ====================================================================
-        // D11 集团反馈延迟 + 副作用队列 + 派系间反弹（2026-09-23 §14 评审单 8/8 全 A 拍板）
-        // §15.5 人物生成器扩展 + §16.4.6 家族双层 + §6.1/§5.7 暗援代理人 + §20 派系延伸
-        // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
-        // ====================================================================
-        // Q5-A 副作用队列封顶
-        public int SideEffectQueueMaxSize = 15;
-        // Q6-A 集团姿态 clamp
-        public float GroupStanceClampMin = -100f;
-        public float GroupStanceClampMax = 100f;
-        // Q7-A 派系间反弹方向（单向一次）
-        public float FactionCascadePragmatistToDoctrine = 0.5f;
-        // Q4-B 集团反馈延迟（6-12 tick 随机）
-        public int GroupFeedbackDelayMin = 6;
-        public int GroupFeedbackDelayMax = 12;
-        // D11 暗援代理人
-        public int CovertAgentMaxPerFaction = 3;
-        public float CovertAgentSkillBase = 0.5f;
     }
 
     /// <summary>

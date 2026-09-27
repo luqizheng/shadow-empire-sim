@@ -167,29 +167,6 @@ namespace ShadowEmpire.Sim
                 PosWeight_Staff = (float)GetDouble(t, "posWeightStaff", 0.8),
                 PublicOpinionCoef = (float)GetDouble(t, "publicOpinionCoef", 0.4),
 
-                // ---- §15.4 反应矩阵 · 体制原型调制（R5-C S-3）----
-                ModWaveLossMul = (float)GetDouble(t, "modWaveLossMul", 1.0),
-                ModWaveHawkVacMul = (float)GetDouble(t, "modWaveHawkVacMul", 1.0),
-                ModWaveDoveVacMul = (float)GetDouble(t, "modWaveDoveVacMul", 1.0),
-                ModWaveFengShengMul = (float)GetDouble(t, "modWaveFengShengMul", 1.0),
-                ModPivotalLossMul = (float)GetDouble(t, "modPivotalLossMul", 1.0),
-                ModPivotalHawkVacMul = (float)GetDouble(t, "modPivotalHawkVacMul", 1.0),
-                ModPivotalDoveVacMul = (float)GetDouble(t, "modPivotalDoveVacMul", 1.0),
-                ModPivotalFengShengMul = (float)GetDouble(t, "modPivotalFengShengMul", 0.0),
-                ModCoalitionLossMul = (float)GetDouble(t, "modCoalitionLossMul", 0.025),
-                ModCoalitionHawkVacMul = (float)GetDouble(t, "modCoalitionHawkVacMul", 0.0),
-                ModCoalitionDoveVacMul = (float)GetDouble(t, "modCoalitionDoveVacMul", 0.0),
-                ModCoalitionFengShengMul = (float)GetDouble(t, "modCoalitionFengShengMul", 0.0),
-
-                // ---- §15.5 动态人物生成器（R5-C S-5）----
-                PersonAbilityBaseline = (float)GetDouble(t, "personAbilityBaseline", 50.0),
-                PersonAbilitySpread = (float)GetDouble(t, "personAbilitySpread", 15.0),
-                PersonStabilityFloorCoef = (float)GetDouble(t, "personStabilityFloorCoef", 0.5),
-                PersonTalentCeiling = (float)GetDouble(t, "personTalentCeiling", 90.0),
-                PersonVoidStabilityThreshold = (float)GetDouble(t, "personVoidStabilityThreshold", 20.0),
-                PersonRelationProbability = (float)GetDouble(t, "personRelationProbability", 0.5),
-                PersonSecondaryTemplateProbability = (float)GetDouble(t, "personSecondaryTemplateProbability", 0.3333),
-
                 // ---- ADR-0006 D3/D8 投递层参数表（2026-09-25 桥实现落地）----
                 Delivery = LoadDeliveryTable(t),
 

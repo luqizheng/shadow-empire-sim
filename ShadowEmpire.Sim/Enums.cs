@@ -53,16 +53,4 @@ namespace ShadowEmpire.Sim
         WorldAutonomy,
         SimEngineTrigger
     }
-
-    /// <summary>
-    /// ⚠️ 孤儿枚举（2026-09-27 · 承 ADR-0002）：领域模块整体下沉宿主域层
-    /// （<c>Nirvana.Core.Domain</c>）后，本枚举在引擎内**已无消费者**。
-    /// 保留不删以免牵动 <see cref="EventSkeleton"/> 的序列化面；孤儿清理另立项。
-    /// </summary>
-    public enum PropagationMode
-    {
-        Ripple,
-        Resonance,
-        Chain
-    }
 }

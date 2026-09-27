@@ -64,7 +64,7 @@
 
 - `SimRNG.cs` **[核心]** — **SimRNG** — 引擎唯一 PRNG。`sfc32` 算法，状态 4×`uint`，由 `(worldSeed, streamName)` 经 FNV-1a 32 位 + `SplitMix32` 派生。提供 `NextFloat(min,max)`、`NextInt(min,max)`（半开区间）、`WeightedRandom<T>(Dictionary<T,float>)`。**分域流**是确定性基石：同一域名的流必须长期持有，不可每次调用重建。
 - `WorldHistory.cs` **[核心]** — **CausalNode, WorldHistory** — append-only 世界史。`RecordEvent(...)` 产出因果节点（Id 单调递增，`CauseIds` 构成因果 DAG）；`FormatCausalChain(nodeId)` 可回放因果链。**投递台账**：`RecordMessage` / `RecordMessageDelivered` / `DueMessages(tick)` / `InFlightMessages(tick)` / `GetDeliveredMessageKeys`。`DueMessages` 排序键 = `(tArrive, listenerId 序数, eventId)`。本类**不得出现 Update/Delete/Clear/Remove**。
-- `Enums.cs` **[核心]** — **CentralLocalStructure, EthnicComposition, FactionType, ImpactType, EventSource, PropagationMode** — 全局枚举。`ImpactType` 10 类（含 `EconomicDependence`）。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger。其中 `PropagationMode` 在其消费者 `PropagationEngine` 迁出后成为**孤儿枚举**（保留不删，见 §5）。
+- `Enums.cs` **[核心]** — **CentralLocalStructure, EthnicComposition, FactionType, ImpactType, EventSource** — 全局枚举。`ImpactType` 10 类（含 `EconomicDependence`）。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger。（`PropagationMode` 已于 2026-09-27 删除，见 §5。）
 
 ### B 世界状态与数据模型
 
@@ -141,13 +141,11 @@
 - `TuningParams.cs` **[核心]** — **TuningParams, AssassinationTuning, AlienationTuning** — 引擎调参主模型，字段带 `[LIVE]` / `[DEAD]` / `[PLACEHOLDER·R5]` 状态标注。分组：
   - 核心求解系数（`PhysicalLossCoef=40`、`SuccessionVacuumCoef=20`、`FengShengK=0.8`、`EthnicCoef_*`）；
   - resolver 上限（`MaxImpactsPerNationPerTick=3`、`SameSourceDecay=0.5`、`StabilityCollapseThreshold=20`）；
-  - 派系力量权重与决策倾向调制（`W2_Base`、`W2_Modulation=0.5`）；
-  - 反应矩阵体制原型调制（`ModWave*` / `ModPivotal*` / `ModCoalition*`；**浪潮型必须保持 1.0**，见文件内长注释）；
+  - 派系力量职位权重与决策倾向调制（`PosWeight_*`、`PublicOpinionCoef`、`W2_Base`、`W2_Modulation=0.5`）；
   - 投递表 `Delivery`（**无 C# 默认值**，必须由 tuning 提供）；
   - `Assassination`（警觉 5 档逃脱概率）、`Alienation`（挑拨 Δ 档 / 归因率 / 成本）；
-  - 派系分歧、经济半殖民、多极联盟、剧本库、人物生成、传播/会议/VIP/类型转变、副作用队列等批次参数。
-  - **孤儿字段说明**：上述「反应矩阵调制」与「派系分歧 / 经济半殖民 / 多极联盟 / 剧本库 / 人物生成 / 传播 / 会议 / VIP / 类型转变 / 副作用队列」等分组的消费者已随领域模块迁出，相关字段（`ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 以及 `Assassination` / `Alienation` 等）在引擎内成为**孤儿字段**；本轮**保留不删**（删会牵动 `JsonLoader` 与两侧 tuning JSON），清理另立项（见 §5 与 ADR-0002）。
-- `KConfig.cs` **[核心]** — **KBracket, KConfig** — 封圣系数 k 三档：Low `0.3` / Mid `0.6` / High `1.0`。`record` 不可变，含 `Frozen`（跨场污染防线）。`FromScenarioIndex(1|2|3)`（**禁止倒序/越界**）、`TryParse(name)`。**in-memory 配置，不参与 JSON 序列化，客户端永不接收**；其原消费者 `ImpactResolver` 已随本轮迁移整体迁出引擎，故本类在引擎内成为**孤儿**（保留不删，见 §5）。
+  - **已迁出的领域模块专属参数组**（反应矩阵调制 / 派系分歧 / 经济半殖民 / 多极联盟 / 剧本库 / 人物生成 / 传播·会议·VIP·类型转变 / D11 副作用队列）已于 2026-09-27 **整体删除**，见 §5。
+- `KConfig.cs` **[核心]** — **KBracket, KConfig** — 封圣系数 k 三档：Low `0.3` / Mid `0.6` / High `1.0`。`record` 不可变，含 `Frozen`（跨场污染防线）。`FromScenarioIndex(1|2|3)`（**禁止倒序/越界**）、`TryParse(name)`。**in-memory 配置，不参与 JSON 序列化，客户端永不接收**。引擎内已无调用者（其引擎侧消费者 `ImpactResolver` 已迁出），但它是**宿主仍在消费**的公共面——policy 侧已编译的 `Nirvana.Server`（`SimRuntime` / `Program`）直接用 `KConfig.FromScenarioIndex` / `TryParse`，故**保留**（见 §5）。
 - `IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
 
 ### I 宿主接缝数据形状（本轮拆分件）
@@ -176,5 +174,15 @@
 - **2026-09-27 · 公共面纯化（领域层迁移）**：本次变更把引擎内《暗流涅槃》的**领域求解层与游戏内容**（48 个产品文件 + 13 个领域测试）整体迁出引擎，落于 policy 宿主域层 `policy/sim/Nirvana.Core/Domain/`（命名空间 `Nirvana.Core.Domain`，类型名与公式不变）；因 policy 的 engine pin 仍是旧的 `f60f9c1`，迁入源码**暂不接入编译**（两 csproj 以 `<Compile Remove="Domain\**\*.cs" />` 排除），接入由 policy 自身 day→tick 会话完成。
   - **引擎 `.cs` 由 86 → 40**（38 个原文件 + 2 个新拆分件）；迁出清单与三色分类（红 7 / 黄 31 / 绿 10）见 [ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md)。
   - **两处拆分留引擎**：`FactionPosition.cs`（`FactionPosition` 枚举 + 新静态类 `FactionPositionWeights.PositionWeight`）、`ImpactTypes.cs`（`ImpactEvent` / `ImpactResult`）——见 §3 I。
-  - **成为孤儿（保留不删，清理另立项）**：`KConfig.cs`（迁出后引擎内无消费者）；`Enums.cs` 的 `PropagationMode` 枚举（消费者 `PropagationEngine` 已迁出，保留以免牵动 `EventSkeleton` 序列化面）；`TuningParams` 的 `Assassination` / `Alienation` / `ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 等与 `NationState.SemiColonialIndex` 等孤儿字段。
+  - **迁出后引擎内无调用者的三项公共面（保留）**：`KConfig.cs`（其引擎侧消费者 `ImpactResolver` 已迁出，但 policy 侧**已编译**的 `Nirvana.Server` 仍直接用 `KConfig.FromScenarioIndex` / `TryParse`）、`TuningParams.Assassination`、`TuningParams.Alienation`（policy 侧已编译的 `Nirvana.Core` / `Nirvana.Tests` 消费 `AssassinationTuning` / `AlienationTuning`）。三者属宿主消费面，**保留不删**。
   - **凭据**：[ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md)（引擎公共面冻结：`docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md`）。
+- **2026-09-27 · 领域参数组清理（接公共面纯化）**：把上一条列出的**领域残留字段与枚举**实际删除（不再以「孤儿保留」挂账）。删除面：
+  - `TuningParams.cs` 删 **8 组共 89 个字段**——反应矩阵体制原型调制（`ModWave*` / `ModPivotal*` / `ModCoalition*`）、派系分歧（`FactionSplit*` / `FactionCohesion*` / `FactionAlignment*` / `FactionYoung*`）、经济半殖民（`SemiColonial*`）、多极联盟（`LeaguePower*` / `CounterProbability*` / `MaxSingleFactionRatio` 等）、剧本库（`Script*`）、人物生成（`Person*`）、传播·紧急会议·VIP·类型转变（`PropagationType*` / `PropagationChannel*` / `Distance*` / `EmergencyMeeting*` / `VipDecisionMaxPerTick` / `Type*`）、D11 副作用队列与集团姿态与暗援代理人（`SideEffectQueueMaxSize` / `GroupStance*` / `GroupFeedbackDelay*` / `CovertAgent*` 等）。
+  - `NationState.cs` 删 **15 个领域残留字段与注释**（半殖民三字段、开智度、四阶层体量、三时滞、精英共振两字段、事件密度两字段）。
+  - `Enums.cs` 删孤儿枚举 `PropagationMode`（原注释称「保留以免牵动 `EventSkeleton` 序列化面」，经取证证伪：全引擎仅其自身命中）。
+  - `JsonLoader.cs` 同步删去上述字段的 **19 行回填**。
+  - **删除判据**：该参数分组的领域消费者已全部迁出引擎，且引擎源码与引擎测试内**零引用**；消费者仅 `JsonLoader` 自身回填行（随删）。
+  - **验证**：引擎重编译 0 warning 0 error；引擎测试 **149 全通过**（数量不变，证明引擎测试不含这批领域引用）。
+  - **保留面（不删）**：`KConfig.cs`、`TuningParams.Assassination` / `Alienation`、`§15.3 PosWeight_*` + `PublicOpinionCoef`——属接缝 ABI 或宿主**已编译**消费面（见上条）。
+  - **挂账**：policy 域层 `Nirvana.Core/Domain/`（暂以 `<Compile Remove>` 排除编译）内仍有这批参数的读取站点（`ReactionMatrix` / `PersonGenerator` / `ImpactResolver` / `FactionDissension` / `CanguLeaguePowerModel` / `PropagationEngine` / `GroupStance` / `CovertAgent` / `ScriptLibrary`），接入编译时须一并处理。
+  - **凭据**：[ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md)。

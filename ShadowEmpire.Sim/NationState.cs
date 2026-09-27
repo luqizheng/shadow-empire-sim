@@ -8,32 +8,6 @@ namespace ShadowEmpire.Sim
     {
         public string Name { get; set; }
 
-        // ===== v0.53.2 #31 经济半殖民（2026-09-23 W4-2 落地）=====
-        // 半殖民指数 = 0.3 × 关税不自主 + 0.3 × 租界面积 + 0.2 × 洋行密度 + 0.2 × 外资渗透率
-        // 上限 = 0.8 · 触发 economic_dependence 阈值 = 0.5
-        public float SemiColonialIndex { get; set; } = 0f;
-        public float ForeignCapitalRatio { get; set; } = 0f;
-        public int SemiColonialSustainedTicks { get; set; } = 0;
-
-        // ===== v0.54 平民觉醒（2026-09-23 立项稿落地 · 28 模块骨架接入）=====
-        // 开智度（v0.54.1 · §16.4 城市基础属性）· ∈ [0, 1]
-        public float EnlightenmentIndex { get; set; } = 0f;
-        // 阶层分布（v0.54.5 · 农/工/商/士）· ∈ [0, 1]
-        public float FarmerVolume { get; set; } = 0.6f;
-        public float WorkerVolume { get; set; } = 0.25f;
-        public float MerchantVolume { get; set; } = 0.10f;
-        public float ScholarVolume { get; set; } = 0.05f;
-        // 持续 tick（v0.54.6 时滞链用）· 6 tick 缓冲（3 时段 · 认知/经济/政治）
-        public int CognitionLagMonths { get; set; } = 0;
-        public int EconomyLagMonths { get; set; } = 0;
-        public int PoliticalLagMonths { get; set; } = 0;
-        // v0.55 精英三变量反馈（30+ tick 半衰期）
-        public float ResonanceAccumulated { get; set; } = 0f;
-        public int LastResonanceTick { get; set; } = 0;
-        // v0.58 事件密度（5 封顶）
-        public int MainEventsThisTick { get; set; } = 0;
-        public int SideEventsThisTick { get; set; } = 0;
-
         // ADR-0012 v0.55+: PoliticalSystem 主存字段已删除。
         // 体制描述现在只通过 NPC 个体 5 轴向量（Npcs）→ MedianStance → DominantAxisLabel 派生。
 
