@@ -68,7 +68,7 @@ namespace ShadowEmpire.Sim
         public float ModPivotalDoveVacMul = 1.0f;
         public float ModPivotalFengShengMul = 0.0f;
 
-        // 联席型 = "政策摇摆 2-4 回合"：议会拉择 → 单次冲击被摊薄
+        // 联席型 = "政策摇摆 2-4 tick"：议会拉择 → 单次冲击被摊薄
         // ⚠️ [PLACEHOLDER·R5] 这三项是**当前唯一没有文档数值来源**的一行
         //   （§15.4 表只给"摇摆"的定性描述，§16.5 只给浪潮型基线）。
         //   保留现有校准值以免推翻既有 H22 判定；口径统一登记为待裁定项。
@@ -130,7 +130,7 @@ namespace ShadowEmpire.Sim
         // v0.53.2 #31 经济半殖民机制（2026-09-23 W4-2 落地）
         // §8.5 半殖民指数 + §15.4 economic_dependence 冲击类型
         //   半殖民指数 = 0.3×关税 + 0.3×租界 + 0.2×洋行 + 0.2×外资（Q9-A 拍板锁定）
-        //   上限 = 0.8 · 触发 = 0.5 · 持续 = 3 回合 · 反应强度上限 = 0.7
+        //   上限 = 0.8 · 触发 = 0.5 · 持续 = 3 tick · 反应强度上限 = 0.7
         // 全部 [PLACEHOLDER·R5-C] · R5-C 数据回收后校准
         // ====================================================================
         public float SemiColonialWeight_TariffAutonomy = 0.3f;
@@ -252,7 +252,7 @@ namespace ShadowEmpire.Sim
         public float GroupStanceClampMax = 100f;
         // Q7-A 派系间反弹方向（单向一次）
         public float FactionCascadePragmatistToDoctrine = 0.5f;
-        // Q4-B 集团反馈延迟（6-12 回合随机）
+        // Q4-B 集团反馈延迟（6-12 tick 随机）
         public int GroupFeedbackDelayMin = 6;
         public int GroupFeedbackDelayMax = 12;
         // D11 暗援代理人

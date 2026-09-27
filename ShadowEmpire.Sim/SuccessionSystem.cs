@@ -460,7 +460,7 @@ namespace ShadowEmpire.Sim
             var roster = _roster.Faction(factionId);
             var v = _vacancies[factionId];
 
-            // extend_count 的沿用：AC「新老大在上任**当回合**即被刺杀 → 沿用上一轮」
+            // extend_count 的沿用：AC「新老大在上任**当 tick**即被刺杀 → 沿用上一轮」
             bool immediateReopen = v.LastSettledTick >= 0
                 && (tick - v.LastSettledTick) < _config.ImmediateReopenTicks;
             if (!immediateReopen)

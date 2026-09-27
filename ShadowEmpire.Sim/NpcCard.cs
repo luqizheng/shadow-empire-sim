@@ -209,7 +209,7 @@ namespace ShadowEmpire.Sim
         /// <summary>关系边（生活边 + 高权重靶标边）。</summary>
         public List<NpcRelationEdge> Relations { get; set; } = new List<NpcRelationEdge>();
 
-        /// <summary>个人仇恨，0–10（回合末统一衰减 −1，clamp ≥ 0）。</summary>
+        /// <summary>个人仇恨，0–10（tick 末统一衰减 −1，clamp ≥ 0）。</summary>
         public int PersonalH { get; set; }
 
         /// <summary>声望，0–100。</summary>

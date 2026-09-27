@@ -285,7 +285,7 @@ namespace ShadowEmpire.Sim.Tests
 
             f.Act("Raid", "b", "a", tick: 0);   // .6
             f.Act("Raid", "b", "a", tick: 1);   // .9
-            // 第 10 天：旧账 .9 × 0.5^0.9 ≈ .484；再加 .15 → 仍 < 1
+            // 第 10 tick：旧账 .9 × 0.5^0.9 ≈ .484；再加 .15 → 仍 < 1
             f.Act("Raid", "b", "a", tick: 10);
             Assert.Empty(a.Submitted);
         }
@@ -337,7 +337,7 @@ namespace ShadowEmpire.Sim.Tests
 
             f.Act("Smear", "b", "a", tick: 0);
             f.Act("Smear", "b", "a", tick: 1);
-            // day12 查询 cutoff=2：day0、day1 都出窗 → 仅 1 次
+            // tick12 查询 cutoff=2：tick0、tick1 都出窗 → 仅 1 次
             f.Act("Smear", "b", "a", tick: 12);
             Assert.Empty(a.Submitted);
         }

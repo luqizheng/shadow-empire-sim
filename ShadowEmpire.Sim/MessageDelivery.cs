@@ -81,7 +81,7 @@ namespace ShadowEmpire.Sim
         /// <summary>接收者 id（与 <see cref="SubjectRef.Id"/> 同一命名空间）。</summary>
         public string ListenerId { get; set; }
 
-        /// <summary>抵达时刻（绝对天）= tOccur + delay(渠道, 机密, 抖动)。</summary>
+        /// <summary>抵达 tick（绝对值）= tOccur + delay(渠道, 机密, 抖动)。</summary>
         public int TArrive { get; set; }
 
         /// <summary>到达保真度 0-1（= fidelityBase[渠道] × tierFidelityMul[听众档]）。</summary>
@@ -91,7 +91,7 @@ namespace ShadowEmpire.Sim
         public DeliveryChannel Channel { get; set; }
 
         /// <summary>
-        /// 事件发生日（绝对天）。
+        /// 事件发生 tick（绝对值）。
         ///
         /// <para>
         /// <b>修订留痕（2026-09-25 · 桥实现）</b>：ADR-0006 D1 枚举 Message 字段时

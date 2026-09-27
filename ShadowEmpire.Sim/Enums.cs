@@ -40,7 +40,7 @@ namespace ShadowEmpire.Sim
         MilitaryManeuver,
         /// <summary>
         /// v0.53.2 #31 经济半殖民（2026-09-23 W4-2 落地）
-        /// 触发判据：半殖民指数 ≥ 0.5 + 持续 ≥ 3 回合 + 本土控制 ≥ 50%
+        /// 触发判据：半殖民指数 ≥ 0.5 + 持续 ≥ 3 tick + 本土控制 ≥ 50%
         /// 反应强度上限：0.7
         /// </summary>
         EconomicDependence

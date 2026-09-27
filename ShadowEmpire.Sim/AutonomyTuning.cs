@@ -53,7 +53,7 @@ namespace ShadowEmpire.Sim
         /// <summary>同一方第 n+1 次伤害的增量乘子^n（边际递减）。1 = 不递减。</summary>
         public double GrudgeDiminishingPerHit { get; set; } = 0.7;
 
-        /// <summary>仇分时间半衰期（天）。0 = 永不衰减。</summary>
+        /// <summary>仇分时间半衰期（tick）。0 = 永不衰减。</summary>
         public int GrudgeHalflifeTicks { get; set; } = 180;
 
         /// <summary>有效仇分达到此值才进入报复判定。</summary>
@@ -68,12 +68,12 @@ namespace ShadowEmpire.Sim
         /// <summary>强度超过阈值多少时概率达到 MaxProb。</summary>
         public double RetaliateSaturateAt { get; set; } = 2.0;
 
-        /// <summary>对同一方一次报复后的冷却（天）。</summary>
+        /// <summary>对同一方一次报复后的冷却（tick）。</summary>
         public int RetaliateCooldownTicks { get; set; } = 30;
 
         // ---- 识破重复计策 / 反间 ----
 
-        /// <summary>重复计策识别窗口（天）：窗口外的旧计不计入次数。</summary>
+        /// <summary>重复计策识别窗口（tick）：窗口外的旧计不计入次数。</summary>
         public int PatternWindowTicks { get; set; } = 120;
 
         /// <summary>窗口内同一方对我重复同一族计策的次数门槛。</summary>
@@ -88,12 +88,12 @@ namespace ShadowEmpire.Sim
         /// <summary>次数超过门槛多少次时概率达到 MaxProb。</summary>
         public double CounterSchemeSaturateAt { get; set; } = 3.0;
 
-        /// <summary>对同一方同族计策一次反间后的冷却（天）。</summary>
+        /// <summary>对同一方同族计策一次反间后的冷却（tick）。</summary>
         public int CounterSchemeCooldownTicks { get; set; } = 30;
 
         // ---- 共同威胁 / 结盟 ----
 
-        /// <summary>威胁感时间半衰期（天）。0 = 永不衰减。</summary>
+        /// <summary>威胁感时间半衰期（tick）。0 = 永不衰减。</summary>
         public int ThreatHalflifeTicks { get; set; } = 180;
 
         /// <summary>结盟倾向 = Σ min(我受威胁, 对方受威胁) × 此因子。</summary>
@@ -111,7 +111,7 @@ namespace ShadowEmpire.Sim
         /// <summary>倾向超过阈值多少时概率达到 MaxProb。</summary>
         public double AllianceSaturateAt { get; set; } = 2.0;
 
-        /// <summary>对同一方一次结盟提议后的冷却（天）。</summary>
+        /// <summary>对同一方一次结盟提议后的冷却（tick）。</summary>
         public int AllianceCooldownTicks { get; set; } = 60;
 
         // ---- 防刷闸门 ----

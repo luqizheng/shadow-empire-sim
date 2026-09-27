@@ -8,7 +8,7 @@ namespace ShadowEmpire.Sim
     ///
     /// 职责：
     ///   1. 决议 → 计划态的转化（SubmitResolution）
-    ///   2. 按天推进（AdvanceTo），检查日触发（D7）
+    ///   2. 按 tick 推进（AdvanceTo），检查点触发（D7）
     ///   3. 执行前校验三分支（D7.5）
     ///   4. 全部状态变迁写入 WorldHistory（公理 5，含"未发生"留痕）
     ///
@@ -63,7 +63,7 @@ namespace ShadowEmpire.Sim
         /// <para>
         /// <b>为什么是中立三参数而不是"计划被撤销"</b>：未发生有**两个入口** ——
         /// ① 检查点 1（决策生成时目标已无效 → **根本不产出计划态**）
-        /// ② 执行日撤销 / 超期（有计划态但被 `CancelPending` / `ExpirePending`）。
+        /// ② 执行 tick 撤销 / 超期（有计划态但被 `CancelPending` / `ExpirePending`）。
         /// 两者都没有 `OccurredEvent`，若只对有计划态的那条发通知，入口 ① 就会静默
         /// —— 而那恰恰是"人已经死了，你还派人去"的情形。故参数取
         /// **（发起人, 事件类型, 原因）**，与具体载体解耦。
@@ -271,11 +271,11 @@ namespace ShadowEmpire.Sim
         }
 
         // ====================================================================
-        // 按天推进（ADR-0008 D1 状态机 + D7 + D7.5）
+        // 按 tick 推进（ADR-0008 D1 状态机 + D7 + D7.5）
         // ====================================================================
 
         /// <summary>
-        /// 推进到指定天。处理所有到期事项。
+        /// 推进到指定 tick。处理所有到期事项。
         ///
         /// 处理顺序（承 ADR-0006 D8 稳定序）：
         ///   (ScheduledTick, PendingId) 三元组排序 —— 禁止依赖插入序。
@@ -311,19 +311,19 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 同日到期计划的处理序（2026-09-25 扩展 · 用户「**必要的随机**」）。
+        /// 同一 tick 到期计划的处理序（2026-09-25 扩展 · 用户「**必要的随机**」）。
         ///
         /// <para>
         /// <b>四级键</b>：
         /// </para>
         /// <list type="number">
-        ///   <item><b>到期日升序</b> —— 先到期先处理（不变）。</item>
+        ///   <item><b>到期 tick 升序</b> —— 先到期先处理（不变）。</item>
         ///   <item><b>优先级降序</b> —— 高者先落地（ADR-0008 D8.6.1 `priority` **首次被消费**；
-        ///         原文用途为"闸门满时谁被挤掉"，本文把它扩展到同日排序）。</item>
+        ///         原文用途为"闸门满时谁被挤掉"，本文把它扩展到同一 tick 排序）。</item>
         ///   <item><b>不可打断者在前</b> —— <c>interruptible=false</c> = 「不让路」，
         ///         即"旁边有什么大事我都按原时刻执行"（ADR-0008 D8.6.2 **首次被消费**）。</item>
         ///   <item><b>随机 tiebreak 升序</b> —— 同优先级 + 同可打断性时**掷随机**
-        ///         （用户例子：甲称帝 vs 张山暗杀同日，两种先后都必须可达）。
+        ///         （用户例子：甲称帝 vs 张山暗杀同一 tick，两种先后都必须可达）。
         ///         键在计划创建时由 `tiebreak.&lt;pendingId&gt;` 域流取定，同种子可复现。</item>
         ///   <item><b>Id 升序</b> —— 兜底保证全序（防 tiebreak 浮点碰撞），
         ///         使排序结果与遍历 / 集合插入序无关（承 ADR-0006 D8 · R-13 教训）。</item>
@@ -347,13 +347,13 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 按 `tiebreak.&lt;pendingId&gt;` 域流取同日排序键（ADR-0001 D2 分域流）。
+        /// 按 `tiebreak.&lt;pendingId&gt;` 域流取同一 tick 排序键（ADR-0001 D2 分域流）。
         ///
         /// <para>
         /// <b>为什么按 pendingId 分域而不是"洗一次牌"</b>：每个计划各有一个**稳定键**，
-        /// 于是同日新增 / 删除一个计划**不会改变其余计划的先后** —— 这正是
+        /// 于是同一 tick 新增 / 删除一个计划**不会改变其余计划的先后** —— 这正是
         /// ADR-0006 D8 那条"新增/删除一个主体不改变其他主体的序列"的初衷。
-        /// 日级批次洗牌做不到这一点（多一个事件就重洗，别人跟着变）。
+        /// tick 级批次洗牌做不到这一点（多一个事件就重洗，别人跟着变）。
         /// </para>
         /// <para>
         /// <b>为什么每域只取一次值</b>：计划 id 单调递增、从不复用，故每个域恰好取一次
@@ -368,7 +368,7 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// 推进所有未完成计划态的检查点（ADR-0008 D7）。
         ///
-        /// 用户例子：连续 8 个月达标 → 8/8 触发。
+        /// 用户例子：连续 8 个检查间隔达标（tick 计）→ 8/8 触发。
         /// v0.2 裁定：任一检查失败 → 直接 Cancelled（不重置、不续算）。
         /// </summary>
         private void AdvanceChecks(int tick)
@@ -386,7 +386,7 @@ namespace ShadowEmpire.Sim
 
                 var anchor = p.Progress.Anchor;
 
-                // 计算下一个检查日
+                // 计算下一个检查 tick
                 int nextCheck = anchor.LastCheckTick < 0
                     ? anchor.FirstCheckTick
                     : anchor.LastCheckTick + anchor.IntervalTicks;
@@ -460,7 +460,7 @@ namespace ShadowEmpire.Sim
             }
 
             // ============================================================
-            // ADR-0019 D6 · 检查点 3「执行日中」
+            // ADR-0019 D6 · 检查点 3「执行 tick 中」
             //
             // 目标门**先于**条件重算：目标都没了，条件满不满足已无意义。
             // 自动类（死亡 / 消失 / 前提失效）→ 直接撤回；
@@ -471,7 +471,7 @@ namespace ShadowEmpire.Sim
             {
                 if (RetractionPolicy.IsAutomatic(retraction.Trigger))
                 {
-                    CancelPending(p, tick, "执行日" + retraction + "（自动撤回）", null, retraction);
+                    CancelPending(p, tick, "执行 tick " + retraction + "（自动撤回）", null, retraction);
                     return null;
                 }
                 return EnterTargetChoice(p, tick, retraction);
@@ -491,14 +491,14 @@ namespace ShadowEmpire.Sim
             // 分支 B：结构性破坏 → 撤销
             if (result.StructurallyBroken)
             {
-                CancelPending(p, tick, "执行日条件结构性破坏: " + result.FailedConditionId, result);
+                CancelPending(p, tick, "执行 tick 条件结构性破坏: " + result.FailedConditionId, result);
                 return null;
             }
 
             // 分支 B'：条件不再满足 → 撤销
             if (!result.Passed)
             {
-                CancelPending(p, tick, "执行日条件不满足: " + result.FailedConditionId, result);
+                CancelPending(p, tick, "执行 tick 条件不满足: " + result.FailedConditionId, result);
                 return null;
             }
 
@@ -555,7 +555,7 @@ namespace ShadowEmpire.Sim
 
             if (!votePassed)
             {
-                CancelPending(p, tick, "执行日二次投票未通过", null);
+                CancelPending(p, tick, "执行 tick 二次投票未通过", null);
                 return null;
             }
 
@@ -637,7 +637,7 @@ namespace ShadowEmpire.Sim
             {
                 Id = newPendingId,
                 FromResolution = p.FromResolution,
-                ScheduledTick = tick,                            // 新计划当日生效
+                ScheduledTick = tick,                            // 新计划同一 tick 生效
                 Tiebreak = DrawTiebreak(newPendingId),
                 Conditions = p.Conditions == null ? new ConditionSet() : p.Conditions.Clone(),
                 Status = ResolutionStatus.Waiting,

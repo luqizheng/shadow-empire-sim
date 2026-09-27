@@ -373,11 +373,11 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(2, msg.TArrive);
             Assert.Equal(0, msg.TOccur);
 
-            // 第 1 天：还在路上
+            // 第 1 tick：还在路上
             Assert.Equal(0, f.Bus.DeliverDue(tick: 1));
             Assert.Empty(agent.Perceived);
 
-            // 第 2 天：抵达
+            // 第 2 tick：抵达
             Assert.Equal(1, f.Bus.DeliverDue(tick: 2));
             Assert.Single(agent.Perceived);
 
@@ -389,7 +389,7 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void T4b_LaterEventCanOvertakeEarlierOne_WhenChannelIsFaster()
         {
-            // 同一发生日、不同渠道 -> 不同抵达日："消息在路上"的核心（D3）
+            // 同一发生 tick、不同渠道 -> 不同抵达 tick："消息在路上"的核心（D3）
             var f = Fixture.Build();
             f.RegisterAgent("alpha", 1, ListenerTier.Spymaster);
             f.Table.Add(new DeliveryChannelRule(DeliveryChannel.Newspaper, 3, 3, 0.8));
@@ -405,7 +405,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(3, mSlow[0].TArrive);
             Assert.Equal(0, mFast[0].TArrive);
 
-            // 第 3 天两条都到期，但顺序按 tArrive：先 fast(402) 后 slow(401)
+            // 第 3 tick 两条都到期，但顺序按 tArrive：先 fast(402) 后 slow(401)
             var due = f.History.DueMessages(tick: 3);
             Assert.Equal(402, due[0].EventId);
             Assert.Equal(401, due[1].EventId);
@@ -558,7 +558,7 @@ namespace ShadowEmpire.Sim.Tests
             f.Loop.TickTo(tick: 0);
             Assert.Single(agent.Submitted);
 
-            // 第 1 轮决议在第 2 天落地 -> 产生新事件 -> 自动入投递
+            // 第 1 轮决议在第 2 tick 落地 -> 产生新事件 -> 自动入投递
             var produced = f.Engine.AdvanceTo(tick: 2);
             Assert.Single(produced);
             Assert.Equal(2, f.History.GetAllMessages().Count);

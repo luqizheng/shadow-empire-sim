@@ -10,7 +10,7 @@ namespace ShadowEmpire.Sim
         private readonly TuningParams _tuning;
 
         /// <summary>
-        /// 装配回合推进器。
+        /// 装配 tick 推进器。
         ///
         /// <para>
         /// <b>2026-09-25 · 判定权交接（用户拍板「事件是否成功应由游戏层决定」）</b>：
@@ -42,7 +42,7 @@ namespace ShadowEmpire.Sim
         public WorldHistory History => _history;
 
         /// <summary>
-        /// 结算一批冲击事件（默认推进一天）。
+        /// 结算一批冲击事件（默认推进一 tick）。
         /// </summary>
         public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts)
         {
@@ -53,13 +53,13 @@ namespace ShadowEmpire.Sim
         /// 结算一批冲击事件。
         ///
         /// <para>
-        /// <paramref name="advanceTick"/> = false 用于**同一天内的多次行动**：
-        /// 玩家在同一天里可以有多个行动（AP 池约束数量），
-        /// 天数只在"开新天"时 +1。
+        /// <paramref name="advanceTick"/> = false 用于**同一 tick 内的多次行动**：
+        /// 玩家在同一 tick 里可以有多个行动（AP 池约束数量），
+        /// tick 计数只在"开新 tick"时 +1。
         /// </para>
         /// </summary>
         /// <param name="impacts">本批冲击事件。</param>
-        /// <param name="advanceTick">是否推进天数。</param>
+        /// <param name="advanceTick">是否推进 tick 计数。</param>
         public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts, bool advanceTick)
         {
             if (advanceTick) _world.CurrentTick++;

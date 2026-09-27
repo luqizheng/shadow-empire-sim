@@ -52,7 +52,7 @@
 | `OnEventOccurred` | `EventEngine` | 计划落地成事件 | [§3.1](#31-oneventoccurred) |
 | `OnNotOccurred` | `EventEngine` | 决议**没能**成为事件 | [§3.2](#32-onnotoccurred) |
 | `OnPlayerConfirmationRequested` | `EventEngine` | 计划挂起、等玩家作答 | [§3.3](#33-onplayerconfirmationrequested) |
-| `OnVoteReconfirmRequested` | `EventEngine` | 执行日需要重新投票 | [§3.4](#34-onvotereconfirmrequested) |
+| `OnVoteReconfirmRequested` | `EventEngine` | 执行 tick 需要重新投票 | [§3.4](#34-onvotereconfirmrequested) |
 
 回调是**观察口**（`OnEventOccurred` 除外，它是投递链的起点）：**不得改变任何判定**。`OnNotOccurred` 的注释把这点写死了——"不改变任何判定，纯观察口"（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L48-L69)）。
 
@@ -155,7 +155,7 @@ public interface ITargetStateProvider
 |---|---|---|
 | 1 · 决策生成时 | `SubmitResolution` | 只处理**自动类**：直接不产出计划态（"人已经死了，你还派人去"） |
 | 2 · 检查点推进内 | `RunCheck` → `CancelPending` | 条件结构性破坏 → 撤销 |
-| 3 · 执行日中 | `ProcessDue` | **目标门先于条件重算**：自动类 → 撤回；玩家选择类 → 世界暂停等作答 |
+| 3 · 执行 tick 中 | `ProcessDue` | **目标门先于条件重算**：自动类 → 撤回；玩家选择类 → 世界暂停等作答 |
 
 玩家选择类刻意留到检查点 3——"临门一脚还要不要继续"的问题在生成计划时问没有意义。
 
@@ -286,7 +286,7 @@ public sealed class StrategicIntent
 
 ### 历法：已不属于接缝
 
-`IGameCalendar` / `SimpleGameCalendar`（原含 `DaysInMonth` / `ToDate` / `ToAbsolute` / `DaysPerMonth`）已随 **ADR-0001 从引擎整块删除**——**历法已下沉宿主层，引擎不持有历法**，也不再注入历法。引擎的 `CheckAnchor` 只认"绝对 tick % IntervalTicks"，无任何历法 / 月长语义。因此本册不再有历法接缝；`EventEngine` / `WorldStateReader` 的构造签名里也不再有历法参数。
+`IGameCalendar` / `SimpleGameCalendar`（原含月长、`ToDate`、`ToAbsolute` 等历法方法）已随 **ADR-0001 从引擎整块删除**——**历法已下沉宿主层，引擎不持有历法**，也不再注入历法。引擎的 `CheckAnchor` 只认"绝对 tick % IntervalTicks"，无任何历法 / 月长语义。因此本册不再有历法接缝；`EventEngine` / `WorldStateReader` 的构造签名里也不再有历法参数。
 
 ### `IEntityRegistry`
 
@@ -389,7 +389,7 @@ public Action<SubjectRef, string, string> OnNotOccurred { get; set; }
 | 入口 | 位置 | 有无 `PendingOccurrence` |
 |---|---|---|
 | ① 检查点 1（决策生成时目标已无效） | `SubmitResolution` | **无**（根本不产出计划态） |
-| ② 执行日撤销 / 超期 | `CancelPending` / `ExpirePending` | 有 |
+| ② 执行 tick 撤销 / 超期 | `CancelPending` / `ExpirePending` | 有 |
 
 若只对入口 ② 发通知，入口 ① 就会静默——而那恰恰是"人已经死了，你还派人去"的情形。故参数取**（发起人, 事件类型, 原因）**，与具体载体解耦。
 
@@ -416,12 +416,12 @@ public Func<PendingOccurrence, bool> OnPlayerConfirmationRequested { get; set; }
 public Func<PendingOccurrence, bool> OnVoteReconfirmRequested { get; set; }
 ```
 
-执行日需要重新投票时触发，**返回 `true` = 投票通过**。未装回调时默认 `true`。
+执行 tick 需要重新投票时触发，**返回 `true` = 投票通过**。未装回调时默认 `true`。
 
-- 投票未通过 → `CancelPending`（"执行日二次投票未通过"）。
+- 投票未通过 → `CancelPending`（"执行 tick 二次投票未通过"）。
 - 投票通过 → **二次确认产出的不是"重试"，是新决议**：`SupersedeAndRetrigger` 把旧计划标 `Superseded`，新建一个计划（新 id、新 causeIds、**不继承进度**、`RevalMode = None`），然后落地。
 
-**条件集自洽性硬约束**：`RevalMode == Reconfirm` 与 `PlayerReq != null` **不可共存**——`ConditionSet.Validate()` 会抛 `InvalidOperationException`（[EventSkeleton.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventSkeleton.cs#L361-L392)）。理由：`PlayerReq` 在首次检查即参与求值，会让计划走 `Cancelled` 分支，`Reconfirm` 被静默绕过。需要"首次确认 + 执行日再确认"时用 `VoteReq.VoteOnResolve`。
+**条件集自洽性硬约束**：`RevalMode == Reconfirm` 与 `PlayerReq != null` **不可共存**——`ConditionSet.Validate()` 会抛 `InvalidOperationException`（[EventSkeleton.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventSkeleton.cs#L361-L392)）。理由：`PlayerReq` 在首次检查即参与求值，会让计划走 `Cancelled` 分支，`Reconfirm` 被静默绕过。需要"首次确认 + 执行 tick 再确认"时用 `VoteReq.VoteOnResolve`。
 
 ---
 
