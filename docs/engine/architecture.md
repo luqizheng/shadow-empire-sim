@@ -102,7 +102,7 @@
   - 全部状态变迁写入 `WorldHistory`（**含"未发生"留痕**）。
 - `WorldStateReader.cs` **[核心]** — **WorldStateReader, IEntityRegistry, EntityRegistry** — `WorldContext` 实现 + 实体注册表。构造为 `new WorldStateReader(WorldState world)`——**不含任何历法参数**（原 `IGameCalendar` 参数已随 ADR-0001 删除）。
   - `WorldContext.Tick` 透传 `WorldState.CurrentTick`——"现在"的唯一权威来源。
-  - **历法已整体下沉宿主层**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含 `DaysInMonth` / `ToDate` / `ToAbsolute` / `DaysPerMonth`）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
+  - **历法已整体下沉宿主层**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含月长、`ToDate`、`ToAbsolute` 等历法方法）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
   - `IEntityRegistry`：`Contains` / `IsAlive` / `IsDissolved` / `MarkDead` / `MarkDissolved`。
 - `TargetRetraction.cs` **[核心]** — **RetractionTrigger, ITargetStateProvider, RetractionPolicy, TargetRetraction** — 目标撤回（ADR-0019）。5 类触发：None / TargetDeath / TargetExpelled / TargetFled / TargetDisappeared / PrerequisiteInvalid。自动类（Death/Disappeared/PrerequisiteInvalid）直接撤回；玩家选择类（Expelled/Fled）挂起等玩家。撤回作用面**只含 `TargetRole.Primary`**；复合目标**任一方失效即失效**（对称性由 `RetractionPolicy.Evaluate` 保证，provider 只需回答"单个主体是否有效"）。
 - 事件配额闸门：引擎侧只保留 `MaxPendingPerFaction`（`EventEngine` 属性，默认 30，见上）；原独立的密度/主副事件/涟漪配额规格模块（`EventDensityCap` / `MainEventCap` / `SideEventCap` / `RippleFrequencyCap` / `EventFifoOverflow`）已随本轮迁移**整体迁出引擎**（见 §5 与 ADR-0002）。
