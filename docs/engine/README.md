@@ -78,13 +78,15 @@ tick.ResolveDay(impacts);
 ## 代码位置
 
 ```
-sim/
+ShadowEmpire.Sim.sln
 ├── ShadowEmpire.Sim/        引擎本体（76 个 .cs，约 1.0 万行）
 │   ├── ShadowEmpire.Sim.csproj
+│   ├── ShadowEmpire.Sim.asmdef   Unity 宿主的程序集定义
 │   └── *.cs
-└── ShadowEmpire.Sim.Tests/  引擎测试（20 个测试文件，309 个 [Fact]/[Theory]）
-    ├── ShadowEmpire.Sim.Tests.csproj
-    └── *.cs
+├── ShadowEmpire.Sim.Tests/  引擎测试（20 个测试文件，309 个 [Fact]/[Theory]）
+│   ├── ShadowEmpire.Sim.Tests.csproj
+│   └── *.cs
+└── docs/engine/             引擎开发文档（本目录）
 ```
 
 引擎测试项目**不读任何数据文件**——判据是"删掉宿主的 `data/` 目录后，引擎测试必须全绿"。

@@ -1,6 +1,6 @@
 # 架构与模块手册
 
-本文是 `ShadowEmpire.Sim` 的架构说明与逐模块清单。所有文件均位于 `sim/ShadowEmpire.Sim/`，命名空间统一为 `ShadowEmpire.Sim`。
+本文是 `ShadowEmpire.Sim` 的架构说明与逐模块清单。所有文件均位于 `ShadowEmpire.Sim/`，命名空间统一为 `ShadowEmpire.Sim`。
 
 ## 1. 分层总览
 

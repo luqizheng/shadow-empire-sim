@@ -1,7 +1,7 @@
 # 接缝契约 API 参考
 
 > 本文是 `ShadowEmpire.Sim` 引擎开发文档集的第四册。
-> 阅读顺序：[README](file:///d:/kudi-project/aaa/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/aaa/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md) → **本文** → [测试、构建与二次开发](file:///d:/kudi-project/aaa/docs/engine/build-and-testing.md)。
+> 阅读顺序：[README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) → **本文** → [测试、构建与二次开发](file:///d:/kudi-project/shadow-empire-sim/docs/engine/build-and-testing.md)。
 
 ---
 
@@ -23,7 +23,7 @@
 | # | 纪律 | 后果 |
 |---|---|---|
 | **S-1** | 接缝**必须注入**，不注入 = **编译不过** | 而不是静默退化到引擎自带的算法 |
-| **S-2** | 引擎侧编排代码**不得 `new` 任何具体实现** | 可被 grep 检查：`rg "new ImpactResolver\(" sim/ShadowEmpire.Sim/WorldTick.cs` → 0 命中 |
+| **S-2** | 引擎侧编排代码**不得 `new` 任何具体实现** | 可被 grep 检查：`rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 |
 | **S-3** | 引擎**不提供默认实现**（`ImpactResolver` 是**参考实现**，不是默认值） | 换人 = 换注入对象，不改引擎代码 |
 
 违反 S-1 的合理解释只有一种：**这个信息引擎真的自己知道**（如 `WorldState`、`ResolvedDay`）。除此之外一律走接缝。
@@ -55,7 +55,7 @@
 | `OnPlayerConfirmationRequested` | `EventEngine` | 计划挂起、等玩家作答 | [§3.3](#33-onplayerconfirmationrequested) |
 | `OnVoteReconfirmRequested` | `EventEngine` | 执行日需要重新投票 | [§3.4](#34-onvotereconfirmrequested) |
 
-回调是**观察口**（`OnEventOccurred` 除外，它是投递链的起点）：**不得改变任何判定**。`OnNotOccurred` 的注释把这点写死了——"不改变任何判定，纯观察口"（[EventEngine.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/EventEngine.cs#L48-L69)）。
+回调是**观察口**（`OnEventOccurred` 除外，它是投递链的起点）：**不得改变任何判定**。`OnNotOccurred` 的注释把这点写死了——"不改变任何判定，纯观察口"（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L48-L69)）。
 
 ---
 
@@ -63,7 +63,7 @@
 
 ### `IGameDataPaths`
 
-[IGameDataPaths.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/IGameDataPaths.cs)
+[IGameDataPaths.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/IGameDataPaths.cs)
 
 ```csharp
 public interface IGameDataPaths
@@ -75,12 +75,12 @@ public interface IGameDataPaths
 
 - **为什么存在**：解耦前引擎常量硬编码了 `"sim/seed/world_v0.6.json"` 这类路径，使引擎**知道游戏仓库长什么样**。现在引擎不持有路径常量、不做文件系统探测——**只负责"拿到一个路径 → 读 → 解析 → 返回对象"**。
 - **便利实现**：`ExplicitGameDataPaths(seedPath, tuningPath)`，两个参数都为空即抛 `ArgumentNullException`。
-- **配套入口**：`SeedLoader.Load(seed, IGameDataPaths)` → 转发到 `Load(seed, paths.SeedPath)`。缺文件抛 `FileNotFoundException`，**无兜底**（[SeedLoader.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/SeedLoader.cs)）。
+- **配套入口**：`SeedLoader.Load(seed, IGameDataPaths)` → 转发到 `Load(seed, paths.SeedPath)`。缺文件抛 `FileNotFoundException`，**无兜底**（[SeedLoader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/SeedLoader.cs)）。
 - **CI 判据**：引擎的 `.cs` / `.csproj` 中不得出现 `using` 任何宿主命名空间、不得 `ProjectReference` 游戏项目、不得硬编码 `data/` 路径或具体势力名。注释中提及迁移来源不违反本判据（仅作沿革留存）。
 
 ### `IImpactResolver`
 
-[IImpactResolver.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/IImpactResolver.cs)
+[IImpactResolver.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/IImpactResolver.cs)
 
 ```csharp
 public interface IImpactResolver
@@ -90,9 +90,9 @@ public interface IImpactResolver
 ```
 
 - **宿主负责**：数值怎么算、`ImpactResult.Verdict` / `Outcome` / `Prototype` 怎么定、以及**是否就地修改 `nation`**。
-- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveDay` 会在调用前后做 `nation.Clone()` 快照，把 `hawk` / `dove` / `tendency` / `fengsheng` / `prototype` / `outcome` 六项变化写进史节点（[WorldTick.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldTick.cs#L71-L96)）。
+- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveDay` 会在调用前后做 `nation.Clone()` 快照，把 `hawk` / `dove` / `tendency` / `fengsheng` / `prototype` / `outcome` 六项变化写进史节点（[WorldTick.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldTick.cs#L71-L96)）。
 - **`nation` 参数是可变的**：这是刻意的——宿主实现可以直接改字段。引擎随后用快照算 diff。
-- **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示；引擎不使用它做定位。真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**（[WorldTick.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldTick.cs#L102-L110)）——新代码一律填 `TargetNationId`。
+- **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示；引擎不使用它做定位。真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**（[WorldTick.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldTick.cs#L102-L110)）——新代码一律填 `TargetNationId`。
 
 数据形状：
 
@@ -109,17 +109,17 @@ public class ImpactEvent
 }
 ```
 
-`ImpactResult` 字段（[ImpactResolver.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/ImpactResolver.cs#L20-L51)）：`NationName` / `PrevHawk` / `NewHawk` / `PrevDove` / `NewDove` / `PhysicalLoss` / `VacHawkGain` / `VacDoveGain` / `FengSheng` / `FengShengTriggered` / `DeltaHawk` / `DeltaDove` / `PrevTendency` / `NewTendency` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
+`ImpactResult` 字段（[ImpactResolver.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactResolver.cs#L20-L51)）：`NationName` / `PrevHawk` / `NewHawk` / `PrevDove` / `NewDove` / `PhysicalLoss` / `VacHawkGain` / `VacDoveGain` / `FengSheng` / `FengShengTriggered` / `DeltaHawk` / `DeltaDove` / `PrevTendency` / `NewTendency` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
 
-`ImpactType` 现有 10 个枚举值（[Enums.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Enums.cs#L29-L46)）：`Assassination` / `Defection` / `Coup` / `SovereigntyTransfer` / `FamilyCoup` / `CentralPurge` / `ExternalPressure` / `FakeNews` / `MilitaryManeuver` / `EconomicDependence`。**新增类型 = 新增枚举值 + 宿主的 resolver 分支**，引擎侧不改代码。
+`ImpactType` 现有 10 个枚举值（[Enums.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Enums.cs#L29-L46)）：`Assassination` / `Defection` / `Coup` / `SovereigntyTransfer` / `FamilyCoup` / `CentralPurge` / `ExternalPressure` / `FakeNews` / `MilitaryManeuver` / `EconomicDependence`。**新增类型 = 新增枚举值 + 宿主的 resolver 分支**，引擎侧不改代码。
 
-> **引擎内的参考实现**：`ImpactResolver`（[ImpactResolver.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/ImpactResolver.cs)）。它是"引擎自带的一份参考实现"，**不是默认值**——`WorldTick` 构造不注入就抛错。
+> **引擎内的参考实现**：`ImpactResolver`（[ImpactResolver.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactResolver.cs)）。它是"引擎自带的一份参考实现"，**不是默认值**——`WorldTick` 构造不注入就抛错。
 >
 > ⚠️ **未决**：`ImpactResolver` 与其余领域求解文件（`FactionPowerModel` / `PropagationEngine` / `ReactionMatrix` / `PersonGenerator` 等）是否整体下沉到宿主层，三方口径目前冲突（`control-manifest §二` "引擎 = 纯机制" vs `architecture.md §四.3` "L3 领域求解层在 sim 内" vs `ADR-0003 D1.1` "判据是有无专有名"）。本接缝**不改变任一口径**，只把"判定权可换人"在代码上做实。
 
 ### `ITargetStateProvider`
 
-[TargetRetraction.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/TargetRetraction.cs#L63-L70)
+[TargetRetraction.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/TargetRetraction.cs#L63-L70)
 
 ```csharp
 public interface ITargetStateProvider
@@ -135,7 +135,7 @@ public interface ITargetStateProvider
   2. **但消息可以传**：本契约**只**作用于实际事件的落地判定，**不得**被 `MessageBus` 用来阻断投递——目标死了，关于他的消息（含假消息）照样传。两者**零耦合**。
   3. **不得用真值校正消息**：玩家散布假消息时世界真值不变（本契约照旧返回 `None`）——假消息只是让接收者**相信**。
 
-`RetractionTrigger` 五档（[TargetRetraction.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/TargetRetraction.cs#L14-L33)）：
+`RetractionTrigger` 五档（[TargetRetraction.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/TargetRetraction.cs#L14-L33)）：
 
 | 值 | 语义 | 引擎归到 |
 |---|---|---|
@@ -146,11 +146,11 @@ public interface ITargetStateProvider
 | `TargetDisappeared` = 4 | 目标完全消失 | **自动**撤回 |
 | `PrerequisiteInvalid` = 5 | 决策前提失效 | **自动**撤回 |
 
-**复合目标的对称性由引擎保证**（[RetractionPolicy.Evaluate](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/TargetRetraction.cs#L140-L175)）：`TargetRef.IsComposite` 为 true 时，引擎**对两方都问一遍** provider，**任一方失效即失效**。所以 provider 只需回答"**这一个主体**现在有效吗"——**不要**在实现里自己判断复合目标，那正是首版漏掉的地方。
+**复合目标的对称性由引擎保证**（[RetractionPolicy.Evaluate](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/TargetRetraction.cs#L140-L175)）：`TargetRef.IsComposite` 为 true 时，引擎**对两方都问一遍** provider，**任一方失效即失效**。所以 provider 只需回答"**这一个主体**现在有效吗"——**不要**在实现里自己判断复合目标，那正是首版漏掉的地方。
 
 **撤回判定作用面**：只有 `TargetRole.Primary` 参与（`IsRetractionScope`）。`Bystander` 的语义本就是"只被投递、不受直接效果"，旁观者死亡**不**使决策失效。
 
-**三个检查点**（[EventEngine.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/EventEngine.cs)）：
+**三个检查点**（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs)）：
 
 | 检查点 | 位置 | 行为 |
 |---|---|---|
@@ -160,11 +160,11 @@ public interface ITargetStateProvider
 
 玩家选择类刻意留到检查点 3——"临门一脚还要不要继续"的问题在生成计划时问没有意义。
 
-> **本批次范围**：玩家选择只有两条出口——**撤回（Aborted）/ 同意（继续原计划）**。ADR-0019 D4 的 `Partial`（部分调整）/ `Retargeted`（重新定向）**尚未实现**，登记待补（[EventEngine.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/EventEngine.cs#L564-L577)）。
+> **本批次范围**：玩家选择只有两条出口——**撤回（Aborted）/ 同意（继续原计划）**。ADR-0019 D4 的 `Partial`（部分调整）/ `Retargeted`（重新定向）**尚未实现**，登记待补（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L564-L577)）。
 
 ### `IMessageRouting`
 
-[MessageDelivery.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/MessageDelivery.cs#L260-L263)
+[MessageDelivery.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/MessageDelivery.cs#L260-L263)
 
 ```csharp
 public interface IMessageRouting
@@ -175,7 +175,7 @@ public interface IMessageRouting
 
 - **宿主负责**：渠道选择需要"城市间位置关系 / 电报局分布 / 通商口岸"这类**游戏层**数据，而引擎不认识具体地名。
 - **返回 `null` = 该渠道对这条 listener 不可达**（本消息不投递）。注意这与机密判定不同：机密判定由 `MessageBus` 按 `tier >= secrecy` 做，本接口只管"走哪条路"。
-- `DeliveryChannel` 五档：`Direct` / `Telegraph` / `Newspaper` / `Courier` / `WordOfMouth`（[MessageDelivery.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/MessageDelivery.cs#L23-L39)）。**这是渠道的身份，不是它的参数**——延迟区间与保真度基准全部来自 `DeliveryTable`（tuning JSON），不进代码。
+- `DeliveryChannel` 五档：`Direct` / `Telegraph` / `Newspaper` / `Courier` / `WordOfMouth`（[MessageDelivery.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/MessageDelivery.cs#L23-L39)）。**这是渠道的身份，不是它的参数**——延迟区间与保真度基准全部来自 `DeliveryTable`（tuning JSON），不进代码。
 
 `DeliveryTable` 由宿主从 tuning JSON 构造并注入 `MessageBus`，其行为契约：
 
@@ -198,7 +198,7 @@ fidelity = clamp( fidelityBase[channel] × listenerDecay[tier], 0, 1 )
 
 **入队判定**：`listenerTier >= event.secrecy`，**自涉豁免**——发起者无条件入队（"我做的事我不用等报纸"）。
 
-`ListenerTier` 与事件 `Secrecy` **共用同一 0–4 标尺**（[MessageDelivery.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/MessageDelivery.cs#L41-L65)）：
+`ListenerTier` 与事件 `Secrecy` **共用同一 0–4 标尺**（[MessageDelivery.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/MessageDelivery.cs#L41-L65)）：
 
 | 值 | Tier（渗透度） | Secrecy（机密程度） |
 |---|---|---|
@@ -212,7 +212,7 @@ fidelity = clamp( fidelityBase[channel] × listenerDecay[tier], 0, 1 )
 
 ### `IPerceptionInterpreter`
 
-[PerceptionLedger.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/PerceptionLedger.cs#L38-L42)
+[PerceptionLedger.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/PerceptionLedger.cs#L38-L42)
 
 ```csharp
 public interface IPerceptionInterpreter
@@ -238,7 +238,7 @@ public sealed class PerceptionSignal
 }
 ```
 
-`SignalRelation` 四档（[AutonomyTuning.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomyTuning.cs#L20-L33)）：
+`SignalRelation` 四档（[AutonomyTuning.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomyTuning.cs#L20-L33)）：
 
 | 值 | 语义 | 账本据此入哪本账 |
 |---|---|---|
@@ -247,13 +247,13 @@ public sealed class PerceptionSignal
 | `HarmedOther` | 第三方受害，我知情 | 共同威胁（供结盟识别） |
 | `NeutralToMe` | 与我无直接利害 | （当前不入账） |
 
-**注意两个自动过滤**（[PerceptionLedger.Apply](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/PerceptionLedger.cs#L113-L139)）：`InitiatorId` 为空则忽略；`InitiatorId == selfId` 则忽略（自己不入自己的账）。
+**注意两个自动过滤**（[PerceptionLedger.Apply](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/PerceptionLedger.cs#L113-L139)）：`InitiatorId` 为空则忽略；`InitiatorId == selfId` 则忽略（自己不入自己的账）。
 
-**引擎补全**：`AutonomousFactionAgent.IngestNewPerceptions` 会在 `signal.EventId == 0` 时回填 `ev.Id`、在 `signal.Day == 0` 时回填 `ev.TOccur`（[AutonomousFactionAgent.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L156-L172)）。所以宿主实现**可以**只填语义字段。
+**引擎补全**：`AutonomousFactionAgent.IngestNewPerceptions` 会在 `signal.EventId == 0` 时回填 `ev.Id`、在 `signal.Day == 0` 时回填 `ev.TOccur`（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L156-L172)）。所以宿主实现**可以**只填语义字段。
 
 ### `IResolutionFactory`
 
-[AutonomousFactionAgent.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L36-L39)
+[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L36-L39)
 
 ```csharp
 public interface IResolutionFactory
@@ -279,15 +279,15 @@ public sealed class StrategicIntent
 }
 ```
 
-**返回 `null` = 该意图不产出决议**（引擎静默跳过并 `continue`，不计数 `fired`）。这给宿主一个"看到意图但决定不行动"的合法出口（[AutonomousFactionAgent.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L225-L226)）。
+**返回 `null` = 该意图不产出决议**（引擎静默跳过并 `continue`，不计数 `fired`）。这给宿主一个"看到意图但决定不行动"的合法出口（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L225-L226)）。
 
-**`StrategyKind` 是首期有限集 = 3**（[AutonomyTuning.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomyTuning.cs#L3-L18)）。新增种类 = **刻意的引擎变更**，须同步账本查询与工厂分派——不是纯宿主扩展点。
+**`StrategyKind` 是首期有限集 = 3**（[AutonomyTuning.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomyTuning.cs#L3-L18)）。新增种类 = **刻意的引擎变更**，须同步账本查询与工厂分派——不是纯宿主扩展点。
 
-**固定优先级**（[AutonomousFactionAgent.TickIntent](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L128-L150)）：`Retaliate` → `CounterScheme` → `FormAlliance`，受 `AutonomyTuning.MaxSubmissionsPerTick`（默认 2）约束。
+**固定优先级**（[AutonomousFactionAgent.TickIntent](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L128-L150)）：`Retaliate` → `CounterScheme` → `FormAlliance`，受 `AutonomyTuning.MaxSubmissionsPerTick`（默认 2）约束。
 
 ### `IGameCalendar`
 
-[WorldStateReader.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldStateReader.cs#L171-L181)
+[WorldStateReader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldStateReader.cs#L171-L181)
 
 ```csharp
 public interface IGameCalendar
@@ -300,11 +300,11 @@ public interface IGameCalendar
 
 引擎只承诺契约，不承诺数值。参考实现 `SimpleGameCalendar` 为 30 天/月、起点 1911/12，**无构造函数参数**。**宿主可替换为任意历法**——但若改用真实历法，必须同步 `CheckAnchor` 的月末顺延逻辑并补黄金基线测试。
 
-**注意接口刻意不含** `TotalDays` / `CurrentTurn`：日历只管历法换算，不管计时；"今天是第几天"读 `WorldState.CurrentDay`。详细语义（`ToDate` 与 `ToAbsolute` 的 0/1 起点差异）见 [time-and-determinism.md §1.2–§1.3](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md)。
+**注意接口刻意不含** `TotalDays` / `CurrentTurn`：日历只管历法换算，不管计时；"今天是第几天"读 `WorldState.CurrentDay`。详细语义（`ToDate` 与 `ToAbsolute` 的 0/1 起点差异）见 [time-and-determinism.md §1.2–§1.3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md)。
 
 ### `IEntityRegistry`
 
-[WorldStateReader.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldStateReader.cs#L255-L262)
+[WorldStateReader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldStateReader.cs#L255-L262)
 
 ```csharp
 public interface IEntityRegistry
@@ -318,14 +318,14 @@ public interface IEntityRegistry
 ```
 
 - **必填性**：可选。`EventEngine` 构造的 `entities` 参数默认 `null`；传入时会同时挂到 `WorldStateReader.EntityRegistry` 上。
-- **用途**：供给 `WorldContext` 的 `entities.X.alive` / `entities.X.exists` 路径条件（[Conditions.cs `EntityField`](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Conditions.cs#L246-L251)）。
+- **用途**：供给 `WorldContext` 的 `entities.X.alive` / `entities.X.exists` 路径条件（[Conditions.cs `EntityField`](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Conditions.cs#L246-L251)）。
 - **与 `ITargetStateProvider` 的分工**（易混）：前者供**条件求值**读实体状态；后者供**目标撤回判定**给出成因分类。**不要用一个替代另一个**。
-- **语义坑**：`Contains` 是"曾登记过"（死亡后仍 true）；生死判定**必须**用 `IsAlive`。这条在注释里被反复强调（[WorldStateReader.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldStateReader.cs#L22-L25)）。
+- **语义坑**：`Contains` 是"曾登记过"（死亡后仍 true）；生死判定**必须**用 `IsAlive`。这条在注释里被反复强调（[WorldStateReader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldStateReader.cs#L22-L25)）。
 - **便利实现**：`EntityRegistry`（内存版，`Register` 为额外方法）。
 
 ### `ICondition` / `IConditionDetail`
 
-[Conditions.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Conditions.cs)
+[Conditions.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Conditions.cs)
 
 ```csharp
 public interface ICondition
@@ -348,9 +348,9 @@ public interface IConditionDetail          // 可选实现：能给出完整证�
 3. 同一世界状态下重复调用结果一致；
 4. 引用的状态必须可被至少一个情报渠道探知。
 
-**扩写方式**：新增条件 = **新增一个 `ICondition` 实现类**，而不是往枚举 / 解析器里加分支。这条被写成"反设计警告"（[Conditions.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Conditions.cs#L20-L25)）。
+**扩写方式**：新增条件 = **新增一个 `ICondition` 实现类**，而不是往枚举 / 解析器里加分支。这条被写成"反设计警告"（[Conditions.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Conditions.cs#L20-L25)）。
 
-**`WorldContext` 是条件与游戏世界之间的唯一通道**（[Conditions.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Conditions.cs#L152-L214)）：
+**`WorldContext` 是条件与游戏世界之间的唯一通道**（[Conditions.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Conditions.cs#L152-L214)）：
 
 ```csharp
 public abstract class WorldContext
@@ -373,7 +373,7 @@ public abstract class WorldContext
 
 `NationField` 提供 14 个势力字段名常量（`factionHawkPower` / `factionDovePower` / `minPopSensitivity` / `publicWarSupport` / `fearLevel` / `stability` / `vacHawkSide` / `vacDoveSide` / `totalForces` / `supplyBurden` / `debt` / `threatPerception` / `playerCredibility` / `decisionTendency`）——**字段名属于数据模型（引擎侧），势力名属于游戏数据（宿主层）**。
 
-`ConditionStatus` 三态（[Conditions.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/Conditions.cs#L69-L122)）：`Match` / `Mismatch` / **`Unknown`**。`Unknown` 的语义是**结构性破坏信号**（引用的目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`。旧实现把"读不到"与"读到 0 但不达标"都返回 false，这正是三态要修的问题。
+`ConditionStatus` 三态（[Conditions.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Conditions.cs#L69-L122)）：`Match` / `Mismatch` / **`Unknown`**。`Unknown` 的语义是**结构性破坏信号**（引用的目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`。旧实现把"读不到"与"读到 0 但不达标"都返回 false，这正是三态要修的问题。
 
 ---
 
@@ -385,7 +385,7 @@ public abstract class WorldContext
 public Action<OccurredEvent> OnEventOccurred { get; set; }
 ```
 
-计划落地成事件时触发。**它是投递链的起点**——`PerceptionDecisionLoop` 构造时把它接到 `MessageBus.Publish`，于是"事件落地"自动产生消息（[PerceptionDecisionLoop.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/PerceptionDecisionLoop.cs#L78-L79)）。
+计划落地成事件时触发。**它是投递链的起点**——`PerceptionDecisionLoop` 构造时把它接到 `MessageBus.Publish`，于是"事件落地"自动产生消息（[PerceptionDecisionLoop.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/PerceptionDecisionLoop.cs#L78-L79)）。
 
 **唯一约束**：每个 `EventEngine` 只应装配一个 `PerceptionDecisionLoop`（重复装配会重复入队，被重复键检查抛错拦下）。宿主可在此回调用 `+=` 追加自己的观察逻辑。
 
@@ -420,7 +420,7 @@ public Func<PendingOccurrence, bool> OnPlayerConfirmationRequested { get; set; }
 - **同步返回 `true`** = 玩家同意 → 引擎立即 `ResumeFromConfirmation` 结算；
 - **返回 `false` 或未装回调** = "UI 未就绪 / 异步" → **计划保持挂起**，由宿主持 `pendingId` 调用 `EventEngine.ResolvePlayerConfirmation(pendingId, approved, day)` 显式结算。
 
-**注意**：返回 `false` **不等于撤销**——玩家可能尚未真正作答。引擎刻意不在此处撤销（[EventEngine.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/EventEngine.cs#L526-L544)）。
+**注意**：返回 `false` **不等于撤销**——玩家可能尚未真正作答。引擎刻意不在此处撤销（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L526-L544)）。
 
 **两个来源共用本条回调**：D7.5 分支 C（"要不要执行"）与 ADR-0019 D4（"目标没了/跑了，还继续吗"）——都是"世界暂停等玩家作答"，引擎不新造机制。后者额外填 `RetractionTrigger` / `RetractionTargetId`，宿主可据此区分提示文案。
 
@@ -435,7 +435,7 @@ public Func<PendingOccurrence, bool> OnVoteReconfirmRequested { get; set; }
 - 投票未通过 → `CancelPending`（"执行日二次投票未通过"）。
 - 投票通过 → **二次确认产出的不是"重试"，是新决议**：`SupersedeAndRetrigger` 把旧计划标 `Superseded`，新建一个计划（新 id、新 causeIds、**不继承进度**、`RevalMode = None`），然后落地。
 
-**条件集自洽性硬约束**：`RevalMode == Reconfirm` 与 `PlayerReq != null` **不可共存**——`ConditionSet.Validate()` 会抛 `InvalidOperationException`（[EventSkeleton.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/EventSkeleton.cs#L361-L392)）。理由：`PlayerReq` 在首次检查即参与求值，会让计划走 `Cancelled` 分支，`Reconfirm` 被静默绕过。需要"首次确认 + 执行日再确认"时用 `VoteReq.VoteOnResolve`。
+**条件集自洽性硬约束**：`RevalMode == Reconfirm` 与 `PlayerReq != null` **不可共存**——`ConditionSet.Validate()` 会抛 `InvalidOperationException`（[EventSkeleton.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventSkeleton.cs#L361-L392)）。理由：`PlayerReq` 在首次检查即参与求值，会让计划走 `Cancelled` 分支，`Reconfirm` 被静默绕过。需要"首次确认 + 执行日再确认"时用 `VoteReq.VoteOnResolve`。
 
 ---
 
@@ -523,11 +523,11 @@ Console.WriteLine(result);   // D30 投递=N 主体=M 新事件=K
 
 | 检查项 | 命令 / 方式 | 期望 |
 |---|---|---|
-| 引擎不硬编码具体实现 | `rg "new ImpactResolver\(" sim/ShadowEmpire.Sim/WorldTick.cs` | 0 命中 |
-| 引擎不认识宿主命名空间 | `rg "using Nirvana\." sim/ShadowEmpire.Sim` | 0 命中（注释除外） |
+| 引擎不硬编码具体实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` | 0 命中 |
+| 引擎不认识宿主命名空间 | `rg "using Nirvana\." ShadowEmpire.Sim` | 0 命中（注释除外） |
 | 引擎不引用游戏项目 | 检查 `ShadowEmpire.Sim.csproj` 无 `ProjectReference` | 无 |
 | 引擎无外部包依赖 | 检查 `*.csproj` 无 `PackageReference` | 无 |
-| 引擎不含游戏数据路径 | `rg "data/(seed\|tuning)" sim/ShadowEmpire.Sim` | 0 命中（注释除外） |
+| 引擎不含游戏数据路径 | `rg "data/(seed\|tuning)" ShadowEmpire.Sim` | 0 命中（注释除外） |
 | 接缝必填（不注入=编译不过） | 阅读构造签名 | 见 [§1.1 总表](#11-宿主--引擎注入) |
 | 缺表不静默降级 | `DeliveryTable.Get` / `SeedLoader.Load` 的异常路径 | 抛错 |
 
@@ -541,7 +541,7 @@ Console.WriteLine(result);   // D30 投递=N 主体=M 新事件=K
 2. **接口只放契约，不放实现**；数据形状用独立的 `sealed class`（如 `PerceptionSignal` / `TargetRetraction`）。
 3. **注入点用构造参数 + `throw new ArgumentNullException`**，消息里写清"必须注入"的理由。
 4. **不提供默认实现**。
-5. 在本文 [§1.1 总表](#11-宿主--引擎注入) 登记，并在 [architecture.md](file:///d:/kudi-project/aaa/docs/engine/architecture.md) 的对应模块补一句。
+5. 在本文 [§1.1 总表](#11-宿主--引擎注入) 登记，并在 [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) 的对应模块补一句。
 
 ### 6.2 新增一种条件
 
@@ -564,8 +564,8 @@ Console.WriteLine(result);   // D30 投递=N 主体=M 新事件=K
 | `ImpactResolver` 及领域求解文件是否整体下沉到宿主 | **未决**（三方口径冲突） | [§2.2](#iimpactresolver) |
 | ADR-0019 D4 的 `Partial` / `Retargeted` 出口 | **未实现**（当前只有 Aborted / 继续） | [§2.3](#itargetstateprovider) |
 | 地理距离项 `(1 + distCoef × 距离)` | **未接线**（缺 seed 里的城市实体；距离表本身已存在） | `MessageDelivery.cs` 头注 |
-| `fidelity.<listenerId>` 抽样域 | **未实现**（当前为确定性查表） | [time-and-determinism.md §6](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md) |
+| `fidelity.<listenerId>` 抽样域 | **未实现**（当前为确定性查表） | [time-and-determinism.md §6](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) |
 | 无界增殖三闸 D9 / 中断配额 D6 / 涟漪密度 D10 | **未实现** | `MessageBus.cs` 头注「不负责」段 |
-| `WorldStateReader.HasPassedVote` 的"任一通过即真"兜底 | **简化实现**（`VoteRequirement` 不持有决议 id） | [WorldStateReader.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/WorldStateReader.cs#L154-L168) |
+| `WorldStateReader.HasPassedVote` 的"任一通过即真"兜底 | **简化实现**（`VoteRequirement` 不持有决议 id） | [WorldStateReader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldStateReader.cs#L154-L168) |
 
-> 沿革说明：源码注释中引用的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` 等编号是**外部档案**，多数不在本仓库内。本文在引用它们时都同时自述了机制；不要假设读者持有那些档案（见 [README](file:///d:/kudi-project/aaa/docs/engine/README.md) 的"沿革与命名"）。
+> 沿革说明：源码注释中引用的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` 等编号是**外部档案**，多数不在本仓库内。本文在引用它们时都同时自述了机制；不要假设读者持有那些档案（见 [README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) 的"沿革与命名"）。

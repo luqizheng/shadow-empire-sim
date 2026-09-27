@@ -1,7 +1,7 @@
 # 测试、构建与二次开发指南
 
 > 本文是 `ShadowEmpire.Sim` 引擎开发文档集的第五册（末册）。
-> 阅读顺序：[README](file:///d:/kudi-project/aaa/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/aaa/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md) → [接缝契约 API 参考](file:///d:/kudi-project/aaa/docs/engine/seams.md) → **本文**。
+> 阅读顺序：[README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) → [接缝契约 API 参考](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) → **本文**。
 
 ---
 
@@ -24,29 +24,27 @@
 
 ## 2. 解决方案结构
 
-[NeoHarbor.slnx](file:///d:/kudi-project/aaa/NeoHarbor.slnx) 含四个项目，分两组：
+本仓库的 [ShadowEmpire.Sim.sln](ShadowEmpire.Sim.sln) 只含引擎两个项目：
 
 ```
-NeoHarbor.slnx
-├── /sim/
-│   ├── sim/ShadowEmpire.Sim             ← 引擎（类库，纯逻辑）
-│   └── sim/ShadowEmpire.Sim.Tests       ← 引擎测试（xUnit）
-└── /game/
-    ├── game/NeoHarbor.Game              ← 游戏层（宿主）
-    └── game/NeoHarbor.Game.Tests        ← 游戏层测试（xUnit）
+ShadowEmpire.Sim.sln
+├── ShadowEmpire.Sim             ← 引擎（类库，纯逻辑）
+└── ShadowEmpire.Sim.Tests       ← 引擎测试（xUnit）
 ```
+
+**与宿主的关系**：引擎以 git submodule 挂给各宿主，由宿主在自己的解决方案里引用（例如 aaa 的 `NeoHarbor.slnx` 把它排在 `/engine/` 文件夹下）。
 
 依赖方向（铁律）：
 
 ```
-        NeoHarbor.Game.Tests ──▶ NeoHarbor.Game ──▶ ShadowEmpire.Sim
-                                                     ▲
-        ShadowEmpire.Sim.Tests ──────────────────────┘
+        <宿主>.Tests ──▶ <宿主> ──▶ ShadowEmpire.Sim
+                                      ▲
+        ShadowEmpire.Sim.Tests ───────┘
 ```
 
 **规则**：
 
-- `NeoHarbor.Game` → `ShadowEmpire.Sim`：**唯一允许的跨层方向**。
+- `<宿主>` → `ShadowEmpire.Sim`：**唯一允许的跨层方向**。
 - `ShadowEmpire.Sim` → 任何项目：**禁止**（零出边）。引擎不认识宿主。
 - 两个测试项目各自引用自己那一层。
 
@@ -54,9 +52,10 @@ NeoHarbor.slnx
 
 | 位置 | 内容 |
 |---|---|
-| `sim/ShadowEmpire.Sim/*.cs` | 引擎全部源码（76 个 `.cs` / 约 1.0 万行） |
-| `sim/ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（22 个 `.cs`，其中 2 个是共用工具） |
-| `game/NeoHarbor.Game/*.cs` + `*.json` | 宿主与**游戏数据**（`autonomy.json` / `chiefs.json` 等） |
+| `ShadowEmpire.Sim/*.cs` | 引擎全部源码（76 个 `.cs` / 约 1.0 万行） |
+| `ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（22 个 `.cs`，其中 2 个是共用工具） |
+| `ShadowEmpire.Sim.asmdef` | Unity 宿主的程序集定义（`noEngineReferences: true`） |
+| **宿主侧（本仓库外）** `game/NeoHarbor.Game/*.cs` + `*.json` | 宿主与**游戏数据**（`autonomy.json` / `chiefs.json` 等） |
 
 **数据在宿主侧，不在引擎侧**：引擎不持有任何种子 / 调参 JSON。宿主数据文件（如 `game/NeoHarbor.Game/*.json`）通过 `IGameDataPaths` 注入。这正是 [§5.3 判据](#53-判据删掉宿主数据引擎测试仍须全绿) 的前提。
 
@@ -64,7 +63,7 @@ NeoHarbor.slnx
 
 ## 3. 编译约束
 
-`ShadowEmpire.Sim.csproj` 与 `.Tests.csproj` **共享同一组约束**（见 [csproj](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/ShadowEmpire.Sim.csproj#L42-L52)）：
+`ShadowEmpire.Sim.csproj` 与 `.Tests.csproj` **共享同一组约束**（见 [csproj](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ShadowEmpire.Sim.csproj#L42-L52)）：
 
 | 约束 | 值 | 后果 |
 |---|---|---|
@@ -92,19 +91,19 @@ NeoHarbor.slnx
 dotnet build NeoHarbor.slnx
 
 # 只构建引擎
-dotnet build sim/ShadowEmpire.Sim/ShadowEmpire.Sim.csproj
+dotnet build ShadowEmpire.Sim/ShadowEmpire.Sim.csproj
 
 # 跑引擎测试（判据所在）
-dotnet test sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj
+dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj
 
 # 跑全部测试
 dotnet test NeoHarbor.slnx
 
 # 只跑某个测试文件对应的类
-dotnet test sim/ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameDayOrderingTests"
+dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameDayOrderingTests"
 
 # 只跑名字含关键字的用例
-dotnet test sim/ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
+dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 ```
 
 **注意**：
@@ -128,7 +127,7 @@ dotnet test sim/ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 ### 5.2 两套测试的分工（硬纪律）
 
-写在同一处（[ShadowEmpire.Sim.Tests.csproj](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj#L4-L15) 头注）：
+写在同一处（[ShadowEmpire.Sim.Tests.csproj](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj#L4-L15) 头注）：
 
 | | 引擎测试 `ShadowEmpire.Sim.Tests` | 游戏测试 `NeoHarbor.Game.Tests` |
 |---|---|---|
@@ -146,7 +145,7 @@ dotnet test sim/ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 ### 5.4 测试替身怎么写
 
-引擎**不提供接缝的默认实现**（承 [接缝纪律 S-3](file:///d:/kudi-project/aaa/docs/engine/seams.md)），所以引擎测试必须自己写替身。既有范例见 [TestTargetStates.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim.Tests/TestTargetStates.cs)：
+引擎**不提供接缝的默认实现**（承 [接缝纪律 S-3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md)），所以引擎测试必须自己写替身。既有范例见 [TestTargetStates.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim.Tests/TestTargetStates.cs)：
 
 ```csharp
 /// <summary>所有目标一律有效（用于不关心目标门的既有场景回归）。</summary>
@@ -255,7 +254,7 @@ namespace ShadowEmpire.Sim.Tests
 
 ### 6.3 复现性断言怎么写
 
-同种子跑两遍、逐位比对的写法（详见 [time-and-determinism.md §5](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md)）：
+同种子跑两遍、逐位比对的写法（详见 [time-and-determinism.md §5](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md)）：
 
 ```csharp
 [Fact]
@@ -279,7 +278,7 @@ public void 同种子两次装配_世界史逐节点相同()
 
 ### 6.4 不得依赖插入序的检验
 
-这是对 [D-4 稳定排序纪律](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md#34-稳定排序清单) 的直接检验，**强烈建议每个排序点都配一个**：
+这是对 [D-4 稳定排序纪律](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md#34-稳定排序清单) 的直接检验，**强烈建议每个排序点都配一个**：
 
 ```csharp
 // 多注册一个无关 listener，其余消息的处理次序必须逐位不变
@@ -297,19 +296,19 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 引擎的"规格模块"是**静态类 + `const` + 静态纯函数**的形态（如 `PropagationEngine` / `EventDensityCap` / `CanguLeaguePowerModel`）。新增步骤：
 
-1. 建 `sim/ShadowEmpire.Sim/<Name>.cs`，`public static class`。
+1. 建 `ShadowEmpire.Sim/<Name>.cs`，`public static class`。
 2. 数值一律 `public const`（或走 `TuningParams` 注入），**不写死在函数体里**。
 3. 函数为**纯函数**：不消耗 PRNG、不改入参、同输入同输出。
 4. 头注按既有模板：**§来源 / 拍板结论 / 关键公式 / `[LIVE]`/`[PLACEHOLDER]` 标注**。
 5. 配一个 `<Name>Tests.cs`（不读文件）。
-6. 在 [architecture.md §3 G](file:///d:/kudi-project/aaa/docs/engine/architecture.md) 补一行模块简介。
+6. 在 [architecture.md §3 G](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) 补一行模块简介。
 
 ### 7.2 新增一个领域求解模块
 
 会消费 `NationState` 或产出 `ImpactResult` 的模块（如 `ImpactResolver` / `FactionPowerModel`）：
 
 - 若它对应"一次动作的成败判定"，**优先做成 `IImpactResolver` 的实现放在宿主侧**，而不是加进引擎。
-- 若确需留引擎，必须回答 [seams.md §2.2](file:///d:/kudi-project/aaa/docs/engine/seams.md#iimpactresolver) 的"未决"问题：它是否含专有名词？是否有 `control-manifest §二` 意义上的"游戏内容"？
+- 若确需留引擎，必须回答 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 的"未决"问题：它是否含专有名词？是否有 `control-manifest §二` 意义上的"游戏内容"？
 - 引擎侧求解模块**不得**出现具体势力名 / 人名 / 剧本数值。
 
 ### 7.3 新增一个枚举值
@@ -329,7 +328,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 若某个数值将由宿主配置：
 
 1. 在 `TuningParams`（或专用 tuning 类）加字段，**给默认值**；
-2. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**并让加载器缺项即抛错——范例是 `TuningParams.Delivery`（[TuningParams.cs](file:///d:/kudi-project/aaa/sim/ShadowEmpire.Sim/TuningParams.cs#L79-L90)）：
+2. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**并让加载器缺项即抛错——范例是 `TuningParams.Delivery`（[TuningParams.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/TuningParams.cs#L79-L90)）：
    > **本字段无 C# 默认值**：投递是"必须显式配置"的能力，缺表即报错（`JsonLoader.LoadTuning` 抛 `InvalidDataException`），**不做静默兜底**。
 3. 在字段注释里标注状态：`[LIVE]`（有消费点）/ `[DEAD]`（声明但无消费）/ `[PLACEHOLDER·R5]`（数值待校准）。这套标注是既有的**死参数清算**机制，沿用即可。
 4. 引擎测试**不读**这个 JSON——需要时在测试里显式 `new` 出对象。
@@ -358,7 +357,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 可作为 CI 步骤或本地自检脚本：
 
 ```powershell
-$engine = "sim/ShadowEmpire.Sim"
+$engine = "ShadowEmpire.Sim"
 
 Write-Output "1) 引擎不得 new 具体 resolver"
 rg "new ImpactResolver\(" "$engine/WorldTick.cs"          # 期望 0 命中
@@ -410,7 +409,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 | **文档** | `docs/engine/` 五册 | 随包发布或托管；确保不含宿主 GDD 内容 |
 | **XML 文档注释** | 已抑制 `CS1591`（`NoWarn`） | 若要生成 API 文档，移除 `NoWarn` 并补齐注释 |
 | **外部档案引用** | 注释中大量 `ADR-xxxx` / `control-manifest` / `§十五.x` | 这些是**外部档案**，多数不在仓库内。发布前要么一并发布，要么把注释里对档案的依赖改为自述（本文档集已按此原则撰写） |
-| **`ImpactResolver` 等含专有语义的类** | 仍在引擎程序集内，属未决 | 见 [seams.md §2.2](file:///d:/kudi-project/aaa/docs/engine/seams.md#iimpactresolver)：这是发布前的**最大争议点** |
+| **`ImpactResolver` 等含专有语义的类** | 仍在引擎程序集内，属未决 | 见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver)：这是发布前的**最大争议点** |
 | **目标框架** | `net8.0` + `LangVersion=9` | 若受众仅用现代 .NET，可评估放宽；但**先改文档理由再改属性**（承 ADR-0003 D2 纪律） |
 | **版本号 / 打包** | 无 | 加 `Version` / `PackageId` / `GeneratePackageOnBuild` 或走源码发布 |
 | **许可证** | 无 | 需明确 |
@@ -418,7 +417,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 **发布前的最小验收**：
 
 ```powershell
-dotnet test sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration Release
+dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration Release
 # 期望：Failed: 0, Passed: >= 309
 
 # 并且：把宿主数据目录移走后重跑，仍须全绿 —— 见 §5.3
@@ -430,8 +429,8 @@ dotnet test sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configura
 
 | 文档 | 内容 |
 |---|---|
-| [README.md](file:///d:/kudi-project/aaa/docs/engine/README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
-| [architecture.md](file:///d:/kudi-project/aaa/docs/engine/architecture.md) | 分层图、依赖铁律、A–H 模块手册、调用关系、陈旧标注 |
-| [time-and-determinism.md](file:///d:/kudi-project/aaa/docs/engine/time-and-determinism.md) | 时间双粒度、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
-| [seams.md](file:///d:/kudi-project/aaa/docs/engine/seams.md) | 9 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
+| [README.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
+| [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) | 分层图、依赖铁律、A–H 模块手册、调用关系、陈旧标注 |
+| [time-and-determinism.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) | 时间双粒度、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
+| [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) | 9 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
 | **build-and-testing.md**（本文） | 环境、结构、编译约束、命令、测试体系与判据、二次开发指南、边界检查、发布准备 |
