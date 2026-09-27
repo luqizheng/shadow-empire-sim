@@ -7,11 +7,11 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class RippleFrequencyCap
     {
-        public const int MaxPerDay = 1;
+        public const int MaxPerTick = 1;
 
-        public static bool ShouldTrigger(int triggerCountThisDay)
+        public static bool ShouldTrigger(int triggerCountThisTick)
         {
-            return triggerCountThisDay < MaxPerDay;
+            return triggerCountThisTick < MaxPerTick;
         }
     }
 }

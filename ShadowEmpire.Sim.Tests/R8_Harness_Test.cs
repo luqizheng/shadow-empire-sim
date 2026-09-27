@@ -25,17 +25,17 @@ namespace ShadowEmpire.Sim.Tests
             var harness = new TestRunHarness(seed: 42);
             int steadyCount = 0;
 
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 // 5 派系力量（每派 40 = 均衡）· 或略有不均
                 float[] powers = new float[5];
                 for (int p = 0; p < 5; p++)
-                    powers[p] = 40f + (day + p) * 0.5f;
+                    powers[p] = 40f + (tick + p) * 0.5f;
 
                 bool steady = harness.TriggerCanguSteadyState();
                 if (CanguLeaguePowerModel.IsBalancedSteadyState(powers))
                     steadyCount++;
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
 
             // 均衡场景下稳态判定应保持一致
@@ -49,7 +49,7 @@ namespace ShadowEmpire.Sim.Tests
             var harness = new TestRunHarness(seed: 42);
             int coopCount = 0, balanceCount = 0, confrontCount = 0, backoutCount = 0;
 
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 // 力量对比 0.4（中等制衡）+ 反制概率 roll
                 float powerRatio = 0.4f;
@@ -63,7 +63,7 @@ namespace ShadowEmpire.Sim.Tests
                     case CanguLeaguePowerModel.LeagueAction.Confrontation: confrontCount++; break;
                     case CanguLeaguePowerModel.LeagueAction.Backout: backoutCount++; break;
                 }
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
 
             int total = coopCount + balanceCount + confrontCount + backoutCount;
@@ -74,7 +74,7 @@ namespace ShadowEmpire.Sim.Tests
         public void H_gp_03_CounterProbability_In_Range_0_3_to_0_5()
         {
             // H_gp_03 · 反制概率 0.3-0.5 区间
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 for (float ratio = 0f; ratio <= 1f; ratio += 0.1f)
                 {
@@ -94,13 +94,13 @@ namespace ShadowEmpire.Sim.Tests
             int triggeredCount = 0;
             var triggeredNodes = new List<string>();
 
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 var xiAn = ScriptLibrary.XiAnIncident1936();
                 if (harness.TriggerHistoryNode(xiAn, ScriptLibrary.ScriptComplexity.Medium))
                 {
                     triggeredCount++;
-                    triggeredNodes.Add($"D{day + 1}: 西安事变");
+                    triggeredNodes.Add($"D{tick + 1}: 西安事变");
                 }
 
                 foreach (var node in ScriptLibrary.AppendixBNodes())
@@ -108,10 +108,10 @@ namespace ShadowEmpire.Sim.Tests
                     if (harness.TriggerHistoryNode(node, ScriptLibrary.ScriptComplexity.Low))
                     {
                         triggeredCount++;
-                        triggeredNodes.Add($"D{day + 1}: {node.Name}");
+                        triggeredNodes.Add($"D{tick + 1}: {node.Name}");
                     }
                 }
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
 
             // 12 天内总触发数 ≤ 96（8 节点 × 12 天）
@@ -128,7 +128,7 @@ namespace ShadowEmpire.Sim.Tests
             int canguActions = 0;
             int historyEvents = 0;
 
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 // 列强 AI 行为
                 float powerRatio = 0.4f;
@@ -142,7 +142,7 @@ namespace ShadowEmpire.Sim.Tests
                 if (ScriptLibrary.ShouldTrigger(xiAn, true, ScriptLibrary.ScriptComplexity.Medium))
                     historyEvents++;
 
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
 
             Assert.True(canguActions >= 0);

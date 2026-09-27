@@ -10,9 +10,9 @@ namespace ShadowEmpire.Sim
     {
         public const int MaxWindow = 2;
 
-        public static bool IsInWindow(int currentDay, int nodeDay)
+        public static bool IsInWindow(int currentTick, int nodeTick)
         {
-            int diff = nodeDay - currentDay;
+            int diff = nodeTick - currentTick;
             return diff > 0 && diff <= MaxWindow;
         }
     }

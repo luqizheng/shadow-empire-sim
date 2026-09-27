@@ -36,6 +36,12 @@ namespace ShadowEmpire.Sim
     /// 自治决策数值（全部可由游戏层 tuning JSON 反序列化）。
     ///
     /// <para>
+    /// <b>时间口径（ADR-0001）</b>：所有 <c>*Ticks</c> / 窗口 / 冷却字段的数值一律为
+    /// <b>tick 计数</b>——引擎不感知 tick 的物理时长，宿主须按自身 tick 密度自行换算
+    /// （如「1 天 = 12 tick」）。
+    /// </para>
+    ///
+    /// <para>
     /// <b>纪律</b>：引擎测试只在代码内 new 本类，不读任何数据文件；
     /// 阈值 / 递减系数 / 窗口 / 冷却 / 概率一律不得硬编码进判定代码。
     /// </para>
@@ -48,7 +54,7 @@ namespace ShadowEmpire.Sim
         public double GrudgeDiminishingPerHit { get; set; } = 0.7;
 
         /// <summary>仇分时间半衰期（天）。0 = 永不衰减。</summary>
-        public int GrudgeHalflifeDays { get; set; } = 180;
+        public int GrudgeHalflifeTicks { get; set; } = 180;
 
         /// <summary>有效仇分达到此值才进入报复判定。</summary>
         public double RetaliateThreshold { get; set; } = 1.0;
@@ -63,12 +69,12 @@ namespace ShadowEmpire.Sim
         public double RetaliateSaturateAt { get; set; } = 2.0;
 
         /// <summary>对同一方一次报复后的冷却（天）。</summary>
-        public int RetaliateCooldownDays { get; set; } = 30;
+        public int RetaliateCooldownTicks { get; set; } = 30;
 
         // ---- 识破重复计策 / 反间 ----
 
         /// <summary>重复计策识别窗口（天）：窗口外的旧计不计入次数。</summary>
-        public int PatternWindowDays { get; set; } = 120;
+        public int PatternWindowTicks { get; set; } = 120;
 
         /// <summary>窗口内同一方对我重复同一族计策的次数门槛。</summary>
         public int CounterSchemeRepeatsRequired { get; set; } = 3;
@@ -83,12 +89,12 @@ namespace ShadowEmpire.Sim
         public double CounterSchemeSaturateAt { get; set; } = 3.0;
 
         /// <summary>对同一方同族计策一次反间后的冷却（天）。</summary>
-        public int CounterSchemeCooldownDays { get; set; } = 30;
+        public int CounterSchemeCooldownTicks { get; set; } = 30;
 
         // ---- 共同威胁 / 结盟 ----
 
         /// <summary>威胁感时间半衰期（天）。0 = 永不衰减。</summary>
-        public int ThreatHalflifeDays { get; set; } = 180;
+        public int ThreatHalflifeTicks { get; set; } = 180;
 
         /// <summary>结盟倾向 = Σ min(我受威胁, 对方受威胁) × 此因子。</summary>
         public double AllianceAffinityFactor { get; set; } = 1.0;
@@ -106,7 +112,7 @@ namespace ShadowEmpire.Sim
         public double AllianceSaturateAt { get; set; } = 2.0;
 
         /// <summary>对同一方一次结盟提议后的冷却（天）。</summary>
-        public int AllianceCooldownDays { get; set; } = 60;
+        public int AllianceCooldownTicks { get; set; } = 60;
 
         // ---- 防刷闸门 ----
 

@@ -8,14 +8,14 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class EventDensityCap
     {
-        public const int MaxPerDay = 5;
+        public const int MaxPerTick = 5;
         public const int MaxMainEvents = 3;
         public const int MaxSideEvents = 3;
 
         public static bool ShouldTrigger(int mainCount, int sideCount)
         {
             int total = mainCount + sideCount;
-            return total < MaxPerDay && mainCount < MaxMainEvents && sideCount < MaxSideEvents;
+            return total < MaxPerTick && mainCount < MaxMainEvents && sideCount < MaxSideEvents;
         }
     }
 }

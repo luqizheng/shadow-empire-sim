@@ -7,9 +7,9 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class HistoryForeshadowLink
     {
-        public static string GetHistoricalEvent(int nodeDay)
+        public static string GetHistoricalEvent(int nodeTick)
         {
-            switch (nodeDay)
+            switch (nodeTick)
             {
                 case 0: return "1911 辛亥革命";
                 case 8: return "1919 巴黎和会";

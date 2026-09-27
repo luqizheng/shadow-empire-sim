@@ -45,8 +45,8 @@ namespace ShadowEmpire.Sim
             public SixActions Action { get; set; }
             public float MainEffect { get; set; }   // 主效果（玩家可见 · 目标层）
             public float SideEffect { get; set; }  // 副作用（隐藏 · 累积后果）
-            public int CreatedDay { get; set; }
-            public int RevealDay { get; set; }      // 副作用揭示日（Q4-B · 6-12 天延迟）
+            public int CreatedTick { get; set; }
+            public int RevealTick { get; set; }      // 副作用揭示日（Q4-B · 6-12 天延迟）
         }
 
         /// <summary>
@@ -58,12 +58,12 @@ namespace ShadowEmpire.Sim
         ///   撤换 -25 主 / +30 副（灭门威胁 · S-D11-03）
         ///   冷落 -5 主 / -8 副（离心累积）
         /// </summary>
-        public static ActionRecord ExecuteAction(SixActions action, int currentDay)
+        public static ActionRecord ExecuteAction(SixActions action, int currentTick)
         {
             var record = new ActionRecord
             {
                 Action = action,
-                CreatedDay = currentDay,
+                CreatedTick = currentTick,
             };
             switch (action)
             {
@@ -133,18 +133,18 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public static SideEffectQueue.SideEffect GenerateReplaceThreat(
             string targetGroup,
-            int currentDay,
+            int currentTick,
             Random rng)
         {
-            int revealDay = currentDay + FactionStanceCascade.RandomFeedbackDelay(rng);
+            int revealTick = currentTick + FactionStanceCascade.RandomFeedbackDelay(rng);
 
             return new SideEffectQueue.SideEffect
             {
-                Id = currentDay,
+                Id = currentTick,
                 Action = "撤换",
                 SourceId = targetGroup,
                 ImpactValue = 30f,  // S-D11-03 副作用强度
-                CreatedDay = currentDay,
+                CreatedTick = currentTick,
             };
         }
 
@@ -157,7 +157,7 @@ namespace ShadowEmpire.Sim
             SideEffectQueue.Queue queue)
         {
             int revealedCount = 0;
-            for (int day = 1; day <= totalActions; day++)
+            for (int tick = 1; tick <= totalActions; tick++)
             {
                 if (queue.IsFull)
                 {
@@ -166,11 +166,11 @@ namespace ShadowEmpire.Sim
                 }
                 queue.Enqueue(new SideEffectQueue.SideEffect
                 {
-                    Id = day,
+                    Id = tick,
                     Action = "撤换",
-                    SourceId = "group_" + day,
+                    SourceId = "group_" + tick,
                     ImpactValue = 30f,
-                    CreatedDay = day,
+                    CreatedTick = tick,
                 });
             }
             return revealedCount;

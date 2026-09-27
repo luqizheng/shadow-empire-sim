@@ -26,7 +26,7 @@
 | **S-2** | 引擎侧编排代码**不得 `new` 任何具体实现** | 可被 grep 检查：`rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 |
 | **S-3** | 引擎**不提供默认实现**（`ImpactResolver` 是**参考实现**，不是默认值） | 换人 = 换注入对象，不改引擎代码 |
 
-违反 S-1 的合理解释只有一种：**这个信息引擎真的自己知道**（如 `WorldState`、`ResolvedDay`）。除此之外一律走接缝。
+违反 S-1 的合理解释只有一种：**这个信息引擎真的自己知道**（如 `WorldState`、`ResolvedTick`）。除此之外一律走接缝。
 
 ---
 
@@ -42,7 +42,6 @@
 | `IMessageRouting` | `MessageBus` 构造 | **是** | 这条消息走哪条渠道 | [§2.4](#imessagerouting) |
 | `IPerceptionInterpreter` | `AutonomousFactionAgent` 构造 | 用自治主体时必填 | 这条事件对我意味着什么 | [§2.5](#iperceptioninterpreter) |
 | `IResolutionFactory` | `AutonomousFactionAgent` 构造 | 用自治主体时必填 | 意图长成什么决议 | [§2.6](#iresolutionfactory) |
-| `IGameCalendar` | `EventEngine` / `WorldStateReader` 构造 | **是**（引擎抛错） | 历法换算（绝对天 ↔ 年月日） | [§2.7](#igamecalendar) |
 | `IEntityRegistry` | `EventEngine` 构造 / `WorldStateReader.EntityRegistry` | 否（可选） | 实体是否曾登记 / 存活 / 解散 | [§2.8](#ientityregistry) |
 | `ICondition` / `IConditionDetail` | 放进 `ConditionSet.Conditions` | 否（按需） | 一条自定义条件语义 | [§2.9](#icondition--iconditiondetail) |
 
@@ -90,7 +89,7 @@ public interface IImpactResolver
 ```
 
 - **宿主负责**：数值怎么算、`ImpactResult.Verdict` / `Outcome` / `Prototype` 怎么定、以及**是否就地修改 `nation`**。
-- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveDay` 会在调用前后做 `nation.Clone()` 快照，把 `hawk` / `dove` / `tendency` / `fengsheng` / `prototype` / `outcome` 六项变化写进史节点（[WorldTick.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldTick.cs#L71-L96)）。
+- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveTick` 会在调用前后做 `nation.Clone()` 快照，把 `hawk` / `dove` / `tendency` / `fengsheng` / `prototype` / `outcome` 六项变化写进史节点（[WorldTick.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldTick.cs#L71-L96)）。
 - **`nation` 参数是可变的**：这是刻意的——宿主实现可以直接改字段。引擎随后用快照算 diff。
 - **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示；引擎不使用它做定位。真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**（[WorldTick.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldTick.cs#L102-L110)）——新代码一律填 `TargetNationId`。
 
@@ -229,7 +228,7 @@ public interface IPerceptionInterpreter
 public sealed class PerceptionSignal
 {
     public int EventId { get; set; }         // 来源事件 id（供证据链）
-    public int Day { get; set; }             // 事件发生天
+    public int Tick { get; set; }            // 事件发生 tick
     public string InitiatorId { get; set; }  // 谁干的
     public SignalRelation Relation { get; set; }
     public string OtherSubjectId { get; set; }  // HarmedOther 时的受害方 id
@@ -249,7 +248,7 @@ public sealed class PerceptionSignal
 
 **注意两个自动过滤**（[PerceptionLedger.Apply](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/PerceptionLedger.cs#L113-L139)）：`InitiatorId` 为空则忽略；`InitiatorId == selfId` 则忽略（自己不入自己的账）。
 
-**引擎补全**：`AutonomousFactionAgent.IngestNewPerceptions` 会在 `signal.EventId == 0` 时回填 `ev.Id`、在 `signal.Day == 0` 时回填 `ev.TOccur`（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L156-L172)）。所以宿主实现**可以**只填语义字段。
+**引擎补全**：`AutonomousFactionAgent.IngestNewPerceptions` 会在 `signal.EventId == 0` 时回填 `ev.Id`、在 `signal.Tick == 0` 时回填 `ev.TOccur`（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L156-L172)）。所以宿主实现**可以**只填语义字段。
 
 ### `IResolutionFactory`
 
@@ -263,7 +262,7 @@ public interface IResolutionFactory
 ```
 
 - **引擎决定**「对谁、哪种、多强」（产出 `StrategicIntent`）；**工厂决定**「决议长什么样」。
-- **工厂负责**：`EventType` / `Secrecy` / `ScheduledDay` 延迟 / `Targets` / `Conditions`。
+- **工厂负责**：`EventType` / `Secrecy` / `ScheduledTick` 延迟 / `Targets` / `Conditions`。
 - **引擎负责**：随后补 `CauseIds`（合并驱动事件的 id）并调用 `EventEngine.SubmitResolution`。
 
 ```csharp
@@ -275,7 +274,7 @@ public sealed class StrategicIntent
     public string SchemeFamily { get; set; }    // 反间时携带的计策族
     public double Strength { get; set; }        // 驱动强度（仇分 / 次数 / 结盟倾向）
     public double Threshold { get; set; }       // 命中的阈值
-    public int Day { get; set; }                // 意图产生的绝对天
+    public int Tick { get; set; }               // 意图产生的绝对 tick
 }
 ```
 
@@ -285,22 +284,9 @@ public sealed class StrategicIntent
 
 **固定优先级**（[AutonomousFactionAgent.TickIntent](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L128-L150)）：`Retaliate` → `CounterScheme` → `FormAlliance`，受 `AutonomyTuning.MaxSubmissionsPerTick`（默认 2）约束。
 
-### `IGameCalendar`
+### 历法：已不属于接缝
 
-[WorldStateReader.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/WorldStateReader.cs#L171-L181)
-
-```csharp
-public interface IGameCalendar
-{
-    int  DaysInMonth(int year, int month);
-    void ToDate(int absoluteDay, out int year, out int month, out int day);
-    int  ToAbsolute(int year, int month, int day);
-}
-```
-
-引擎只承诺契约，不承诺数值。参考实现 `SimpleGameCalendar` 为 30 天/月、起点 1911/12，**无构造函数参数**。**宿主可替换为任意历法**——但若改用真实历法，必须同步 `CheckAnchor` 的月末顺延逻辑并补黄金基线测试。
-
-**注意接口刻意不含** `TotalDays` / `CurrentTurn`：日历只管历法换算，不管计时；"今天是第几天"读 `WorldState.CurrentDay`。详细语义（`ToDate` 与 `ToAbsolute` 的 0/1 起点差异）见 [time-and-determinism.md §1.2–§1.3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md)。
+`IGameCalendar` / `SimpleGameCalendar`（原含 `DaysInMonth` / `ToDate` / `ToAbsolute` / `DaysPerMonth`）已随 **ADR-0001 从引擎整块删除**——**历法已下沉宿主层，引擎不持有历法**，也不再注入历法。引擎的 `CheckAnchor` 只认"绝对 tick % IntervalTicks"，无任何历法 / 月长语义。因此本册不再有历法接缝；`EventEngine` / `WorldStateReader` 的构造签名里也不再有历法参数。
 
 ### `IEntityRegistry`
 
@@ -355,7 +341,7 @@ public interface IConditionDetail          // 可选实现：能给出完整证�
 ```csharp
 public abstract class WorldContext
 {
-    public abstract int  Day  { get; }
+    public abstract int  Tick { get; }
 
     public abstract bool Exists(string entityId);
     public abstract bool IsAlive(string entityId);
@@ -418,7 +404,7 @@ public Func<PendingOccurrence, bool> OnPlayerConfirmationRequested { get; set; }
 需要玩家确认时触发（供 UI 弹窗）。**返回语义有两种**：
 
 - **同步返回 `true`** = 玩家同意 → 引擎立即 `ResumeFromConfirmation` 结算；
-- **返回 `false` 或未装回调** = "UI 未就绪 / 异步" → **计划保持挂起**，由宿主持 `pendingId` 调用 `EventEngine.ResolvePlayerConfirmation(pendingId, approved, day)` 显式结算。
+- **返回 `false` 或未装回调** = "UI 未就绪 / 异步" → **计划保持挂起**，由宿主持 `pendingId` 调用 `EventEngine.ResolvePlayerConfirmation(pendingId, approved, tick)` 显式结算。
 
 **注意**：返回 `false` **不等于撤销**——玩家可能尚未真正作答。引擎刻意不在此处撤销（[EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L526-L544)）。
 
@@ -455,8 +441,8 @@ int worldSeed = 20260927;
 WorldState world   = SeedLoader.Load(worldSeed, paths);
 TuningParams tuning = JsonLoader.LoadTuning(paths.TuningPath);
 
-// ---- 2. 时间 ----
-IGameCalendar calendar = new SimpleGameCalendar();          // 或宿主自己的实现
+// ---- 2. 时间：引擎只认 tick；day / 历法由宿主自行派生（ADR-0001）----
+// （无历法可注入：IGameCalendar / SimpleGameCalendar 已从引擎删除）
 
 // ---- 3. 世界史（append-only）----
 var history = new WorldHistory();
@@ -465,13 +451,13 @@ var history = new WorldHistory();
 IImpactResolver      resolver   = /* 宿主的实现，或引擎参考实现 ImpactResolver */;
 ITargetStateProvider targetState= /* 宿主：谁死了 / 谁走了 */;
 IMessageRouting      routing    = /* 宿主：渠道由地理与技术条件决定 */;
-IGameCalendar        cal        = calendar;
 IEntityRegistry      entities   = new EntityRegistry();      // 可选
 
 // ---- 5. 组装管道 ----
 var tick   = new WorldTick(world, tuning, resolver);
-var reader = new WorldStateReader(world, cal) { EntityRegistry = entities };
-var engine = new EventEngine(world, history, reader, cal, targetState, entities);
+var reader = new WorldStateReader(world) { EntityRegistry = entities };
+var engine = new EventEngine(world, history, reader, targetState, entities);
+engine.CheckIntervalTicks = 360;                            // 宿主按其 tick 密度换算（如 30 天 × 12 tick）
 
 // ---- 6. 投递层 ----
 DeliveryTable table = /* 从 tuning JSON 的 delivery 段构造 */;
@@ -507,8 +493,8 @@ foreach (var faction in /* 宿主势力清单 */)
 }
 
 // ---- 10. 推进 ----
-var result = loop.AdvanceToDay(day: 30);
-Console.WriteLine(result);   // D30 投递=N 主体=M 新事件=K
+var result = loop.AdvanceTo(tick: 30);
+Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 ```
 
 **装配顺序的三条要点**：

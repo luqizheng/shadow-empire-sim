@@ -15,7 +15,7 @@ namespace ShadowEmpire.Sim.Tests
     public class TestRunHarness
     {
         public int TotalDays { get; }
-        public int CurrentDay { get; private set; }
+        public int CurrentTick { get; private set; }
         public NationState Nation { get; }
         public Random Rng { get; }
 
@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim.Tests
         public TestRunHarness(int seed = 42, int totalDays = 12)
         {
             TotalDays = totalDays;
-            CurrentDay = 0;
+            CurrentTick = 0;
             Rng = new Random(seed);
             Nation = new NationState
             {
@@ -40,7 +40,7 @@ namespace ShadowEmpire.Sim.Tests
                 FearLevel = 50f,
                 SemiColonialIndex = 0f,
                 ForeignCapitalRatio = 0f,
-                SemiColonialSustainedDays = 0,
+                SemiColonialSustainedTicks = 0,
                 Npcs = new List<NpcStance>(),
             };
         }
@@ -48,10 +48,10 @@ namespace ShadowEmpire.Sim.Tests
         /// <summary>
         /// 推进 1 天 · 返回是否还有天。
         /// </summary>
-        public bool AdvanceDay()
+        public bool AdvanceTo()
         {
-            if (CurrentDay >= TotalDays) return false;
-            CurrentDay++;
+            if (CurrentTick >= TotalDays) return false;
+            CurrentTick++;
             TickNpcs();
             TickFactions();
             return true;
@@ -62,7 +62,7 @@ namespace ShadowEmpire.Sim.Tests
         /// </summary>
         public void RunAll()
         {
-            while (AdvanceDay()) { }
+            while (AdvanceTo()) { }
         }
 
         /// <summary>
@@ -90,10 +90,10 @@ namespace ShadowEmpire.Sim.Tests
             D11SandboxScenarios.SixActions action,
             string target = "")
         {
-            var record = D11SandboxScenarios.ExecuteAction(action, CurrentDay);
+            var record = D11SandboxScenarios.ExecuteAction(action, CurrentTick);
             return new TestResult
             {
-                Day = CurrentDay,
+                Tick = CurrentTick,
                 Action = action.ToString(),
                 MainEffect = record.MainEffect,
                 SideEffect = record.SideEffect,
@@ -118,7 +118,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             return SemiColonialIndex.ShouldTriggerEconomicDependence(
                 Nation.SemiColonialIndex,
-                Nation.SemiColonialSustainedDays,
+                Nation.SemiColonialSustainedTicks,
                 0.6f);  // 默认本土控制 60%
         }
 
@@ -146,7 +146,7 @@ namespace ShadowEmpire.Sim.Tests
     /// <summary>测试结果记录（主测假设验证用）。</summary>
     public class TestResult
     {
-        public int Day { get; set; }
+        public int Tick { get; set; }
         public string Action { get; set; }
         public float MainEffect { get; set; }
         public float SideEffect { get; set; }

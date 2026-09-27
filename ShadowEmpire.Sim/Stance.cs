@@ -199,7 +199,7 @@ namespace ShadowEmpire.Sim
         public Guid NpcId { get; set; }
         public AxisVector Stance { get; set; }
         public float Influence { get; set; } = 1f;
-        public int LastUpdatedDay { get; set; }
+        public int LastUpdatedTick { get; set; }
         public NpcStance() { }
         public NpcStance(Guid npcId, AxisVector stance, float influence = 1f) { NpcId = npcId; Stance = stance; Influence = influence; }
     }

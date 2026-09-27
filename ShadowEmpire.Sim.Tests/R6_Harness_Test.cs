@@ -39,13 +39,13 @@ namespace ShadowEmpire.Sim.Tests
             // 12 天触发分裂 · 统计实际分裂次数
             var harness = new TestRunHarness(seed: 42);
             int splitCount = 0;
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 bool split = harness.TriggerFactionDissension(
                     eventShock: 0.15f,  // 中等事件冲击
                     cohesion: 0.4f);    // 中等凝聚力
                 if (split) splitCount++;
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
             // 期望分裂次数 ≤ 30% × 12 ≈ 3.6 → 实际应 < 5
             Assert.True(splitCount <= 5,
@@ -81,7 +81,7 @@ namespace ShadowEmpire.Sim.Tests
                         Nation = nation,
                         RoleSlot = PersonRoleSlot.Commander,
                         Trigger = PersonTrigger.FactionStruggle,
-                        DayNumber = i + 1,
+                        TickNumber = i + 1,
                     },
                     tunes,
                     new SimRNG(42 + i, "world.gen"));
@@ -113,7 +113,7 @@ namespace ShadowEmpire.Sim.Tests
             var harness = new TestRunHarness(seed: 42);
             var results = new List<TestResult>();
 
-            for (int day = 0; day < 12; day++)
+            for (int tick = 0; tick < 12; tick++)
             {
                 // 每天玩家做 1 个动作
                 var actions = new[]
@@ -122,14 +122,14 @@ namespace ShadowEmpire.Sim.Tests
                     D11SandboxScenarios.SixActions.Praise,
                     D11SandboxScenarios.SixActions.Obey,
                 };
-                var action = actions[day % actions.Length];
+                var action = actions[tick % actions.Length];
                 var result = harness.ApplyAction(action);
                 results.Add(result);
-                harness.AdvanceDay();
+                harness.AdvanceTo();
             }
 
             Assert.Equal(12, results.Count);
-            Assert.Equal(12, harness.CurrentDay);
+            Assert.Equal(12, harness.CurrentTick);
         }
     }
 }

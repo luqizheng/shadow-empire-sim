@@ -9,7 +9,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 字段在定鼎后**不清零**（除状态与窗口三项）——#29 复盘卡要能回溯「老大何时死、窗口多长、
-    /// 谁上位」，故 <see cref="ExtendCount"/> / <see cref="DeadlineTurns"/> / <see cref="Prolonged"/>
+    /// 谁上位」，故 <see cref="ExtendCount"/> / <see cref="DeadlineTicks"/> / <see cref="Prolonged"/>
     /// 保留到下一次真空进入时才重置。
     /// </para>
     /// </summary>
@@ -36,7 +36,7 @@ namespace ShadowEmpire.Sim
         public int DeadlineTick { get; internal set; } = -1;
 
         /// <summary>当前窗口长度（回合）。</summary>
-        public int DeadlineTurns { get; internal set; }
+        public int DeadlineTicks { get; internal set; }
 
         /// <summary>累计候选折损次数。</summary>
         public int ExtendCount { get; internal set; }

@@ -153,8 +153,8 @@ namespace ShadowEmpire.Sim
     {
         // ---- 时间 ----
 
-        /// <summary>当前绝对天（0 = 1911/12/01 起算）。</summary>
-        public abstract int Day { get; }
+        /// <summary>当前绝对 tick（单调递增，无物理时长；历法由宿主层负责）。</summary>
+        public abstract int Tick { get; }
 
         // ---- 实体 ----
 

@@ -94,9 +94,6 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public sealed class NpcRosterConfig
     {
-        /// <summary>一天的 tick 数（接缝①：`ticks_per_day = 12`，与 #35 同源、不重定义）。</summary>
-        public int TicksPerDay { get; set; } = 12;
-
         /// <summary>帮派名册规格（至少一个）。</summary>
         public List<NpcFactionSpec> Factions { get; set; } = new List<NpcFactionSpec>();
 
@@ -204,9 +201,6 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public void Validate()
         {
-            if (TicksPerDay <= 0)
-                throw new ArgumentException("TicksPerDay 必须为正：" + TicksPerDay);
-
             if (Factions == null || Factions.Count == 0)
                 throw new ArgumentException("Factions 不得为空（引擎不内置任何帮派）");
 

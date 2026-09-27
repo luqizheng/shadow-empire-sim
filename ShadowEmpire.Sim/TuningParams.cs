@@ -19,7 +19,7 @@ namespace ShadowEmpire.Sim
         public float EthnicCoef_Pluralist = 1.0f;
 
         // ---- [LIVE] Resolver limits (consumed by ImpactResolver / WorldTick) ----
-        public int MaxImpactsPerNationPerDay = 3;
+        public int MaxImpactsPerNationPerTick = 3;
         public float SameSourceDecay = 0.5f;
         public float StabilityCollapseThreshold = 20.0f;
 
@@ -139,7 +139,7 @@ namespace ShadowEmpire.Sim
         public float SemiColonialWeight_ForeignCapital = 0.2f;
         public float SemiColonialMaxIndex = 0.8f;
         public float SemiColonialTriggerThreshold = 0.5f;
-        public int SemiColonialMinSustainedDays = 3;
+        public int SemiColonialMinSustainedTicks = 3;
         public float SemiColonialReactionStrengthCap = 0.7f;
         public float SemiColonialTariffFormulaCoeff = 0.8f;   // 反应强度公式外资权重
         public float SemiColonialForeignCapitalFormulaCoeff = 0.2f;
@@ -228,16 +228,16 @@ namespace ShadowEmpire.Sim
         public float DistanceBaseDecay = 0.5f;
         public float DistanceScaleKm = 100f;
         // 紧急会议（Q7-A）
-        public int EmergencyMeetingMaxPerDay = 1;
-        public int EmergencyMeetingCooldownDays = 3;
+        public int EmergencyMeetingMaxPerTick = 1;
+        public int EmergencyMeetingCooldownTicks = 3;
         // VIP 决策（Q8-A）
-        public int VipDecisionMaxPerDay = 3;
+        public int VipDecisionMaxPerTick = 3;
         // 类型转变基础率（§四）
         public float TypeBaseRate_PublicOpinion = 0.05f;
         public float TypeBaseRate_Economy = 0.07f;
         public float TypeBaseRate_Military = 0.04f;
         public float TypeBaseRate_Intelligence = 0.03f;
-        public float TypeSupportDeltaMaxDays = 10f;
+        public float TypeSupportDeltaMaxTicks = 10f;
         public float TypeSupportDeltaTriggerThreshold = 0.3f;
 
         // ====================================================================

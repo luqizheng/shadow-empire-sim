@@ -39,11 +39,11 @@ namespace ShadowEmpire.Sim
         public const float DistanceScaleKm = 100f;     // 距离基准（km）
 
         // Q7-A 拍板：紧急会议限制
-        public const int EmergencyMeetingMaxPerDay = 1;      // 每天 ≤ 1 次
-        public const int EmergencyMeetingCooldownDays = 3;   // 3 天冷却
+        public const int EmergencyMeetingMaxPerTick = 1;      // 每天 ≤ 1 次
+        public const int EmergencyMeetingCooldownTicks = 3;   // 3 天冷却
 
         // Q8-A 拍板：VIP 决策限制
-        public const int VipDecisionMaxPerDay = 3;           // 每天 ≤ 3
+        public const int VipDecisionMaxPerTick = 3;           // 每天 ≤ 3
         public const int ColdHandleZeroCost = 0;             // 冷处理零成本
 
         /// <summary>传播类型（Q5-A · 4 类）。</summary>
@@ -187,22 +187,22 @@ namespace ShadowEmpire.Sim
         ///   ≤ 1 次/天 + ≤ 1 次/3 天/势力
         /// </summary>
         public static bool CanHoldEmergencyMeeting(
-            int meetingsThisDay,
-            int daysSinceLastMeeting)
+            int meetingsThisTick,
+            int ticksSinceLastMeeting)
         {
-            return meetingsThisDay < EmergencyMeetingMaxPerDay
-                && daysSinceLastMeeting >= EmergencyMeetingCooldownDays;
+            return meetingsThisTick < EmergencyMeetingMaxPerTick
+                && ticksSinceLastMeeting >= EmergencyMeetingCooldownTicks;
         }
 
         /// <summary>
         /// §三 VIP 决策边界（Q8-A 拍板：同时启用 ≤ 3/天 + 冷处理零成本）。
         /// </summary>
         public static bool CanVipMakeDecision(
-            int vipDecisionsThisDay,
+            int vipDecisionsThisTick,
             bool isColdHandle)
         {
             if (isColdHandle) return true;  // 冷处理零成本
-            return vipDecisionsThisDay < VipDecisionMaxPerDay;
+            return vipDecisionsThisTick < VipDecisionMaxPerTick;
         }
 
         /// <summary>
@@ -211,9 +211,9 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public static float TypeSupportDelta(
             float rippleBaseRate,
-            int sustainedDays)
+            int sustainedTicks)
         {
-            return rippleBaseRate * Math.Max(0, sustainedDays);
+            return rippleBaseRate * Math.Max(0, sustainedTicks);
         }
     }
 }

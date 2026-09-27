@@ -196,7 +196,7 @@ namespace ShadowEmpire.Sim
 
             // 延迟抖动：deliver.<listenerId> 域（NextInt 为半开区间 [min,max)，故上界 +1）
             SimRNG rng = DeliverStream(listener.ListenerId);
-            int baseDelay = rng.NextInt(rule.DelayMinDays, rule.DelayMaxDays + 1);
+            int baseDelay = rng.NextInt(rule.DelayMinTicks, rule.DelayMaxTicks + 1);
 
             // D3：delay = delayBase[渠道] × (1 + secrecySlowdown[secrecy])
             int delay = (int)Math.Round(
@@ -236,7 +236,7 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         /// <summary>
-        /// 把 <c>tArrive ≤ day</c> 且未投递的消息交到 listener 手上，返回投递条数。
+        /// 把 <c>tArrive ≤ tick</c> 且未投递的消息交到 listener 手上，返回投递条数。
         ///
         /// <para>
         /// 出队顺序 = <c>(tArrive, listenerId 序数, eventId)</c> 稳定序（D8），
@@ -250,9 +250,9 @@ namespace ShadowEmpire.Sim
         /// <see cref="WorldHistory.DueMessages"/> 永久返回，形成死循环。
         /// </para>
         /// </summary>
-        public int DeliverDue(int day)
+        public int DeliverDue(int tick)
         {
-            var due = _history.DueMessages(day);
+            var due = _history.DueMessages(tick);
             int delivered = 0;
 
             for (int i = 0; i < due.Count; i++)
@@ -260,7 +260,7 @@ namespace ShadowEmpire.Sim
                 var msg = due[i];
 
                 // 投递本身是世界史事实（D7 · append-only）
-                _history.RecordMessageDelivered(msg.EventId, msg.ListenerId, day);
+                _history.RecordMessageDelivered(msg.EventId, msg.ListenerId, tick);
                 delivered++;
 
                 var listener = Find(msg.ListenerId);
@@ -271,7 +271,7 @@ namespace ShadowEmpire.Sim
 
                 listener.Agent.OnPerception(new PerceptionEvent
                 {
-                    Day = day,
+                    Tick = tick,
                     Payload = ev,
                     Message = msg,
                 });
@@ -285,13 +285,13 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         /// <summary>在途消息（已发生、未抵达）—— "消息在路上"（D7 · S-D-02）。</summary>
-        public List<Message> InFlight(int day)
+        public List<Message> InFlight(int tick)
         {
-            return _history.InFlightMessages(day);
+            return _history.InFlightMessages(tick);
         }
 
         /// <summary>某 listener 在途 / 已投递的完整消息视图（供漏报可见 D11 与 UI）。</summary>
-        public List<Message> MessagesFor(string listenerId, int day)
+        public List<Message> MessagesFor(string listenerId, int tick)
         {
             var all = _history.GetAllMessages();
             var list = new List<Message>();

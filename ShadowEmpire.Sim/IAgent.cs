@@ -37,7 +37,7 @@ namespace ShadowEmpire.Sim
         BehaviorCatalog Catalog { get; }
         SimRNG RngStream { get; }
         void OnPerception(PerceptionEvent evt);
-        void TickIntent(int day);
+        void TickIntent(int tick);
         float FactionHawkInfluence { get; set; }
         float FactionDoveInfluence { get; set; }
     }
@@ -47,13 +47,13 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 实现本接口后，<see cref="PerceptionDecisionLoop"/>
-    /// 会在 <c>TickIntent</c> 之前调用 <see cref="OnTickDay"/>。
+    /// 会在 <c>TickIntent</c> 之前调用 <see cref="OnTick"/>。
     /// 不实现本接口的既有主体行为完全不变。
     /// </para>
     /// </summary>
-    public interface IDayAwareAgent
+    public interface ITickAwareAgent
     {
-        void OnTickDay(int day);
+        void OnTick(int tick);
     }
 
     public interface IFactionAgent : IAgent
@@ -99,7 +99,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>2026-09-25 桥实现补字段</b>：增 <see cref="Message"/>。原形态只有
-    /// <c>Day</c> + <c>Payload</c>，主体无法区分"我收到了哪条投递副本、走什么渠道、
+    /// <c>Tick</c> + <c>Payload</c>，主体无法区分"我收到了哪条投递副本、走什么渠道、
     /// 保真度多少"—— 而这三项正是 D3/D4 的全部内容（fidelity 还是三档置信度的来源）。
     /// </para>
     ///
@@ -112,7 +112,7 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public class PerceptionEvent
     {
-        public int Day { get; set; }
+        public int Tick { get; set; }
 
         /// <summary>投递内容。约定为 <see cref="OccurredEvent"/>（同一程序集内不强类型化，保留既有宽松契约）。</summary>
         public object Payload { get; set; }

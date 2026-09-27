@@ -25,12 +25,12 @@ namespace ShadowEmpire.Sim
         public double Threshold { get; set; }
 
         /// <summary>意图产生的绝对天。</summary>
-        public int Day { get; set; }
+        public int Tick { get; set; }
     }
 
     /// <summary>
     /// 决议工厂接缝（游戏层实现）：按意图构造 <see cref="Resolution"/>。
-    /// 工厂负责 EventType / Secrecy / ScheduledDay 延迟 / Targets / Conditions；
+    /// 工厂负责 EventType / Secrecy / ScheduledTick 延迟 / Targets / Conditions；
     /// 引擎随后补 CauseIds 并提交。
     /// </summary>
     public interface IResolutionFactory
@@ -52,7 +52,7 @@ namespace ShadowEmpire.Sim
     /// 随机只走 <c>agent.&lt;factionId&gt;</c> 分域流 —— 同 seed 可复现。
     /// </para>
     /// </summary>
-    public sealed class AutonomousFactionAgent : IAgent, IDayAwareAgent
+    public sealed class AutonomousFactionAgent : IAgent, ITickAwareAgent
     {
         private readonly int _id;
         private readonly string _factionId;
@@ -64,9 +64,9 @@ namespace ShadowEmpire.Sim
 
         private readonly List<PerceptionEvent> _perceptions = new List<PerceptionEvent>();
         private int _cursor;
-        private int _today;
+        private int _nowTick;
 
-        /// <summary>key → 冷却解除日（today < 解除日 时仍冷却）。</summary>
+        /// <summary>key → 冷却解除日（nowTick < 解除日 时仍冷却）。</summary>
         private readonly Dictionary<string, int> _cooldownUntil = new Dictionary<string, int>();
 
         /// <summary>key → 在途计划态 id（防同一意图反复提交）。</summary>
@@ -111,9 +111,9 @@ namespace ShadowEmpire.Sim
         /// <summary>决策流水（人类可读 · 不参与判定 · 供复盘 P4）。</summary>
         public List<string> DecisionLog { get; } = new List<string>();
 
-        public void OnTickDay(int day)
+        public void OnTick(int tick)
         {
-            _today = day;
+            _nowTick = tick;
         }
 
         public void OnPerception(PerceptionEvent evt)
@@ -125,26 +125,26 @@ namespace ShadowEmpire.Sim
         /// 相位 2 · 意图：新感知入账 → 固定优先级评估
         /// （报复 &gt; 反间 &gt; 结盟），受每 tick 提交上限约束。
         /// </summary>
-        public void TickIntent(int day)
+        public void TickIntent(int tick)
         {
             IngestNewPerceptions();
 
             int fired = 0;
             Evaluate(
                 StrategyKind.Retaliate,
-                _ledger.GrudgeCandidates(_today, _tuning),
+                _ledger.GrudgeCandidates(_nowTick, _tuning),
                 _tuning.RetaliateThreshold,
                 ref fired);
 
             Evaluate(
                 StrategyKind.CounterScheme,
-                _ledger.PatternCandidates(_today, _tuning),
+                _ledger.PatternCandidates(_nowTick, _tuning),
                 _tuning.CounterSchemeRepeatsRequired,
                 ref fired);
 
             Evaluate(
                 StrategyKind.FormAlliance,
-                _ledger.AllianceCandidates(_today, _tuning),
+                _ledger.AllianceCandidates(_nowTick, _tuning),
                 _tuning.AllianceThreshold,
                 ref fired);
         }
@@ -164,9 +164,9 @@ namespace ShadowEmpire.Sim
                 if (sig == null) continue;
 
                 if (sig.EventId == 0) sig.EventId = ev.Id;
-                if (sig.Day == 0) sig.Day = ev.TOccur;
+                if (sig.Tick == 0) sig.Tick = ev.TOccur;
 
-                _ledger.Apply(sig, _tuning, Math.Max(_today, ev.TOccur));
+                _ledger.Apply(sig, _tuning, Math.Max(_nowTick, ev.TOccur));
             }
             _cursor = _perceptions.Count;
         }
@@ -205,7 +205,7 @@ namespace ShadowEmpire.Sim
                 double prob = FireProbability(kind, cand.Strength, threshold);
                 if (RngStream.NextFloat(0f, 1f) >= prob)
                 {
-                    DecisionLog.Add("D" + _today + " · " + kind + " → " + cand.Subject
+                    DecisionLog.Add("T" + _nowTick + " · " + kind + " → " + cand.Subject
                         + " 强度 " + cand.Strength.ToString("F2") + " 过阈值但未动手(p="
                         + prob.ToString("F2") + ")");
                     continue;
@@ -219,7 +219,7 @@ namespace ShadowEmpire.Sim
                     SchemeFamily = cand.SchemeFamily,
                     Strength = cand.Strength,
                     Threshold = threshold,
-                    Day = _today,
+                    Tick = _nowTick,
                 };
 
                 var resolution = _factory.Build(intent);
@@ -231,10 +231,10 @@ namespace ShadowEmpire.Sim
 
                 Submitted.Add(resolution);
                 fired++;
-                _cooldownUntil[key] = _today + CooldownDays(kind);
+                _cooldownUntil[key] = _nowTick + CooldownTicks(kind);
                 if (pending != null) _openIntents[key] = pending.Id;
 
-                DecisionLog.Add("D" + _today + " · " + kind + " → " + cand.Subject
+                DecisionLog.Add("T" + _nowTick + " · " + kind + " → " + cand.Subject
                     + "（强度 " + cand.Strength.ToString("F2") + "）"
                     + (pending == null ? " · 引擎未产出计划态" : " · 已入计划态"));
             }
@@ -279,7 +279,7 @@ namespace ShadowEmpire.Sim
         private bool IsCooling(string key)
         {
             int until;
-            return _cooldownUntil.TryGetValue(key, out until) && _today < until;
+            return _cooldownUntil.TryGetValue(key, out until) && _nowTick < until;
         }
 
         private bool IsIntentStillOpen(string key)
@@ -296,13 +296,13 @@ namespace ShadowEmpire.Sim
             return true;
         }
 
-        private int CooldownDays(StrategyKind kind)
+        private int CooldownTicks(StrategyKind kind)
         {
             switch (kind)
             {
-                case StrategyKind.Retaliate: return _tuning.RetaliateCooldownDays;
-                case StrategyKind.CounterScheme: return _tuning.CounterSchemeCooldownDays;
-                default: return _tuning.AllianceCooldownDays;
+                case StrategyKind.Retaliate: return _tuning.RetaliateCooldownTicks;
+                case StrategyKind.CounterScheme: return _tuning.CounterSchemeCooldownTicks;
+                default: return _tuning.AllianceCooldownTicks;
             }
         }
 

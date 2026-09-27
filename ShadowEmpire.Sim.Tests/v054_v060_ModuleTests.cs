@@ -204,7 +204,7 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void EventDensityCap_BoundAt5()
         {
-            Assert.Equal(5, EventDensityCap.MaxPerDay);
+            Assert.Equal(5, EventDensityCap.MaxPerTick);
             Assert.True(EventDensityCap.ShouldTrigger(2, 2));   // 4 总 < 5
             Assert.False(EventDensityCap.ShouldTrigger(3, 3));  // 6 总 ≥ 5
         }
@@ -281,10 +281,10 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void InterventionWindow_Within_2_Days()
         {
-            Assert.True(InterventionWindow.IsInWindow(currentDay: 6, nodeDay: 8));   // 2 天前
-            Assert.True(InterventionWindow.IsInWindow(currentDay: 7, nodeDay: 8));   // 1 天前
-            Assert.False(InterventionWindow.IsInWindow(currentDay: 8, nodeDay: 8));  // 当天
-            Assert.False(InterventionWindow.IsInWindow(currentDay: 5, nodeDay: 8));  // 3 天前（超）
+            Assert.True(InterventionWindow.IsInWindow(currentTick: 6, nodeTick: 8));   // 2 天前
+            Assert.True(InterventionWindow.IsInWindow(currentTick: 7, nodeTick: 8));   // 1 天前
+            Assert.False(InterventionWindow.IsInWindow(currentTick: 8, nodeTick: 8));  // 当天
+            Assert.False(InterventionWindow.IsInWindow(currentTick: 5, nodeTick: 8));  // 3 天前（超）
         }
 
         // === v0.60.3 伏笔 ≠ 任务 ===

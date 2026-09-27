@@ -19,7 +19,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// ⚠️ 配额边界（2026-09-25 用户拍板「甲 · 维持双轨」）：
-    ///   本类配额（MaxPerDay / CooldownDays）= **VIP 权力层紧急会议**专用，
+    ///   本类配额（MaxPerTick / CooldownTicks）= **VIP 权力层紧急会议**专用，
     ///   **≠** ADR-0006 D6 的「幕僚信息层中断总账」（全局 36 次/局 + 任意 4 回合 ≤2 次）。
     ///   两者可同回合各触发一次，互不占用对方配额。
     ///   **勿用 D6 的 36 次/局改写本类常量**，反之亦然。详见 ADR-0006 D6「边界声明」块。
@@ -27,8 +27,8 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class EmergencyMeeting
     {
-        public const int MaxPerDay = 1;
-        public const int CooldownDays = 3;
+        public const int MaxPerTick = 1;
+        public const int CooldownTicks = 3;
 
         /// <summary>
         /// 紧急会议触发判据（Q3-A 拍板 · 涟漪触发阈值满足即召开）。
@@ -46,11 +46,11 @@ namespace ShadowEmpire.Sim
         ///   - 条件 2: 同一势力 ≤ 1 次/3 天
         /// </summary>
         public static bool CanHold(
-            int meetingsThisDay,
-            int daysSinceLastByThisFaction)
+            int meetingsThisTick,
+            int ticksSinceLastByThisFaction)
         {
-            if (meetingsThisDay >= MaxPerDay) return false;
-            if (daysSinceLastByThisFaction < CooldownDays) return false;
+            if (meetingsThisTick >= MaxPerTick) return false;
+            if (ticksSinceLastByThisFaction < CooldownTicks) return false;
             return true;
         }
 

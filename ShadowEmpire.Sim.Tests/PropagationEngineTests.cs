@@ -127,21 +127,21 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void Q7_CanHold_NoPriorMeeting_True()
         {
-            Assert.True(EmergencyMeeting.CanHold(meetingsThisDay: 0, daysSinceLastByThisFaction: 3));
+            Assert.True(EmergencyMeeting.CanHold(meetingsThisTick: 0, ticksSinceLastByThisFaction: 3));
         }
 
         [Fact]
         public void Q7_CanHold_TwoInSameDay_False()
         {
             // 同一天内 2 次 → 拒绝
-            Assert.False(EmergencyMeeting.CanHold(meetingsThisDay: 1, daysSinceLastByThisFaction: 5));
+            Assert.False(EmergencyMeeting.CanHold(meetingsThisTick: 1, ticksSinceLastByThisFaction: 5));
         }
 
         [Fact]
         public void Q7_CanHold_WithinCooldown_False()
         {
             // 距上次 2 天 < 3 冷却 → 拒绝
-            Assert.False(EmergencyMeeting.CanHold(meetingsThisDay: 0, daysSinceLastByThisFaction: 2));
+            Assert.False(EmergencyMeeting.CanHold(meetingsThisTick: 0, ticksSinceLastByThisFaction: 2));
         }
 
         [Fact]
@@ -178,20 +178,20 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void Q8_CanVipDecide_RippleTriggered_True()
         {
-            Assert.True(VipDecisionBoundary.CanVipDecide(decisionsThisDay: 0, isRippleTriggered: true));
+            Assert.True(VipDecisionBoundary.CanVipDecide(decisionsThisTick: 0, isRippleTriggered: true));
         }
 
         [Fact]
         public void Q8_CanVipDecide_NotRippleTriggered_False()
         {
             // Q4-A 拍板：仅涟漪触发 VIP 决策
-            Assert.False(VipDecisionBoundary.CanVipDecide(decisionsThisDay: 0, isRippleTriggered: false));
+            Assert.False(VipDecisionBoundary.CanVipDecide(decisionsThisTick: 0, isRippleTriggered: false));
         }
 
         [Fact]
         public void Q8_CanVipDecide_ExceedsLimit_False()
         {
-            Assert.False(VipDecisionBoundary.CanVipDecide(decisionsThisDay: 3, isRippleTriggered: true));
+            Assert.False(VipDecisionBoundary.CanVipDecide(decisionsThisTick: 3, isRippleTriggered: true));
         }
 
         [Fact]
@@ -271,10 +271,10 @@ namespace ShadowEmpire.Sim.Tests
             Assert.True(EmergencyMeeting.ShouldTrigger(propagationRate, 0.3f));
 
             // 紧急会议可召开
-            Assert.True(EmergencyMeeting.CanHold(meetingsThisDay: 0, daysSinceLastByThisFaction: 3));
+            Assert.True(EmergencyMeeting.CanHold(meetingsThisTick: 0, ticksSinceLastByThisFaction: 3));
 
             // VIP 决策可执行（涟漪触发）
-            Assert.True(VipDecisionBoundary.CanVipDecide(decisionsThisDay: 0, isRippleTriggered: true));
+            Assert.True(VipDecisionBoundary.CanVipDecide(decisionsThisTick: 0, isRippleTriggered: true));
 
             // 类型转变支持率（经济 × 5 回合）
             float delta = TypeTransitionLinkage.TypeSupportDelta(0.07f, 5);

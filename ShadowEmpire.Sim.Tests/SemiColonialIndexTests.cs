@@ -57,7 +57,7 @@ namespace ShadowEmpire.Sim.Tests
             // 三个条件全满足才触发
             Assert.True(SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.5f,
-                sustainedDays: 3,
+                sustainedTicks: 3,
                 localControlRatio: 0.5f));
         }
 
@@ -67,7 +67,7 @@ namespace ShadowEmpire.Sim.Tests
             // 半殖民指数 < 0.5 → 不触发
             Assert.False(SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.49f,
-                sustainedDays: 10,
+                sustainedTicks: 10,
                 localControlRatio: 1.0f));
         }
 
@@ -77,7 +77,7 @@ namespace ShadowEmpire.Sim.Tests
             // 持续 < 3 回合 → 不触发
             Assert.False(SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.6f,
-                sustainedDays: 2,
+                sustainedTicks: 2,
                 localControlRatio: 1.0f));
         }
 
@@ -87,7 +87,7 @@ namespace ShadowEmpire.Sim.Tests
             // 本土控制 < 50% → 不触发
             Assert.False(SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.6f,
-                sustainedDays: 10,
+                sustainedTicks: 10,
                 localControlRatio: 0.49f));
         }
 
@@ -215,7 +215,7 @@ namespace ShadowEmpire.Sim.Tests
             // 标准触发：半殖民指数 0.6 + 持续 5 回合 + 本土控制 80%
             bool triggered = SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.6f,
-                sustainedDays: 5,
+                sustainedTicks: 5,
                 localControlRatio: 0.8f);
             Assert.True(triggered);
 

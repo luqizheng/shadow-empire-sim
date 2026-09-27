@@ -41,16 +41,16 @@ namespace ShadowEmpire.Sim.Tests
         private sealed class TestAgent : IAgent
         {
             private readonly EventEngine _engine;
-            private readonly int _replyDelayDays;
+            private readonly int _replyDelayTicks;
 
             public readonly List<PerceptionEvent> Perceived = new List<PerceptionEvent>();
             public readonly List<Resolution> Submitted = new List<Resolution>();
 
-            public TestAgent(int id, EventEngine engine, int replyDelayDays = 0)
+            public TestAgent(int id, EventEngine engine, int replyDelayTicks = 0)
             {
                 Id = id;
                 _engine = engine;
-                _replyDelayDays = replyDelayDays;
+                _replyDelayTicks = replyDelayTicks;
                 Catalog = new BehaviorCatalog();
                 RngStream = new SimRNG(1, "agent.test." + id);
             }
@@ -70,19 +70,19 @@ namespace ShadowEmpire.Sim.Tests
             /// <summary>
             /// 相位 2 · 意图。收到过投递就提交一条新决议 —— 因果链指向那条消息的源事件。
             /// </summary>
-            public void TickIntent(int day)
+            public void TickIntent(int tick)
             {
                 if (Perceived.Count == 0) return;
 
                 var last = Perceived[Perceived.Count - 1];
                 var sourceEvent = last.Payload as OccurredEvent;
 
-                int today = day;
+                int nowTick = tick;
 
                 var r = new Resolution
                 {
-                    ResolvedDay = today,
-                    ScheduledDay = today + _replyDelayDays,
+                    ResolvedTick = nowTick,
+                    ScheduledTick = nowTick + _replyDelayTicks,
                     Initiator = new SubjectRef(RefKind.Faction, ListenerIdFor(Id)),
                     Targets = new List<TargetRef>(),
                     Conditions = new ConditionSet
@@ -154,7 +154,6 @@ namespace ShadowEmpire.Sim.Tests
             public WorldState World { get; private set; }
             public WorldHistory History { get; private set; }
             public WorldStateReader Reader { get; private set; }
-            public SimpleGameCalendar Calendar { get; private set; }
             public EventEngine Engine { get; private set; }
             public DeliveryTable Table { get; private set; }
             public MessageBus Bus { get; private set; }
@@ -174,10 +173,9 @@ namespace ShadowEmpire.Sim.Tests
                 var f = new Fixture();
                 f.World = new WorldState(seed: seed);
                 f.History = new WorldHistory();
-                f.Calendar = new SimpleGameCalendar();
-                f.Reader = new WorldStateReader(f.World, f.Calendar);
+                f.Reader = new WorldStateReader(f.World);
                 f.Engine = new EventEngine(
-                    f.World, f.History, f.Reader, f.Calendar,
+                    f.World, f.History, f.Reader,
                     new AlwaysValidTargets(), new EntityRegistry());
 
                 f.World.Nations["beiming"] = new NationState
@@ -197,9 +195,9 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             public TestAgent RegisterAgent(string listenerId, int agentId, ListenerTier tier,
-                int replyDelayDays = 0)
+                int replyDelayTicks = 0)
             {
-                var agent = new TestAgent(agentId, Engine, replyDelayDays);
+                var agent = new TestAgent(agentId, Engine, replyDelayTicks);
                 Bus.Register(listenerId, tier, agent);
                 return agent;
             }
@@ -357,7 +355,7 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             var seq = new List<string>();
-            foreach (var m in f.History.DueMessages(day: 2))
+            foreach (var m in f.History.DueMessages(tick: 2))
             {
                 seq.Add(m.ListenerId + ":" + m.EventId);
             }
@@ -376,15 +374,15 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(0, msg.TOccur);
 
             // 第 1 天：还在路上
-            Assert.Equal(0, f.Bus.DeliverDue(day: 1));
+            Assert.Equal(0, f.Bus.DeliverDue(tick: 1));
             Assert.Empty(agent.Perceived);
 
             // 第 2 天：抵达
-            Assert.Equal(1, f.Bus.DeliverDue(day: 2));
+            Assert.Equal(1, f.Bus.DeliverDue(tick: 2));
             Assert.Single(agent.Perceived);
 
             // 幂等：再投一次不会重复交付
-            Assert.Equal(0, f.Bus.DeliverDue(day: 3));
+            Assert.Equal(0, f.Bus.DeliverDue(tick: 3));
             Assert.Single(agent.Perceived);
         }
 
@@ -408,7 +406,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(0, mFast[0].TArrive);
 
             // 第 3 天两条都到期，但顺序按 tArrive：先 fast(402) 后 slow(401)
-            var due = f.History.DueMessages(day: 3);
+            var due = f.History.DueMessages(tick: 3);
             Assert.Equal(402, due[0].EventId);
             Assert.Equal(401, due[1].EventId);
         }
@@ -426,20 +424,20 @@ namespace ShadowEmpire.Sim.Tests
 
             f.Bus.Publish(Fixture.MakeEvent(id: 501, tOccur: 0, secrecy: 1));
 
-            // tOccur(0) <= day < tArrive(5) -> 在途
-            Assert.Single(f.History.InFlightMessages(day: 0));
-            Assert.Single(f.Bus.InFlight(day: 2));
+            // tOccur(0) <= tick < tArrive(5) -> 在途
+            Assert.Single(f.History.InFlightMessages(tick: 0));
+            Assert.Single(f.Bus.InFlight(tick: 2));
             // 已抵达 -> 不在途
-            Assert.Empty(f.History.InFlightMessages(day: 5));
+            Assert.Empty(f.History.InFlightMessages(tick: 5));
 
             // 投影来自 WorldHistory，不是独立队列：清空"外部容器"无从谈起 ——
             // 唯一的写入口是 History.RecordMessage（append-only）
             Assert.Single(f.History.GetAllMessages());
 
             // 投递后台账追记（append-only），投影随之变化
-            f.Bus.DeliverDue(day: 5);
+            f.Bus.DeliverDue(tick: 5);
             Assert.True(f.History.IsMessageDelivered(501, "alpha"));
-            Assert.Empty(f.History.InFlightMessages(day: 5));
+            Assert.Empty(f.History.InFlightMessages(tick: 5));
             Assert.NotNull(agent);
         }
 
@@ -465,7 +463,7 @@ namespace ShadowEmpire.Sim.Tests
             var agent = f.RegisterAgent("alpha", 1, ListenerTier.Spymaster);
 
             f.Bus.Publish(Fixture.MakeEvent(id: 701, tOccur: 0, secrecy: 1));
-            f.Bus.DeliverDue(day: 0);
+            f.Bus.DeliverDue(tick: 0);
 
             var p = Assert.Single(agent.Perceived);
 
@@ -485,12 +483,12 @@ namespace ShadowEmpire.Sim.Tests
         {
             // ---------- 起点：一条本源事件经事件引擎落地 ----------
             var f = Fixture.Build(directDelayMin: 0, directDelayMax: 0);
-            var agent = f.RegisterAgent("alpha", 1, ListenerTier.Spymaster, replyDelayDays: 3);
+            var agent = f.RegisterAgent("alpha", 1, ListenerTier.Spymaster, replyDelayTicks: 3);
 
             var seedResolution = new Resolution
             {
-                ResolvedDay = 0,
-                ScheduledDay = 0,
+                ResolvedTick = 0,
+                ScheduledTick = 0,
                 Initiator = new SubjectRef(RefKind.SimEngine, "seed"),
                 Targets = new List<TargetRef>(),
                 Conditions = new ConditionSet
@@ -512,12 +510,12 @@ namespace ShadowEmpire.Sim.Tests
             f.Engine.SubmitResolution(seedResolution);
 
             // ---------- ① + ③：事件落地 → 自动产生消息（OnEventOccurred 已接线）----------
-            var seedEvents = f.Engine.AdvanceTo(day: 0);
+            var seedEvents = f.Engine.AdvanceTo(tick: 0);
             var ev1 = Assert.Single(seedEvents);
             Assert.Single(f.History.GetAllMessages());
 
             // ---------- ④ 前半：投递 → 主体感知 ----------
-            var tick0 = f.Loop.TickTo(day: 0);
+            var tick0 = f.Loop.TickTo(tick: 0);
             Assert.Equal(1, tick0.Delivered);
             Assert.Equal(1, tick0.AgentsTicked);
             Assert.Single(agent.Perceived);
@@ -527,8 +525,8 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Contains(ev1.HistoryNodeId, reply.CauseIds);
 
             // ---------- ⑤：新决议到期 → 新事件落地，因果链连通 ----------
-            int replyDay = 3;
-            var produced = f.Engine.AdvanceTo(replyDay);
+            int replyTick = 3;
+            var produced = f.Engine.AdvanceTo(replyTick);
             var ev2 = Assert.Single(produced);
 
             Assert.Equal("CounterMove", ev2.EventType);
@@ -554,19 +552,19 @@ namespace ShadowEmpire.Sim.Tests
         {
             // 闭环的"下一圈"：新事件同样产生消息并投递（不是只跑一轮）
             var f = Fixture.Build(directDelayMin: 0, directDelayMax: 0);
-            var agent = f.RegisterAgent("alpha", 1, ListenerTier.Spymaster, replyDelayDays: 2);
+            var agent = f.RegisterAgent("alpha", 1, ListenerTier.Spymaster, replyDelayTicks: 2);
 
             f.Bus.Publish(Fixture.MakeEvent(id: 801, tOccur: 0, secrecy: 1));
-            f.Loop.TickTo(day: 0);
+            f.Loop.TickTo(tick: 0);
             Assert.Single(agent.Submitted);
 
             // 第 1 轮决议在第 2 天落地 -> 产生新事件 -> 自动入投递
-            var produced = f.Engine.AdvanceTo(day: 2);
+            var produced = f.Engine.AdvanceTo(tick: 2);
             Assert.Single(produced);
             Assert.Equal(2, f.History.GetAllMessages().Count);
 
             // 第二轮 tick 把它投给主体 -> 主体再次决策
-            var tick2 = f.Loop.TickTo(day: 2);
+            var tick2 = f.Loop.TickTo(tick: 2);
             Assert.Equal(1, tick2.Delivered);
             Assert.Equal(2, agent.Perceived.Count);
             Assert.Equal(2, agent.Submitted.Count);

@@ -27,7 +27,6 @@ namespace ShadowEmpire.Sim.Tests
             public WorldState World { get; private set; }
             public WorldHistory History { get; private set; }
             public WorldStateReader Reader { get; private set; }
-            public SimpleGameCalendar Calendar { get; private set; }
             public EventEngine Engine { get; private set; }
             public Dictionary<string, RetractionTrigger> Triggers { get; private set; }
             public ScriptedTargetStates TargetStates { get; private set; }
@@ -37,8 +36,7 @@ namespace ShadowEmpire.Sim.Tests
                 var f = new Fixture();
                 f.World = new WorldState(seed: 42);
                 f.History = new WorldHistory();
-                f.Calendar = new SimpleGameCalendar();
-                f.Reader = new WorldStateReader(f.World, f.Calendar);
+                f.Reader = new WorldStateReader(f.World);
 
                 f.World.Nations["beiming"] = new NationState
                 {
@@ -53,7 +51,7 @@ namespace ShadowEmpire.Sim.Tests
                 f.TargetStates = new ScriptedTargetStates(f.Triggers);
 
                 f.Engine = new EventEngine(
-                    f.World, f.History, f.Reader, f.Calendar,
+                    f.World, f.History, f.Reader,
                     f.TargetStates, new EntityRegistry());
                 return f;
             }
@@ -65,21 +63,21 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             public PendingOccurrence Submit(
-                int scheduledDay, string targetId,
+                int scheduledTick, string targetId,
                 RevalidationMode revalMode = RevalidationMode.None)
             {
-                return Engine.SubmitResolution(MakeResolution(scheduledDay, targetId, revalMode));
+                return Engine.SubmitResolution(MakeResolution(scheduledTick, targetId, revalMode));
             }
         }
 
         private static Resolution MakeResolution(
-            int scheduledDay, string targetId,
+            int scheduledTick, string targetId,
             RevalidationMode revalMode = RevalidationMode.None)
         {
             return new Resolution
             {
-                ResolvedDay = 0,
-                ScheduledDay = scheduledDay,
+                ResolvedTick = 0,
+                ScheduledTick = scheduledTick,
                 Initiator = new SubjectRef(RefKind.SimEngine, "seed"),
                 Targets = new List<TargetRef>
                 {
@@ -124,13 +122,13 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
 
             // RevalidationMode.None = 连条件重算都不做 —— 门必须独立生效
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia", revalMode: RevalidationMode.None);
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia", revalMode: RevalidationMode.None);
             Assert.NotNull(p);
 
             // 提交时目标还有效；到执行日之间才死 —— 这正是"检查点 3"要抓的情形
             f.SetTargetState("npc_jia", RetractionTrigger.TargetDeath);
 
-            var produced = f.Engine.AdvanceTo(day: 3);
+            var produced = f.Engine.AdvanceTo(tick: 3);
 
             Assert.Empty(produced);                                  // 事件未发生
             Assert.Equal(ResolutionStatus.Cancelled, p.Status);
@@ -152,9 +150,9 @@ namespace ShadowEmpire.Sim.Tests
         public void G2_ValidTarget_ExecutesNormally()
         {
             var f = Fixture.Build();
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia");
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia");
 
-            var produced = f.Engine.AdvanceTo(day: 3);
+            var produced = f.Engine.AdvanceTo(tick: 3);
 
             var ev = Assert.Single(produced);
             Assert.Equal("Assassination", ev.EventType);
@@ -172,7 +170,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.SetTargetState("npc_jia", RetractionTrigger.TargetDisappeared);
 
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia");
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia");
 
             Assert.Null(p);                                          // 不产出计划态
             Assert.Empty(f.Engine.InFlight());
@@ -191,15 +189,15 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.SetTargetState("npc_jia", RetractionTrigger.TargetFled);
 
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia");
-            var produced = f.Engine.AdvanceTo(day: 3);
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia");
+            var produced = f.Engine.AdvanceTo(tick: 3);
 
             Assert.Empty(produced);                                  // 世界暂停等玩家
             Assert.True(p.AwaitingPlayerConfirmation);
             Assert.Single(NodesOfType(f.History, "TargetChoiceRequested"));
 
             // 玩家撤回 = Aborted
-            var ev = f.Engine.ResolvePlayerConfirmation(p.Id, approved: false, day: 4);
+            var ev = f.Engine.ResolvePlayerConfirmation(p.Id, approved: false, tick: 4);
 
             Assert.Null(ev);
             Assert.Equal(ResolutionStatus.Cancelled, p.Status);
@@ -213,11 +211,11 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.SetTargetState("npc_jia", RetractionTrigger.TargetFled);
 
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia");
-            f.Engine.AdvanceTo(day: 3);
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia");
+            f.Engine.AdvanceTo(tick: 3);
             Assert.True(p.AwaitingPlayerConfirmation);
 
-            var ev = f.Engine.ResolvePlayerConfirmation(p.Id, approved: true, day: 3);
+            var ev = f.Engine.ResolvePlayerConfirmation(p.Id, approved: true, tick: 3);
 
             Assert.NotNull(ev);
             Assert.Equal("Assassination", ev.EventType);
@@ -234,17 +232,17 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
 
             // 第一件事：目标有效 → 落地
-            var first = f.Submit(scheduledDay: 3, targetId: "npc_jia");
-            var ev = Assert.Single(f.Engine.AdvanceTo(day: 3));
+            var first = f.Submit(scheduledTick: 3, targetId: "npc_jia");
+            var ev = Assert.Single(f.Engine.AdvanceTo(tick: 3));
             Assert.Equal(ResolutionStatus.Triggered, first.Status);
 
             int nodesAfterFirst = f.History.GetAllNodes().Count;
 
             // 之后目标才无效 —— 只能影响**此后**的计划，不能回撤已发生的事
-            var second = f.Submit(scheduledDay: 5, targetId: "npc_jia");
+            var second = f.Submit(scheduledTick: 5, targetId: "npc_jia");
             Assert.NotNull(second);
             f.SetTargetState("npc_jia", RetractionTrigger.TargetDeath);
-            Assert.Empty(f.Engine.AdvanceTo(day: 5));
+            Assert.Empty(f.Engine.AdvanceTo(tick: 5));
             Assert.Equal(ResolutionStatus.Cancelled, second.Status);
 
             // 第一件事原封不动（append-only：只增不改）
@@ -287,7 +285,7 @@ namespace ShadowEmpire.Sim.Tests
             // 之后目标变成"已死" —— 但关于他的消息照传不误
             f.SetTargetState("npc_jia", RetractionTrigger.TargetDeath);
 
-            Assert.Equal(1, bus.DeliverDue(day: 2));
+            Assert.Equal(1, bus.DeliverDue(tick: 2));
             Assert.Single(collector.Perceived);
         }
 
@@ -318,7 +316,7 @@ namespace ShadowEmpire.Sim.Tests
             public float FactionDoveInfluence { get; set; }
 
             public void OnPerception(PerceptionEvent evt) { Perceived.Add(evt); }
-            public void TickIntent(int day) { }
+            public void TickIntent(int tick) { }
         }
 
         // ====================================================================
@@ -354,12 +352,12 @@ namespace ShadowEmpire.Sim.Tests
             });
 
             // ① 假消息照常投递（接收者会信）
-            Assert.Equal(1, bus.DeliverDue(day: 2));
+            Assert.Equal(1, bus.DeliverDue(tick: 2));
             Assert.Single(collector.Perceived);
 
             // ② 但世界真值没变 → 针对甲的实际事件照常执行
-            var p = f.Submit(scheduledDay: 3, targetId: "npc_jia");
-            var produced = f.Engine.AdvanceTo(day: 3);
+            var p = f.Submit(scheduledTick: 3, targetId: "npc_jia");
+            var produced = f.Engine.AdvanceTo(tick: 3);
 
             var ev = Assert.Single(produced);
             Assert.Equal("Assassination", ev.EventType);
@@ -376,12 +374,12 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.SetTargetState("npc_bystander", RetractionTrigger.TargetDeath);
 
-            var r = MakeResolution(scheduledDay: 3, targetId: "npc_jia");
+            var r = MakeResolution(scheduledTick: 3, targetId: "npc_jia");
             r.Targets.Add(new TargetRef(
                 RefKind.Npc, "npc_bystander", TargetRole.Bystander, 0.0));
             var p = f.Engine.SubmitResolution(r);
 
-            var produced = f.Engine.AdvanceTo(day: 3);
+            var produced = f.Engine.AdvanceTo(tick: 3);
 
             Assert.Single(produced);                                 // 旁观者死了不影响
             Assert.Equal(ResolutionStatus.Triggered, p.Status);
@@ -396,11 +394,10 @@ namespace ShadowEmpire.Sim.Tests
         {
             var world = new WorldState(seed: 42);
             var history = new WorldHistory();
-            var calendar = new SimpleGameCalendar();
-            var reader = new WorldStateReader(world, calendar);
+            var reader = new WorldStateReader(world);
 
             var ex = Assert.Throws<ArgumentNullException>(
-                () => new EventEngine(world, history, reader, calendar, null));
+                () => new EventEngine(world, history, reader, null));
 
             Assert.Equal("targetStates", ex.ParamName);
         }

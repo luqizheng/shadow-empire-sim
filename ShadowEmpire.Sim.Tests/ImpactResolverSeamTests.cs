@@ -114,7 +114,7 @@ namespace ShadowEmpire.Sim.Tests
             var resolver = new ScriptedResolver("game-layer-verdict", "game-layer-outcome", -10f);
             var tick = new WorldTick(world, new TuningParams(), resolver);
 
-            var results = tick.ResolveDay(new List<ImpactEvent> { Assassinate("beiming") });
+            var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
             Assert.Equal(1, resolver.Calls);
             Assert.Contains("beiming", resolver.NationsSeen);
@@ -147,7 +147,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var world = BuildWorld(hawk: 55f, dove: 45f);
             var tick = new WorldTick(world, new TuningParams(), resolver);
-            var results = tick.ResolveDay(new List<ImpactEvent> { Assassinate("beiming") });
+            var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
             return Assert.Single(results);
         }
 
@@ -162,7 +162,7 @@ namespace ShadowEmpire.Sim.Tests
             var resolver = new ScriptedResolver("succeeded", "target-dead", -12f);
             var tick = new WorldTick(world, new TuningParams(), resolver);
 
-            tick.ResolveDay(new List<ImpactEvent> { Assassinate("beiming") });
+            tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
             var node = Assert.Single(tick.History.GetAllNodes());
             Assert.Equal("Assassination", node.EventType);
@@ -196,7 +196,7 @@ namespace ShadowEmpire.Sim.Tests
             var world = BuildWorld(hawk: 55f, dove: 45f);
             var tick = new WorldTick(world, new TuningParams(), reference);
 
-            var results = tick.ResolveDay(new List<ImpactEvent> { Assassinate("beiming") });
+            var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
             var r = Assert.Single(results);
             Assert.Equal("beiming", r.NationName);

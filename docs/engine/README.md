@@ -7,7 +7,7 @@
 `ShadowEmpire.Sim` 是一个 **.NET 8 类库**（`net8.0`，无 `PackageReference`，无第三方依赖），实现了一套**确定性、可重放、无渲染**的世界模拟内核：
 
 - 一个**事件管道**：决议（决议态）→ 计划态（可撤销、可挂起）→ 已发生事件（append-only）。
-- 一套**投递与感知层**：事件落地后按渠道、延迟、保真度生成"消息副本"，按天投递到各主体。
+- 一套**投递与感知层**：事件落地后按渠道、延迟、保真度生成"消息副本"，按 tick 投递到各主体。
 - 一套**自治决策层**：主体只从投递获知世界，基于私有"感知账本"产生意图，走与玩家完全相同的决议管道。
 - 一套**条件系统**：以接口驱动的世界查询 + 路径式适配器 + 布尔组合器。
 - 一套**领域求解规格**：势力力量、传播、涟漪、共振、人物生成、剧本触发等以常量与纯函数形式提供的机制骨架。
@@ -26,7 +26,7 @@
 | 文档 | 内容 | 适合谁 |
 | --- | --- | --- |
 | [architecture.md](architecture.md) | 分层架构、模块手册（逐文件职责）、依赖方向、沿革与命名 | 想了解"引擎里有什么" |
-| [time-and-determinism.md](time-and-determinism.md) | 单粒度天（day）时间模型、同日排序、`SimRNG` 分域随机、append-only 世界史 | 关心可复现性与因果链 |
+| [time-and-determinism.md](time-and-determinism.md) | 单基元 tick 时间模型（day / 历法归宿主）、同一 tick 排序、`SimRNG` 分域随机、append-only 世界史 | 关心可复现性与因果链 |
 | [seams.md](seams.md) | 引擎↔宿主全部接缝的精确契约与用法（含装配示例） | 要把引擎接进游戏 |
 | [build-and-testing.md](build-and-testing.md) | 编译约束、测试布局与运行、如何扩展一个新子系统 | 要改引擎或加功能 |
 
@@ -47,19 +47,19 @@
 引擎没有唯一的"入口类"，装配由宿主完成。典型链路：
 
 ```csharp
-// 1) 数据与日历（宿主给出路径；日历可换宿主实现）
+// 1) 数据入口（宿主给出路径；历法/日期由宿主自行派生，引擎不持有）
 var paths    = new ExplicitGameDataPaths(seedPath, tuningPath);
 var world    = SeedLoader.Load(seed: 42, paths);
 var tuning   = JsonLoader.LoadTuning(paths.TuningPath);
 var history  = new WorldHistory();
-var calendar = new SimpleGameCalendar();          // 引擎参考实现；宿主可自带 IGameCalendar
 var entities = new EntityRegistry();
 
-// 2) 事件引擎（宿主必须提供"目标是否有效"的答案）
+// 2) 事件引擎（宿主必须提供"目标是否有效"的答案；复检间隔亦由宿主按 tick 密度注入）
 var engine = new EventEngine(
-    world, history, new WorldStateReader(world, calendar), calendar,
+    world, history, new WorldStateReader(world),
     targetStates: /* 宿主实现 ITargetStateProvider */,
     entities);
+engine.CheckIntervalTicks = 360;                     // 如 30 天 × 12 tick
 
 // 3) 投递与感知-决策闭环（渠道由宿主策略决定）
 var bus  = new MessageBus(history, tuning.Delivery, /* IMessageRouting */ routing, world.Seed);
@@ -68,9 +68,9 @@ var loop = new PerceptionDecisionLoop(engine, bus);   // 自动把 OnEventOccurr
 // 4) 冲击结算（成败判定权交给宿主的 resolver）
 var tick = new WorldTick(world, tuning, /* IImpactResolver */ resolver);
 
-// 5) 推进：事件+投递+意图按天推进；冲击按天结算
-loop.AdvanceToDay(day: 90);
-tick.ResolveDay(impacts);
+// 5) 推进：事件+投递+意图按 tick 推进；冲击按 tick 结算
+loop.AdvanceTo(tick: 90);
+tick.ResolveTick(impacts);
 ```
 
 各接口的完整签名与语义见 [seams.md](seams.md)。
@@ -95,9 +95,11 @@ ShadowEmpire.Sim.sln
 
 | 术语 | 英文/符号 | 含义 |
 | --- | --- | --- |
-| 天 | day | **引擎唯一的时间粒度**，绝对天。所有事件时间字段一律用天；`WorldState.CurrentDay` |
-| 回合 | turn | **宿主的派生量**（引擎里不存在）。宿主自行把天折算成回合，如 `day / TurnLengthDays` |
-| 决议 | `Resolution` | 决策的产出；含发起人、目标、条件、骨架、预定发生日 |
+| tick | tick | **引擎唯一的时间基元**，单调递增、无物理长度。所有事件时间字段一律用 tick；`WorldState.CurrentTick` |
+| 天 | day | **宿主的派生量**（引擎里不存在，ADR-0001）。宿主自行派生，如 `day = floor(tick / ticks_per_day)` |
+| 回合 | turn | **宿主的派生量**（引擎里不存在）。宿主自行把天折算成回合，如 `turn = day / TurnLengthDays` |
+| 历法 | calendar | **宿主的派生量**（引擎里不存在）。绝对 tick ↔ 年月日由宿主换算；引擎不持有历法 |
+| 决议 | `Resolution` | 决策的产出；含发起人、目标、条件、骨架、预定发生 tick |
 | 计划态 | `PendingOccurrence` | 决议的持有可能态；可撤销、可挂起、可被取代 |
 | 已发生事件 | `OccurredEvent` | 落地事实；append-only，不可撤 |
 | 消息 | `Message` | 一条事件抵达**某一个**听众的副本；TArrive/Fidelity 独立 |

@@ -13,7 +13,7 @@ namespace ShadowEmpire.Sim
         public int EventId { get; set; }
 
         /// <summary>事件发生天。</summary>
-        public int Day { get; set; }
+        public int Tick { get; set; }
 
         /// <summary>发起方 id（谁干的）。</summary>
         public string InitiatorId { get; set; }
@@ -64,7 +64,7 @@ namespace ShadowEmpire.Sim
         private sealed class DecayingScore
         {
             public double Raw;
-            public int AnchorDay;
+            public int AnchorTick;
         }
 
         private sealed class GrudgeRecord
@@ -76,7 +76,7 @@ namespace ShadowEmpire.Sim
 
         private sealed class PatternRecord
         {
-            public readonly List<int> Days = new List<int>();
+            public readonly List<int> Ticks = new List<int>();
             public readonly List<int> EventIds = new List<int>();
         }
 
@@ -110,7 +110,7 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         /// <summary>应用一条信号（调用方保证按感知顺序）。</summary>
-        public void Apply(PerceptionSignal s, AutonomyTuning tuning, int today)
+        public void Apply(PerceptionSignal s, AutonomyTuning tuning, int nowTick)
         {
             if (s == null || string.IsNullOrEmpty(s.InitiatorId)) return;
             if (string.Equals(s.InitiatorId, _self, StringComparison.Ordinal)) return; // 自己不入自己的账
@@ -120,9 +120,9 @@ namespace ShadowEmpire.Sim
             switch (s.Relation)
             {
                 case SignalRelation.HarmedMe:
-                    AddGrudge(s, severity, tuning, today);
-                    AddThreat(_threatToMe, s.InitiatorId, s.EventId, severity, tuning, today);
-                    AddPattern(s, s.EventId, today);
+                    AddGrudge(s, severity, tuning, nowTick);
+                    AddThreat(_threatToMe, s.InitiatorId, s.EventId, severity, tuning, nowTick);
+                    AddPattern(s, s.EventId, nowTick);
                     break;
 
                 case SignalRelation.HarmedOther:
@@ -132,33 +132,33 @@ namespace ShadowEmpire.Sim
                         AddThreat(
                             _threatToOther,
                             (s.InitiatorId, s.OtherSubjectId),
-                            s.EventId, severity, tuning, today);
+                            s.EventId, severity, tuning, nowTick);
                     }
                     break;
             }
         }
 
-        private void AddGrudge(PerceptionSignal s, double severity, AutonomyTuning t, int today)
+        private void AddGrudge(PerceptionSignal s, double severity, AutonomyTuning t, int nowTick)
         {
             GrudgeRecord rec;
             if (!_grudges.TryGetValue(s.InitiatorId, out rec))
             {
                 rec = new GrudgeRecord();
-                rec.Score.AnchorDay = today;
+                rec.Score.AnchorTick = nowTick;
                 _grudges[s.InitiatorId] = rec;
             }
 
             // 先把旧账折到今天，再加本次；本次增量按已发生次数边际递减
             double oldEffective = rec.Score.Raw
-                * DecayFactor(today - rec.Score.AnchorDay, t.GrudgeHalflifeDays);
+                * DecayFactor(nowTick - rec.Score.AnchorTick, t.GrudgeHalflifeTicks);
             double diminishing = Math.Pow(t.GrudgeDiminishingPerHit, rec.Count);
             rec.Score.Raw = oldEffective + severity * diminishing;
-            rec.Score.AnchorDay = today;
+            rec.Score.AnchorTick = nowTick;
             rec.Count++;
             rec.EventIds.Add(s.EventId);
         }
 
-        private void AddPattern(PerceptionSignal s, int eventId, int today)
+        private void AddPattern(PerceptionSignal s, int eventId, int nowTick)
         {
             var key = (s.InitiatorId, s.SchemeFamily ?? string.Empty);
             PatternRecord rec;
@@ -167,58 +167,58 @@ namespace ShadowEmpire.Sim
                 rec = new PatternRecord();
                 _patterns[key] = rec;
             }
-            rec.Days.Add(today);
+            rec.Ticks.Add(nowTick);
             rec.EventIds.Add(eventId);
         }
 
         private static void AddThreat(
             Dictionary<string, ThreatRecord> map, string key,
-            int eventId, double severity, AutonomyTuning t, int today)
+            int eventId, double severity, AutonomyTuning t, int nowTick)
         {
             ThreatRecord rec;
             if (!map.TryGetValue(key, out rec))
             {
                 rec = new ThreatRecord();
-                rec.Score.AnchorDay = today;
+                rec.Score.AnchorTick = nowTick;
                 map[key] = rec;
             }
             rec.Score.Raw = rec.Score.Raw
-                    * DecayFactor(today - rec.Score.AnchorDay, t.ThreatHalflifeDays)
+                    * DecayFactor(nowTick - rec.Score.AnchorTick, t.ThreatHalflifeTicks)
                 + severity;
-            rec.Score.AnchorDay = today;
+            rec.Score.AnchorTick = nowTick;
             rec.EventIds.Add(eventId);
         }
 
         private static void AddThreat(
             Dictionary<(string, string), ThreatRecord> map, (string, string) key,
-            int eventId, double severity, AutonomyTuning t, int today)
+            int eventId, double severity, AutonomyTuning t, int nowTick)
         {
             ThreatRecord rec;
             if (!map.TryGetValue(key, out rec))
             {
                 rec = new ThreatRecord();
-                rec.Score.AnchorDay = today;
+                rec.Score.AnchorTick = nowTick;
                 map[key] = rec;
             }
             rec.Score.Raw = rec.Score.Raw
-                    * DecayFactor(today - rec.Score.AnchorDay, t.ThreatHalflifeDays)
+                    * DecayFactor(nowTick - rec.Score.AnchorTick, t.ThreatHalflifeTicks)
                 + severity;
-            rec.Score.AnchorDay = today;
+            rec.Score.AnchorTick = nowTick;
             rec.EventIds.Add(eventId);
         }
 
         // ====================================================================
-        // 候选查询（强度按 today 折算）
+        // 候选查询（强度按 nowTick 折算）
         // ====================================================================
 
         /// <summary>报复候选：有效仇分（不做阈值过滤，过滤归决策层）。</summary>
-        public List<LedgerCandidate> GrudgeCandidates(int today, AutonomyTuning t)
+        public List<LedgerCandidate> GrudgeCandidates(int nowTick, AutonomyTuning t)
         {
             var list = new List<LedgerCandidate>();
             foreach (var kv in _grudges)
             {
                 double strength = kv.Value.Score.Raw
-                    * DecayFactor(today - kv.Value.Score.AnchorDay, t.GrudgeHalflifeDays);
+                    * DecayFactor(nowTick - kv.Value.Score.AnchorTick, t.GrudgeHalflifeTicks);
                 list.Add(new LedgerCandidate
                 {
                     Subject = kv.Key,
@@ -230,17 +230,17 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>反间候选：窗口内重复计策次数。</summary>
-        public List<LedgerCandidate> PatternCandidates(int today, AutonomyTuning t)
+        public List<LedgerCandidate> PatternCandidates(int nowTick, AutonomyTuning t)
         {
             var list = new List<LedgerCandidate>();
             foreach (var kv in _patterns)
             {
-                PruneWindow(kv.Value, today, t.PatternWindowDays);
+                PruneWindow(kv.Value, nowTick, t.PatternWindowTicks);
                 list.Add(new LedgerCandidate
                 {
                     Subject = kv.Key.initiator,
                     SchemeFamily = kv.Key.family,
-                    Strength = kv.Value.Days.Count,
+                    Strength = kv.Value.Ticks.Count,
                     EventIds = new List<int>(kv.Value.EventIds),
                 });
             }
@@ -250,7 +250,7 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// 结盟候选：对每个"我见过其受害"的另一方，倾向 = Σ min(双方所受第三方威胁)。
         /// </summary>
-        public List<LedgerCandidate> AllianceCandidates(int today, AutonomyTuning t)
+        public List<LedgerCandidate> AllianceCandidates(int nowTick, AutonomyTuning t)
         {
             var others = new HashSet<string>();
             foreach (var key in _threatToOther.Keys) others.Add(key.other);
@@ -267,9 +267,9 @@ namespace ShadowEmpire.Sim
                     if (!_threatToOther.TryGetValue((tpKv.Key, other), out otherRec)) continue;
 
                     double mine = tpKv.Value.Score.Raw
-                        * DecayFactor(today - tpKv.Value.Score.AnchorDay, t.ThreatHalflifeDays);
+                        * DecayFactor(nowTick - tpKv.Value.Score.AnchorTick, t.ThreatHalflifeTicks);
                     double theirs = otherRec.Score.Raw
-                        * DecayFactor(today - otherRec.Score.AnchorDay, t.ThreatHalflifeDays);
+                        * DecayFactor(nowTick - otherRec.Score.AnchorTick, t.ThreatHalflifeTicks);
 
                     affinity += Math.Min(mine, theirs);
                     driverEvents.AddRange(otherRec.EventIds);
@@ -290,14 +290,14 @@ namespace ShadowEmpire.Sim
         // 内部工具
         // ====================================================================
 
-        private static void PruneWindow(PatternRecord rec, int today, int windowDays)
+        private static void PruneWindow(PatternRecord rec, int nowTick, int windowTicks)
         {
-            int cutoff = today - windowDays;
+            int cutoff = nowTick - windowTicks;
             int remove = 0;
-            while (remove < rec.Days.Count && rec.Days[remove] < cutoff) remove++;
+            while (remove < rec.Ticks.Count && rec.Ticks[remove] < cutoff) remove++;
             if (remove > 0)
             {
-                rec.Days.RemoveRange(0, remove);
+                rec.Ticks.RemoveRange(0, remove);
                 rec.EventIds.RemoveRange(0, remove);
             }
         }
@@ -307,10 +307,10 @@ namespace ShadowEmpire.Sim
         /// 连续半衰期需要指数函数（确定性 · IEEE），与"整数天加法禁 Math.Pow"
         /// 所约束的日号运算不是同一类问题。
         /// </summary>
-        private static double DecayFactor(int deltaDays, int halflifeDays)
+        private static double DecayFactor(int deltaTicks, int halflifeTicks)
         {
-            if (halflifeDays <= 0 || deltaDays <= 0) return 1.0;
-            return Math.Pow(0.5, (double)deltaDays / halflifeDays);
+            if (halflifeTicks <= 0 || deltaTicks <= 0) return 1.0;
+            return Math.Pow(0.5, (double)deltaTicks / halflifeTicks);
         }
 
         private static double Clamp01(double v)

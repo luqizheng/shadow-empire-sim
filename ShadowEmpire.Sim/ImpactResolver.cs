@@ -13,7 +13,7 @@ namespace ShadowEmpire.Sim
         public string TargetNationId { get; set; } = "";   // [R-01] was: parsed from Description
         public float Intensity { get; set; } = 100f;
         public EventSource Source { get; set; } = EventSource.Player;
-        public int DayNumber { get; set; }
+        public int TickNumber { get; set; }
         public string Description { get; set; }   // kept for human-readable logging only
     }
 

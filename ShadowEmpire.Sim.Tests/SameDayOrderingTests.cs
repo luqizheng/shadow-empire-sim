@@ -36,23 +36,22 @@ namespace ShadowEmpire.Sim.Tests
                 var r = new Rig();
                 r.World = new WorldState(seed: seed);
                 r.History = new WorldHistory();
-                var calendar = new SimpleGameCalendar();
-                var reader = new WorldStateReader(r.World, calendar);
+                var reader = new WorldStateReader(r.World);
                 r.Triggers = new Dictionary<string, RetractionTrigger>();
                 r.Engine = new EventEngine(
-                    r.World, r.History, reader, calendar,
+                    r.World, r.History, reader,
                     new ScriptedTargetStates(r.Triggers), new EntityRegistry());
                 return r;
             }
 
             public PendingOccurrence Submit(
-                int day, string eventType, string targetId = "npc_target",
+                int tick, string eventType, string targetId = "npc_target",
                 int priority = 0, bool interruptible = true)
             {
                 return Engine.SubmitResolution(new Resolution
                 {
-                    ResolvedDay = 0,
-                    ScheduledDay = day,
+                    ResolvedTick = 0,
+                    ScheduledTick = tick,
                     Initiator = new SubjectRef(RefKind.SimEngine, "seed"),
                     Targets = new List<TargetRef>
                     {
@@ -78,10 +77,10 @@ namespace ShadowEmpire.Sim.Tests
                 });
             }
 
-            public List<string> ProduceTypes(int day)
+            public List<string> ProduceTypes(int tick)
             {
                 var list = new List<string>();
-                foreach (var e in Engine.AdvanceTo(day)) list.Add(e.EventType);
+                foreach (var e in Engine.AdvanceTo(tick)) list.Add(e.EventType);
                 return list;
             }
         }
@@ -102,10 +101,10 @@ namespace ShadowEmpire.Sim.Tests
         private static string Signature(int seed)
         {
             var r = Rig.Build(seed);
-            r.Submit(day: 5, eventType: "Alpha");
-            r.Submit(day: 5, eventType: "Beta");
-            r.Submit(day: 5, eventType: "Gamma");
-            return string.Join(">", r.ProduceTypes(day: 5));
+            r.Submit(tick: 5, eventType: "Alpha");
+            r.Submit(tick: 5, eventType: "Beta");
+            r.Submit(tick: 5, eventType: "Gamma");
+            return string.Join(">", r.ProduceTypes(tick: 5));
         }
 
         // ====================================================================
@@ -134,10 +133,10 @@ namespace ShadowEmpire.Sim.Tests
         public void O3_HigherPriorityLandsFirst_RegardlessOfIdOrTiebreak()
         {
             var r = Rig.Build(seed: 3);
-            r.Submit(day: 5, eventType: "Low", priority: 0);
-            r.Submit(day: 5, eventType: "High", priority: 5);
+            r.Submit(tick: 5, eventType: "Low", priority: 0);
+            r.Submit(tick: 5, eventType: "High", priority: 5);
 
-            Assert.Equal(new List<string> { "High", "Low" }, r.ProduceTypes(day: 5));
+            Assert.Equal(new List<string> { "High", "Low" }, r.ProduceTypes(tick: 5));
         }
 
         // ====================================================================
@@ -148,11 +147,11 @@ namespace ShadowEmpire.Sim.Tests
         public void O4_NonInterruptibleLandsFirst_EvenWhenSubmittedLater()
         {
             var r = Rig.Build(seed: 3);
-            r.Submit(day: 5, eventType: "Yielder", interruptible: true);
-            r.Submit(day: 5, eventType: "Refuser", interruptible: false);
+            r.Submit(tick: 5, eventType: "Yielder", interruptible: true);
+            r.Submit(tick: 5, eventType: "Refuser", interruptible: false);
 
             // "不让路"者先落地 —— 与 id / tiebreak 无关
-            Assert.Equal(new List<string> { "Refuser", "Yielder" }, r.ProduceTypes(day: 5));
+            Assert.Equal(new List<string> { "Refuser", "Yielder" }, r.ProduceTypes(tick: 5));
         }
 
         // ====================================================================
@@ -206,10 +205,10 @@ namespace ShadowEmpire.Sim.Tests
                     r.Triggers["jia"] = RetractionTrigger.TargetDeath;
             };
 
-            r.Submit(day: 5, eventType: "Coronation", targetId: "jia");
-            r.Submit(day: 5, eventType: "Assassination", targetId: "jia");
+            r.Submit(tick: 5, eventType: "Coronation", targetId: "jia");
+            r.Submit(tick: 5, eventType: "Assassination", targetId: "jia");
 
-            return string.Join(">", r.ProduceTypes(day: 5));
+            return string.Join(">", r.ProduceTypes(tick: 5));
         }
 
         // ====================================================================
@@ -220,15 +219,15 @@ namespace ShadowEmpire.Sim.Tests
         public void O6_AddingAPlanDoesNotReshuffleTheExistingOnes()
         {
             var r = Rig.Build(seed: 11);
-            var alpha = r.Submit(day: 5, eventType: "Alpha");
-            var beta = r.Submit(day: 5, eventType: "Beta");
+            var alpha = r.Submit(tick: 5, eventType: "Alpha");
+            var beta = r.Submit(tick: 5, eventType: "Beta");
 
             double alphaKey = alpha.Tiebreak;
             double betaKey = beta.Tiebreak;
             bool alphaWasFirst = alphaKey < betaKey;
 
             // 同日再插入一个计划
-            r.Submit(day: 5, eventType: "Gamma");
+            r.Submit(tick: 5, eventType: "Gamma");
 
             // 已有两个计划的键**一个字节都没变** → 它们的相对先后不变
             Assert.Equal(alphaKey, alpha.Tiebreak);
@@ -244,7 +243,7 @@ namespace ShadowEmpire.Sim.Tests
         public void O7_TiebreakIsInUnitRangeAndSurvivesClone()
         {
             var r = Rig.Build(seed: 5);
-            var p = r.Submit(day: 5, eventType: "Alpha");
+            var p = r.Submit(tick: 5, eventType: "Alpha");
 
             Assert.InRange(p.Tiebreak, 0.0, 1.0);
             Assert.NotEqual(0.0, p.Tiebreak);                 // 不是恒零（否则随机化形同虚设）
@@ -264,10 +263,10 @@ namespace ShadowEmpire.Sim.Tests
             var r = Rig.Build(seed: 9);
 
             // 先提交晚到期的（id 小），再提交早到期的（id 大）
-            r.Submit(day: 9, eventType: "Late");
-            r.Submit(day: 5, eventType: "Early");
+            r.Submit(tick: 9, eventType: "Late");
+            r.Submit(tick: 5, eventType: "Early");
 
-            Assert.Equal(new List<string> { "Early", "Late" }, r.ProduceTypes(day: 9));
+            Assert.Equal(new List<string> { "Early", "Late" }, r.ProduceTypes(tick: 9));
         }
     }
 }

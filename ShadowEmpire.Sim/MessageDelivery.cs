@@ -104,10 +104,10 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public int TOccur { get; set; }
 
-        /// <summary>该消息在 <paramref name="day"/> 是否仍"在路上"（ADR-0006 D7）。</summary>
-        public bool IsInFlightAt(int day)
+        /// <summary>该消息在 <paramref name="tick"/> 是否仍"在路上"（ADR-0006 D7）。</summary>
+        public bool IsInFlightAt(int tick)
         {
-            return TOccur <= day && day < TArrive;
+            return TOccur <= tick && tick < TArrive;
         }
 
         /// <summary>投递台账的去重键（eventId + listenerId 唯一）。</summary>
@@ -140,11 +140,11 @@ namespace ShadowEmpire.Sim
     {
         public DeliveryChannel Channel { get; set; }
 
-        /// <summary>基础延迟下限（天）。</summary>
-        public int DelayMinDays { get; set; }
+        /// <summary>基础延迟下限（tick 计数；宿主按自身 tick 密度换算物理时长）。</summary>
+        public int DelayMinTicks { get; set; }
 
-        /// <summary>基础延迟上限（天，含）。</summary>
-        public int DelayMaxDays { get; set; }
+        /// <summary>基础延迟上限（tick 计数，含）。</summary>
+        public int DelayMaxTicks { get; set; }
 
         /// <summary>保真度基准 0-1。</summary>
         public double FidelityBase { get; set; }
@@ -152,17 +152,22 @@ namespace ShadowEmpire.Sim
         public DeliveryChannelRule() { }
 
         public DeliveryChannelRule(
-            DeliveryChannel channel, int delayMinDays, int delayMaxDays, double fidelityBase)
+            DeliveryChannel channel, int delayMinTicks, int delayMaxTicks, double fidelityBase)
         {
             Channel = channel;
-            DelayMinDays = delayMinDays;
-            DelayMaxDays = delayMaxDays;
+            DelayMinTicks = delayMinTicks;
+            DelayMaxTicks = delayMaxTicks;
             FidelityBase = fidelityBase;
         }
     }
 
     /// <summary>
     /// 投递参数表（ADR-0006 D3 + D8 · 数值来自 <c>data/tuning/*.json</c>，公理 1）。
+    ///
+    /// <para>
+    /// <b>时间口径（ADR-0001）</b>：<c>delay</c> 一律为 <b>tick 计数</b>，引擎不感知
+    /// tick 的物理时长，宿主须按自身 tick 密度自行换算。
+    /// </para>
     ///
     /// <para>
     /// 三条约束（ADR-0006 D3）：
@@ -193,12 +198,12 @@ namespace ShadowEmpire.Sim
         public void Add(DeliveryChannelRule rule)
         {
             if (rule == null) throw new ArgumentNullException(nameof(rule));
-            if (rule.DelayMinDays < 0)
+            if (rule.DelayMinTicks < 0)
                 throw new ArgumentOutOfRangeException(
-                    nameof(rule), rule.DelayMinDays, "投递延迟下限不得为负");
-            if (rule.DelayMaxDays < rule.DelayMinDays)
+                    nameof(rule), rule.DelayMinTicks, "投递延迟下限不得为负");
+            if (rule.DelayMaxTicks < rule.DelayMinTicks)
                 throw new ArgumentOutOfRangeException(
-                    nameof(rule), rule.DelayMaxDays, "投递延迟上限不得小于下限");
+                    nameof(rule), rule.DelayMaxTicks, "投递延迟上限不得小于下限");
             if (rule.FidelityBase < 0.0 || rule.FidelityBase > 1.0)
                 throw new ArgumentOutOfRangeException(
                     nameof(rule), rule.FidelityBase, "保真度基准必须落在 0-1");

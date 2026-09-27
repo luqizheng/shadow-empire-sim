@@ -117,8 +117,8 @@ namespace ShadowEmpire.Sim
         /// <summary>定鼎上位者的 id（<see cref="Settled"/> 为真时有值）。</summary>
         public string SettledLeaderId { get; set; }
 
-        /// <summary>当前窗口长度（回合）。</summary>
-        public int DeadlineTurns { get; set; }
+        /// <summary>当前窗口长度（tick 计数）。</summary>
+        public int DeadlineTicks { get; set; }
 
         /// <summary>累计候选折损次数。</summary>
         public int ExtendCount { get; set; }
@@ -348,7 +348,7 @@ namespace ShadowEmpire.Sim
             }
 
             result.State = v.State;
-            result.DeadlineTurns = v.DeadlineTurns;
+            result.DeadlineTicks = v.DeadlineTicks;
             result.ExtendCount = v.ExtendCount;
             result.Prolonged = v.Prolonged;
             return result;
@@ -462,7 +462,7 @@ namespace ShadowEmpire.Sim
 
             // extend_count 的沿用：AC「新老大在上任**当回合**即被刺杀 → 沿用上一轮」
             bool immediateReopen = v.LastSettledTick >= 0
-                && (tick - v.LastSettledTick) < _config.TicksPerTurn;
+                && (tick - v.LastSettledTick) < _config.ImmediateReopenTicks;
             if (!immediateReopen)
             {
                 v.ExtendCount = 0;
@@ -558,12 +558,12 @@ namespace ShadowEmpire.Sim
 
         private void RefreshDeadline(FactionVacancy v)
         {
-            int turns = _config.WindowTurns + v.ExtendCount * _config.ExtendTurns;
-            if (turns > _config.ProlongedCapTurns) turns = _config.ProlongedCapTurns;
+            int ticks = _config.WindowTicks + v.ExtendCount * _config.ExtendTicks;
+            if (ticks > _config.ProlongedCapTicks) ticks = _config.ProlongedCapTicks;
 
-            v.DeadlineTurns = turns;
-            v.Prolonged = turns > _config.WindowTurns;
-            v.DeadlineTick = v.VacancySinceTick + turns * _config.TicksPerTurn;
+            v.DeadlineTicks = ticks;
+            v.Prolonged = ticks > _config.WindowTicks;
+            v.DeadlineTick = v.VacancySinceTick + ticks;
         }
 
         // ====================================================================

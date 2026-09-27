@@ -126,27 +126,22 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public sealed class SuccessionConfig
     {
-        // ---- 时间（接缝①：与 autonomous_events / npc_social 同源，不重定义）----
+        // ---- 窗口（R8 / F5；数值为 tick 计数，引擎不感知物理时长，宿主按其 tick 密度换算）----
 
-        /// <summary>一回合的 tick 数（36 = 3 天 × 12 tick/天）。</summary>
-        public int TicksPerTurn { get; set; } = 36;
+        /// <summary>基础窗口（tick 计数）= 原「10 回合 × 36 tick」。**CONSTANT**。</summary>
+        public int WindowTicks { get; set; } = 360;
 
-        /// <summary>一天的 tick 数（2h tick）。</summary>
-        public int TicksPerDay { get; set; } = 12;
+        /// <summary>每次候选折损的延长量（tick 计数）= 原「3 回合 × 36 tick」。</summary>
+        public int ExtendTicks { get; set; } = 108;
 
-        // ---- 窗口（R8 / F5）----
+        /// <summary>窗口硬上限（tick 计数）= 原「15 回合 × 36 tick」。**CONSTANT**——堵死「无限冻结」漏洞的唯一手段。</summary>
+        public int ProlongedCapTicks { get; set; } = 540;
 
-        /// <summary>基础窗口（回合）= 30 天 / 3 天每回合（用户口径）。**CONSTANT**。</summary>
-        public int WindowTurns { get; set; } = 10;
+        /// <summary>被捕未保释超过多少 tick 才触发真空（= 原「1 回合 × 36 tick」）。</summary>
+        public int ArrestToleranceTicks { get; set; } = 36;
 
-        /// <summary>每次候选折损的延长量（回合）。</summary>
-        public int ExtendTurns { get; set; } = 3;
-
-        /// <summary>窗口硬上限（回合）。**CONSTANT**——堵死「无限冻结」漏洞的唯一手段。</summary>
-        public int ProlongedCapTurns { get; set; } = 15;
-
-        /// <summary>被捕未保释超过几个回合才触发真空。</summary>
-        public int ArrestToleranceTurns { get; set; } = 1;
+        /// <summary>「新任老大在上任当回合即被刺杀」的立即重开阈值（tick 计数）= 原「1 回合 × 36 tick」。</summary>
+        public int ImmediateReopenTicks { get; set; } = 36;
 
         // ---- F2 候选池 ----
 
@@ -200,12 +195,6 @@ namespace ShadowEmpire.Sim
 
         // ---- 派生 ----
 
-        /// <summary>一回合的游戏日数（= <see cref="TicksPerTurn"/> / <see cref="TicksPerDay"/>）。</summary>
-        public int DaysPerTurn
-        {
-            get { return TicksPerDay > 0 ? TicksPerTurn / TicksPerDay : 0; }
-        }
-
         /// <summary>某帮的继位方式。</summary>
         public SuccessionMode ModeFor(string factionId)
         {
@@ -246,22 +235,16 @@ namespace ShadowEmpire.Sim
         {
             if (factionIds == null) throw new ArgumentNullException(nameof(factionIds));
 
-            if (TicksPerDay <= 0)
-                throw new ArgumentException("TicksPerDay 必须为正：" + TicksPerDay);
-            if (TicksPerTurn <= 0 || TicksPerTurn % TicksPerDay != 0)
+            if (WindowTicks <= 0)
+                throw new ArgumentException("WindowTicks 必须为正：" + WindowTicks);
+            if (ExtendTicks < 0)
+                throw new ArgumentException("ExtendTicks 不得为负：" + ExtendTicks);
+            if (ProlongedCapTicks < WindowTicks)
                 throw new ArgumentException(
-                    "TicksPerTurn 必须为正且是 TicksPerDay 的整数倍：" + TicksPerTurn);
-
-            if (WindowTurns <= 0)
-                throw new ArgumentException("WindowTurns 必须为正：" + WindowTurns);
-            if (ExtendTurns < 0)
-                throw new ArgumentException("ExtendTurns 不得为负：" + ExtendTurns);
-            if (ProlongedCapTurns < WindowTurns)
-                throw new ArgumentException(
-                    "ProlongedCapTurns 不得小于 WindowTurns（否则窗口一开就是 prolonged）："
-                    + ProlongedCapTurns + " < " + WindowTurns);
-            if (ArrestToleranceTurns < 0)
-                throw new ArgumentException("ArrestToleranceTurns 不得为负");
+                    "ProlongedCapTicks 不得小于 WindowTicks（否则窗口一开就是 prolonged）："
+                    + ProlongedCapTicks + " < " + WindowTicks);
+            if (ArrestToleranceTicks < 0)
+                throw new ArgumentException("ArrestToleranceTicks 不得为负");
 
             if (Authority == null) throw new ArgumentException("Authority 不得为 null");
             if (Authority.Position < 0f || Authority.Prestige < 0f

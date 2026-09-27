@@ -44,7 +44,7 @@ namespace ShadowEmpire.Sim.Tests
                 return new PerceptionSignal
                 {
                     EventId = ev.Id,
-                    Day = ev.TOccur,
+                    Tick = ev.TOccur,
                     InitiatorId = ev.Initiator != null ? ev.Initiator.Id : null,
                     Relation = targetsMe ? SignalRelation.HarmedMe : SignalRelation.HarmedOther,
                     OtherSubjectId = targetsMe ? null : (primary != null ? primary.Id : null),
@@ -69,8 +69,8 @@ namespace ShadowEmpire.Sim.Tests
 
                 return new Resolution
                 {
-                    ResolvedDay = intent.Day,
-                    ScheduledDay = intent.Day,
+                    ResolvedTick = intent.Tick,
+                    ScheduledTick = intent.Tick,
                     Initiator = new SubjectRef(RefKind.Faction, intent.SelfId),
                     Targets = new List<TargetRef>
                     {
@@ -104,7 +104,6 @@ namespace ShadowEmpire.Sim.Tests
             public WorldState World { get; private set; }
             public WorldHistory History { get; private set; }
             public WorldStateReader Reader { get; private set; }
-            public SimpleGameCalendar Calendar { get; private set; }
             public EventEngine Engine { get; private set; }
             public DeliveryTable Table { get; private set; }
             public MessageBus Bus { get; private set; }
@@ -117,10 +116,9 @@ namespace ShadowEmpire.Sim.Tests
                 var f = new Fixture();
                 f.World = new WorldState(seed: seed);
                 f.History = new WorldHistory();
-                f.Calendar = new SimpleGameCalendar();
-                f.Reader = new WorldStateReader(f.World, f.Calendar);
+                f.Reader = new WorldStateReader(f.World);
                 f.Engine = new EventEngine(
-                    f.World, f.History, f.Reader, f.Calendar,
+                    f.World, f.History, f.Reader,
                     new AlwaysValidTargets(), new EntityRegistry());
 
                 f.Table = new DeliveryTable();
@@ -149,12 +147,12 @@ namespace ShadowEmpire.Sim.Tests
 
             /// <summary>经真实引擎发起一个势力间动作（落地即带 HistoryNodeId + 消息）。</summary>
             public OccurredEvent Originate(
-                string eventType, string initiator, string target, int day, int level = 3)
+                string eventType, string initiator, string target, int tick, int level = 3)
             {
                 var r = new Resolution
                 {
-                    ResolvedDay = day,
-                    ScheduledDay = day,
+                    ResolvedTick = tick,
+                    ScheduledTick = tick,
                     Initiator = new SubjectRef(RefKind.Faction, initiator),
                     Targets = new List<TargetRef>
                     {
@@ -178,7 +176,7 @@ namespace ShadowEmpire.Sim.Tests
                 };
                 Engine.SubmitResolution(r);
 
-                var produced = Engine.AdvanceTo(day);
+                var produced = Engine.AdvanceTo(tick);
                 for (int i = produced.Count - 1; i >= 0; i--)
                 {
                     if (string.Equals(produced[i].EventType, eventType, StringComparison.Ordinal))
@@ -189,15 +187,15 @@ namespace ShadowEmpire.Sim.Tests
 
             /// <summary>发起 + 投递 + 决策，一步完成。</summary>
             public void Act(
-                string eventType, string initiator, string target, int day, int level = 3)
+                string eventType, string initiator, string target, int tick, int level = 3)
             {
-                Originate(eventType, initiator, target, day, level);
-                Loop.TickTo(day);
+                Originate(eventType, initiator, target, tick, level);
+                Loop.TickTo(tick);
             }
 
-            public PerceptionDecisionResult Step(int day)
+            public PerceptionDecisionResult Step(int tick)
             {
-                return Loop.TickTo(day);
+                return Loop.TickTo(tick);
             }
         }
 
@@ -226,21 +224,21 @@ namespace ShadowEmpire.Sim.Tests
             return new AutonomyTuning
             {
                 GrudgeDiminishingPerHit = diminishing,
-                GrudgeHalflifeDays = grudgeHalflife,
+                GrudgeHalflifeTicks = grudgeHalflife,
                 RetaliateThreshold = retaliateThreshold,
                 RetaliateMinProb = 1.0,
                 RetaliateMaxProb = 1.0,
                 CounterSchemeRepeatsRequired = counterRequired,
                 CounterSchemeMinProb = 1.0,
                 CounterSchemeMaxProb = 1.0,
-                PatternWindowDays = patternWindow,
-                CounterSchemeCooldownDays = cooldown,
-                ThreatHalflifeDays = threatHalflife,
+                PatternWindowTicks = patternWindow,
+                CounterSchemeCooldownTicks = cooldown,
+                ThreatHalflifeTicks = threatHalflife,
                 AllianceThreshold = allianceThreshold,
                 AllianceMinProb = 1.0,
                 AllianceMaxProb = 1.0,
-                AllianceCooldownDays = 60,
-                RetaliateCooldownDays = cooldown,
+                AllianceCooldownTicks = 60,
+                RetaliateCooldownTicks = cooldown,
             };
         }
 
@@ -261,13 +259,13 @@ namespace ShadowEmpire.Sim.Tests
             f.RegisterFaction("b", CertainTuning(counterRequired: 99));
 
             // severity=.6, dim=.5：0.6 → 0.9 → 1.05（阈值 1.0）
-            f.Act("Raid", "b", "a", day: 0);
+            f.Act("Raid", "b", "a", tick: 0);
             Assert.Empty(a.Submitted);
 
-            f.Act("Raid", "b", "a", day: 1);
+            f.Act("Raid", "b", "a", tick: 1);
             Assert.Empty(a.Submitted);
 
-            f.Act("Raid", "b", "a", day: 2);
+            f.Act("Raid", "b", "a", tick: 2);
             var r = Assert.Single(a.Submitted);
             Assert.Equal("RevengeAttack", r.Skeleton.EventType);
             Assert.Equal("b", FirstTarget(r).Id);
@@ -285,10 +283,10 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Raid", "b", "a", day: 0);   // .6
-            f.Act("Raid", "b", "a", day: 1);   // .9
+            f.Act("Raid", "b", "a", tick: 0);   // .6
+            f.Act("Raid", "b", "a", tick: 1);   // .9
             // 第 10 天：旧账 .9 × 0.5^0.9 ≈ .484；再加 .15 → 仍 < 1
-            f.Act("Raid", "b", "a", day: 10);
+            f.Act("Raid", "b", "a", tick: 10);
             Assert.Empty(a.Submitted);
         }
 
@@ -305,11 +303,11 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Smear", "b", "a", day: 0);
-            f.Act("Smear", "b", "a", day: 1);
+            f.Act("Smear", "b", "a", tick: 0);
+            f.Act("Smear", "b", "a", tick: 1);
             Assert.Empty(a.Submitted);
 
-            f.Act("Smear", "b", "a", day: 2);
+            f.Act("Smear", "b", "a", tick: 2);
             var r = Assert.Single(a.Submitted);
             Assert.Equal("ExposePlot", r.Skeleton.EventType);
             Assert.Equal("b", FirstTarget(r).Id);
@@ -323,9 +321,9 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Smear", "b", "a", day: 0);   // intrigue ×1
-            f.Act("Smear", "b", "a", day: 1);   // intrigue ×2
-            f.Act("Raid", "b", "a", day: 2);    // force ×1
+            f.Act("Smear", "b", "a", tick: 0);   // intrigue ×1
+            f.Act("Smear", "b", "a", tick: 1);   // intrigue ×2
+            f.Act("Raid", "b", "a", tick: 2);    // force ×1
             Assert.Empty(a.Submitted);
         }
 
@@ -337,10 +335,10 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Smear", "b", "a", day: 0);
-            f.Act("Smear", "b", "a", day: 1);
+            f.Act("Smear", "b", "a", tick: 0);
+            f.Act("Smear", "b", "a", tick: 1);
             // day12 查询 cutoff=2：day0、day1 都出窗 → 仅 1 次
-            f.Act("Smear", "b", "a", day: 12);
+            f.Act("Smear", "b", "a", tick: 12);
             Assert.Empty(a.Submitted);
         }
 
@@ -358,8 +356,8 @@ namespace ShadowEmpire.Sim.Tests
             var b = f.RegisterFaction("b", t);
             f.RegisterFaction("c", t);
 
-            f.Act("Raid", "c", "a", day: 0, level: 5);
-            f.Act("Raid", "c", "b", day: 1, level: 5);
+            f.Act("Raid", "c", "a", tick: 0, level: 5);
+            f.Act("Raid", "c", "b", tick: 1, level: 5);
 
             var aOffer = Assert.Single(a.Submitted);
             Assert.Equal("AllianceOffer", aOffer.Skeleton.EventType);
@@ -379,7 +377,7 @@ namespace ShadowEmpire.Sim.Tests
             f.RegisterFaction("c", t);
 
             // a 只看见 c 打 b，自己没受过威胁 → 不结盟
-            f.Act("Raid", "c", "b", day: 0, level: 5);
+            f.Act("Raid", "c", "b", tick: 0, level: 5);
             Assert.Empty(a.Submitted);
         }
 
@@ -394,17 +392,17 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", CertainTuning());
             f.RegisterFaction("b", CertainTuning());
 
-            f.Originate("Raid", "b", "a", day: 0, level: 5);
+            f.Originate("Raid", "b", "a", tick: 0, level: 5);
 
-            Assert.Equal(0, f.Step(day: 0).Delivered);
+            Assert.Equal(0, f.Step(tick: 0).Delivered);
             Assert.Empty(a.Submitted);
 
-            f.Step(day: 4);
+            f.Step(tick: 4);
             Assert.Empty(a.Submitted);
 
-            var atDay5 = f.Step(day: 5);
+            var atTick5 = f.Step(tick: 5);
             // 目标 a 与发起方 b 各有一条延迟副本（自涉豁免同样走投递）
-            Assert.Equal(2, atDay5.Delivered);
+            Assert.Equal(2, atTick5.Delivered);
             Assert.Single(a.Submitted);
         }
 
@@ -420,20 +418,20 @@ namespace ShadowEmpire.Sim.Tests
             var a = f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Raid", "b", "a", day: 0, level: 5);
+            f.Act("Raid", "b", "a", tick: 0, level: 5);
             Assert.Single(a.Submitted);
 
             // 无新消息：在途意图拦截
-            f.Step(day: 1);
+            f.Step(tick: 1);
             Assert.Single(a.Submitted);
 
             // 决议落地（计划态终结），但冷却未过
             f.Engine.AdvanceTo(2);
-            f.Step(day: 2);
+            f.Step(tick: 2);
             Assert.Single(a.Submitted);
 
             // 冷却到期 + 新伤害 → 第二次
-            f.Act("Raid", "b", "a", day: 30, level: 5);
+            f.Act("Raid", "b", "a", tick: 30, level: 5);
             Assert.Equal(2, a.Submitted.Count);
         }
 
@@ -449,9 +447,9 @@ namespace ShadowEmpire.Sim.Tests
             f.RegisterFaction("a", t);
             f.RegisterFaction("b", t);
 
-            f.Act("Raid", "b", "a", day: 0, level: 5);
+            f.Act("Raid", "b", "a", tick: 0, level: 5);
 
-            // AI 决议 ScheduledDay=0，下一次推进落地
+            // AI 决议 ScheduledTick=0，下一次推进落地
             var landed = f.Engine.AdvanceTo(1);
             var revenge = Assert.Single(landed);
             Assert.Equal("RevengeAttack", revenge.EventType);
@@ -483,9 +481,9 @@ namespace ShadowEmpire.Sim.Tests
             f.RegisterFaction("a", new AutonomyTuning());
             f.RegisterFaction("b", new AutonomyTuning());
 
-            for (int day = 0; day < 7; day++)
+            for (int tick = 0; tick < 7; tick++)
             {
-                f.Act("Raid", "b", "a", day: day, level: 5);
+                f.Act("Raid", "b", "a", tick: tick, level: 5);
             }
 
             var snapshots = new List<string>();
@@ -500,7 +498,7 @@ namespace ShadowEmpire.Sim.Tests
                     snapshots.Add(
                         auto.FactionId + " > " + r.Skeleton.EventType
                         + " → " + (FirstTarget(r) != null ? FirstTarget(r).Id : "?")
-                        + " @D" + r.ScheduledDay
+                        + " @D" + r.ScheduledTick
                         + " causes[" + string.Join(",", r.CauseIds) + "]");
                 }
             }

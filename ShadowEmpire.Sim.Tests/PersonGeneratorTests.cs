@@ -143,7 +143,7 @@ namespace ShadowEmpire.Sim.Tests
                 Nation = nation,
                 RoleSlot = PersonRoleSlot.Commander,
                 Trigger = PersonTrigger.FactionStruggle,
-                DayNumber = 1,
+                TickNumber = 1,
             };
         }
     }

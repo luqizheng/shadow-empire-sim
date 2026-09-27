@@ -103,7 +103,7 @@ namespace ShadowEmpire.Sim
         public PersonTemplateKind? SecondaryTemplate { get; set; }
 
         /// <summary>生成日（入世界史用 · 公理 5）。</summary>
-        public int GeneratedOnDay { get; set; }
+        public int GeneratedOnTick { get; set; }
 
         // —— 公开属性（Lv.1 可见）——
         public float Ability { get; set; }
@@ -150,7 +150,7 @@ namespace ShadowEmpire.Sim
         public PersonTrigger Trigger { get; set; }
 
         /// <summary>当前天数。</summary>
-        public int DayNumber { get; set; }
+        public int TickNumber { get; set; }
 
         /// <summary>是否处于"外敌入侵"情境（→ 殉道者 / 基层动员者倾向）。</summary>
         public bool ExternalInvasion { get; set; }
@@ -188,7 +188,7 @@ namespace ShadowEmpire.Sim
     public sealed class PersonGenerationLedger
     {
         private readonly Dictionary<string, int> _used = new Dictionary<string, int>();
-        private readonly Dictionary<string, int> _lastDay = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> _lastTick = new Dictionary<string, int>();
 
         /// <summary>A 类上限：1 次/局/势力。</summary>
         public int MaxInheritancePerNation { get; set; } = 1;
@@ -196,11 +196,11 @@ namespace ShadowEmpire.Sim
         /// <summary>C 类上限：2 次/局（§15.5 "1-2 次/局"取上界 · 反刷保护）。</summary>
         public int MaxPuppetPerNation { get; set; } = 2;
 
-        /// <summary>D 类冷却：5 天。</summary>
-        public int WarAttritionCooldownDays { get; set; } = 5;
+        /// <summary>D 类冷却：5 tick（计数）。</summary>
+        public int WarAttritionCooldownTicks { get; set; } = 5;
 
         /// <summary>尝试占用一次配额；不足则返回 false 并给出原因。</summary>
-        public bool TryConsume(string nationId, PersonTrigger trigger, int day, out string reason)
+        public bool TryConsume(string nationId, PersonTrigger trigger, int tick, out string reason)
         {
             string key = Key(nationId, trigger);
             int used = _used.TryGetValue(key, out var u) ? u : 0;
@@ -222,16 +222,16 @@ namespace ShadowEmpire.Sim
                     }
                     break;
                 case PersonTrigger.WarAttrition:
-                    if (_lastDay.TryGetValue(key, out var last) && day - last < WarAttritionCooldownDays)
+                    if (_lastTick.TryGetValue(key, out var last) && tick - last < WarAttritionCooldownTicks)
                     {
-                        reason = $"D 类战争伤亡补员冷却中（距上次 {day - last} / {WarAttritionCooldownDays} 天）";
+                        reason = $"D 类战争伤亡补员冷却中（距上次 {tick - last} / {WarAttritionCooldownTicks} tick）";
                         return false;
                     }
                     break;
             }
 
             _used[key] = used + 1;
-            _lastDay[key] = day;
+            _lastTick[key] = tick;
             reason = null;
             return true;
         }
@@ -270,6 +270,12 @@ namespace ShadowEmpire.Sim
     /// <b>确定性</b>：所有随机取样走调用方注入的 <see cref="SimRNG"/>（ADR-0001 D1）。
     /// 服务端用注册域名 <c>world.gen</c>（C 档涌现层生成）的**单一持久流**，
     /// 保证同一 seed + 同一调用序列 ⇒ 同一结果。
+    /// </para>
+    ///
+    /// <para>
+    /// <b>时间口径（ADR-0001）</b>：<see cref="PersonGenerationRequest.TickNumber"/> 与
+    /// <see cref="PersonGenerationLedger.WarAttritionCooldownTicks"/> 等一律为
+    /// <b>tick 计数</b>——引擎不感知 tick 的物理时长，宿主须按自身 tick 密度自行换算。
     /// </para>
     /// </summary>
     public static class PersonGenerator
@@ -344,7 +350,7 @@ namespace ShadowEmpire.Sim
                 Side = side,
                 Template = template,
                 SecondaryTemplate = secondaryPick,
-                GeneratedOnDay = request.DayNumber,
+                GeneratedOnTick = request.TickNumber,
                 // 公开属性（Lv.1）
                 Ability = Clamp01To100(baseline + rng.NextFloat(-spread, spread)),
                 Loyalty = Clamp01To100(baseline + rng.NextFloat(-spread, spread)),

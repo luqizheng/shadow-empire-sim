@@ -155,7 +155,7 @@ namespace ShadowEmpire.Sim
                 EthnicCoef_Pluralist = (float)GetDouble(t, "ethnicCoefPluralist", 1.0),
                 W2_Base = (float)GetDouble(t, "w2Base", 1.0),
                 W2_Modulation = (float)GetDouble(t, "w2Modulation", 0.5),
-                MaxImpactsPerNationPerDay = GetInt(t, "maxImpactsPerNationPerDay", 3),
+                MaxImpactsPerNationPerTick = GetInt(t, "maxImpactsPerNationPerTick", 3),
                 SameSourceDecay = (float)GetDouble(t, "sameSourceDecay", 0.5),
                 StabilityCollapseThreshold = (float)GetDouble(t, "stabilityCollapseThreshold", 20.0),
 
@@ -292,8 +292,8 @@ namespace ShadowEmpire.Sim
         {
             return new DeliveryChannelRule(
                 channel,
-                GetInt(d, keyPrefix + "DelayMinDays", 0),
-                GetInt(d, keyPrefix + "DelayMaxDays", 0),
+                GetInt(d, keyPrefix + "DelayMinTicks", 0),
+                GetInt(d, keyPrefix + "DelayMaxTicks", 0),
                 GetDouble(d, keyPrefix + "Fidelity", 1.0));
         }
 

@@ -18,10 +18,10 @@ namespace ShadowEmpire.Sim
             return enlightenment * baseEconomy * classWeightSum;
         }
 
-        public static float GrowthRate(float currentGdp, float growth, int turns = 1)
+        public static float GrowthRate(float currentGdp, float growth, int ticks = 1)
         {
-            if (turns <= 0) return 0f;
-            return (growth / currentGdp) / turns;
+            if (ticks <= 0) return 0f;
+            return (growth / currentGdp) / ticks;
         }
 
         /// <summary>反设计锁：v0.57 公式锁 sqrt 防指数爆炸。</summary>

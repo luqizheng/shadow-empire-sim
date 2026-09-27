@@ -291,10 +291,10 @@ namespace ShadowEmpire.Sim.Tests
             var queue = new SideEffectQueue.Queue();
             int totalMain = 0, totalSide = 0;
 
-            for (int day = 1; day <= 12; day++)
+            for (int tick = 1; tick <= 12; tick++)
             {
                 // 每天：玩家做一个动作
-                var action = D11SandboxScenarios.ExecuteAction(D11SandboxScenarios.SixActions.Appoint, day);
+                var action = D11SandboxScenarios.ExecuteAction(D11SandboxScenarios.SixActions.Appoint, tick);
                 totalMain += (int)action.MainEffect;
                 totalSide += (int)action.SideEffect;
 
@@ -303,11 +303,11 @@ namespace ShadowEmpire.Sim.Tests
                 {
                     queue.Enqueue(new SideEffectQueue.SideEffect
                     {
-                        Id = day,
+                        Id = tick,
                         Action = action.Action.ToString(),
-                        SourceId = "day_" + day,
+                        SourceId = "day_" + tick,
                         ImpactValue = action.SideEffect,
-                        CreatedDay = day,
+                        CreatedTick = tick,
                     });
                 }
             }

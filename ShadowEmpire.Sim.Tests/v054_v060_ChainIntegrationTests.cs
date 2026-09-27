@@ -44,7 +44,7 @@ namespace ShadowEmpire.Sim.Tests
         public const int DimCount = 5;
 
         public NationState Nation { get; }
-        public int Day { get; private set; }
+        public int Tick { get; private set; }
 
         // ===== 场景输入（运行中可调整） =====
         public float PlayerRippleInput { get; set; } = 0.5f;
@@ -112,8 +112,8 @@ namespace ShadowEmpire.Sim.Tests
             float[] interestRaw,
             float[] structureAxesRaw)
         {
-            Day++;
-            Nation.LastResonanceDay = Day;
+            Tick++;
+            Nation.LastResonanceTick = Tick;
             RipplesThisDay = 0;
 
             // ── v0.54.1 开智度累积（公理 7 锁 · ∈[0,1]）
@@ -217,12 +217,12 @@ namespace ShadowEmpire.Sim.Tests
             LastRippleBoundValid = RippleBound.IsBoundValid(LastTotalRipple);
 
             // ── v0.58 事件密度（主 + 副 · 5 封顶 · FIFO 降级）
-            Nation.MainEventsThisDay = MainEventIntent;
-            Nation.SideEventsThisDay = SideEventIntent;
-            LastEventCount = Nation.MainEventsThisDay + Nation.SideEventsThisDay;
+            Nation.MainEventsThisTick = MainEventIntent;
+            Nation.SideEventsThisTick = SideEventIntent;
+            LastEventCount = Nation.MainEventsThisTick + Nation.SideEventsThisTick;
             LastDensityAllowed = PropagationEngine.ShouldTriggerAnyEvent(
-                Nation.MainEventsThisDay, Nation.SideEventsThisDay);
-            LastOverflowSteps = Math.Max(0, LastEventCount - EventDensityCap.MaxPerDay);
+                Nation.MainEventsThisTick, Nation.SideEventsThisTick);
+            LastOverflowSteps = Math.Max(0, LastEventCount - EventDensityCap.MaxPerTick);
             var path = EventFifoOverflow.OverflowPath.MainToSide;
             for (int i = 0; i < LastOverflowSteps; i++) path = EventFifoOverflow.Next(path);
             LastOverflowPath = path;
@@ -232,7 +232,7 @@ namespace ShadowEmpire.Sim.Tests
             LastPreviewVisible = PreviewIntelLink.IsVisible(PlayerIntelLevel);
             if (LastPreviewTriggered)
             {
-                LastPreviewWindowDays = PreviewWindow.MaxDays;              // 取预告最长窗口
+                LastPreviewWindowDays = PreviewWindow.MaxTicks;              // 取预告最长窗口
                 LastPreviewWindowValid = PreviewWindow.IsValidWindow(LastPreviewWindowDays);
                 LastPreviewActualProbability = PreviewProbabilityBand.ActualProbability(0.5f);
             }
@@ -244,7 +244,7 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             // ── v0.60 伏笔链（6 阶段节点 · 干预窗口）
-            LastForeshadowNodeHit = LongWallStageNodes.IsNodeTrigger(Day);
+            LastForeshadowNodeHit = LongWallStageNodes.IsNodeTrigger(Tick);
         }
 
         /// <summary>v0.54.5 · 4 阶层响应峰值（农 > 工 > 商 > 士）。</summary>
@@ -312,20 +312,20 @@ namespace ShadowEmpire.Sim.Tests
 
                 // v0.57.1+4 涟漪 ∈ [0,√2] · 防爆界恒成立
                 Assert.True(chain.LastRippleBoundValid,
-                    $"天 {chain.Day}：涟漪 {chain.LastTotalRipple} 超出 √2 防爆界");
+                    $"天 {chain.Tick}：涟漪 {chain.LastTotalRipple} 超出 √2 防爆界");
                 Assert.InRange(chain.LastTotalRipple, 0f, RippleSynthesis.MaxTheoreticalValue);
 
                 // v0.57.3 频率上限 ≤ 1 次/天
-                Assert.InRange(chain.RipplesThisDay, 0, RippleFrequencyCap.MaxPerDay);
+                Assert.InRange(chain.RipplesThisDay, 0, RippleFrequencyCap.MaxPerTick);
 
                 // v0.58 事件总数 ≤ 5
-                Assert.True(chain.LastEventCount <= EventDensityCap.MaxPerDay);
+                Assert.True(chain.LastEventCount <= EventDensityCap.MaxPerTick);
 
                 // v0.55.6 反馈回路累积非负
                 Assert.True(chain.Nation.ResonanceAccumulated >= 0f);
             }
 
-            Assert.Equal(36, chain.Day);
+            Assert.Equal(36, chain.Tick);
             // 36 回合后开智度已饱和（0.03 × 36 = 1.08 → clamp 1.0）
             Assert.Equal(CityEnlightenment.MaxValue, chain.Nation.EnlightenmentIndex, 4);
         }
@@ -405,7 +405,7 @@ namespace ShadowEmpire.Sim.Tests
             const float monthsPerDay = 3f;                         // 1 天 = 3 个月
             float lagDays = TimeLagChain.TotalLagMonths / monthsPerDay;    // = 2 天
             Assert.Equal(2f, lagDays, 4);
-            Assert.True(ResonanceFeedbackLoop.HalfLifeDays > lagDays * 10f);
+            Assert.True(ResonanceFeedbackLoop.HalfLifeTicks > lagDays * 10f);
 
             // 反馈活跃窗口 = 3 倍半衰期
             Assert.True(ResonanceFeedbackLoop.IsFeedbackActive(90));
@@ -426,7 +426,7 @@ namespace ShadowEmpire.Sim.Tests
                 Assert.True(RippleBound.IsBoundValid(chain.LastTotalRipple));
             }
             // 30+ 回合后上界不减
-            Assert.Equal(RippleSynthesis.MaxTheoreticalValue, RippleBound.BoundFor30PlusDays(), 4);
+            Assert.Equal(RippleSynthesis.MaxTheoreticalValue, RippleBound.BoundFor30PlusTicks(), 4);
         }
 
         // ============================================================
@@ -461,7 +461,7 @@ namespace ShadowEmpire.Sim.Tests
         public void Chain_v058_DensityCap_EffectiveCeilingIs4_Not5_RegisteredTension()
         {
             // 规格：主 2-3 + 副 3 = 5 封顶
-            Assert.Equal(5, EventDensityCap.MaxPerDay);
+            Assert.Equal(5, EventDensityCap.MaxPerTick);
 
             // 枚举实际可达的最大总数
             int maxReachable = 0;
@@ -479,9 +479,9 @@ namespace ShadowEmpire.Sim.Tests
             Assert.False(EventDensityCap.ShouldTrigger(2, 3));
             // 单模块闸门本身允许 3
             Assert.True(MainEventCap.ShouldTrigger(2));
-            Assert.Equal(3, MainEventCap.MaxPerDay);
+            Assert.Equal(3, MainEventCap.MaxPerTick);
             Assert.True(SideEventCap.ShouldTrigger(2));
-            Assert.Equal(3, SideEventCap.MaxPerDay);
+            Assert.Equal(3, SideEventCap.MaxPerTick);
         }
 
         // ============================================================
@@ -504,7 +504,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.True(chain.LastPreviewTriggered);
             Assert.True(chain.LastPreviewVisible);
             Assert.True(chain.LastPreviewWindowValid);
-            Assert.InRange(chain.LastPreviewWindowDays, PreviewWindow.MinDays, PreviewWindow.MaxDays);
+            Assert.InRange(chain.LastPreviewWindowDays, PreviewWindow.MinTicks, PreviewWindow.MaxTicks);
             Assert.False(PreviewWindow.IsValidWindow(3));          // 反设计锁：3 天非法
             Assert.InRange(chain.LastPreviewActualProbability, 0.35f, 0.65f);
             Assert.Equal(0.15f, PreviewProbabilityBand.MaxBand, 4);
@@ -542,7 +542,7 @@ namespace ShadowEmpire.Sim.Tests
             for (int t = 1; t <= 8; t++)
                 chain.Step(0.02f, Ones(5), Ones(5), Axes(5, 3f));
             Assert.True(chain.LastForeshadowNodeHit);
-            Assert.Equal("1919 巴黎和会", HistoryForeshadowLink.GetHistoricalEvent(chain.Day));
+            Assert.Equal("1919 巴黎和会", HistoryForeshadowLink.GetHistoricalEvent(chain.Tick));
         }
 
         // ============================================================
@@ -594,7 +594,7 @@ namespace ShadowEmpire.Sim.Tests
             {
                 chain.Step(0.05f, Ones(5), Ones(5), Axes(5, 3f));
                 Assert.False(chain.LastEliteMassTriggered,
-                    $"天 {chain.Day}：精英↔平民互动被触发（与响应上限矛盾）");
+                    $"天 {chain.Tick}：精英↔平民互动被触发（与响应上限矛盾）");
             }
         }
 
@@ -651,13 +651,13 @@ namespace ShadowEmpire.Sim.Tests
                 chain.Step(0.05f, Ones(5), Ones(5), Axes(5, 3f));
             }
 
-            Assert.Equal(12, chain.Day);
-            Assert.Equal(12, chain.Nation.LastResonanceDay);
+            Assert.Equal(12, chain.Tick);
+            Assert.Equal(12, chain.Nation.LastResonanceTick);
             Assert.InRange(chain.Nation.EnlightenmentIndex, 0.5f, 0.7f);       // 12 × 0.05 = 0.6
             Assert.True(chain.Nation.ResonanceAccumulated > 0f);
             // v0.58 回合计数与链路输入一致
-            Assert.Equal(chain.MainEventIntent, chain.Nation.MainEventsThisDay);
-            Assert.Equal(chain.SideEventIntent, chain.Nation.SideEventsThisDay);
+            Assert.Equal(chain.MainEventIntent, chain.Nation.MainEventsThisTick);
+            Assert.Equal(chain.SideEventIntent, chain.Nation.SideEventsThisTick);
             // 阶层体量默认口径（v0.54.5）
             Assert.Equal(0.6f, chain.Nation.FarmerVolume, 2);
             Assert.Equal(0.05f, chain.Nation.ScholarVolume, 2);
@@ -714,16 +714,16 @@ namespace ShadowEmpire.Sim.Tests
                 Npcs = new List<NpcStance>(),
                 EnlightenmentIndex = 0.75f,
                 ResonanceAccumulated = 3.5f,
-                MainEventsThisDay = 2,
-                SideEventsThisDay = 1,
+                MainEventsThisTick = 2,
+                SideEventsThisTick = 1,
                 SemiColonialIndex = 0.42f,
                 CognitionLagMonths = 3,
             };
             var clone = nation.Clone();
             Assert.Equal(nation.EnlightenmentIndex, clone.EnlightenmentIndex, 4);
             Assert.Equal(nation.ResonanceAccumulated, clone.ResonanceAccumulated, 4);
-            Assert.Equal(nation.MainEventsThisDay, clone.MainEventsThisDay);
-            Assert.Equal(nation.SideEventsThisDay, clone.SideEventsThisDay);
+            Assert.Equal(nation.MainEventsThisTick, clone.MainEventsThisTick);
+            Assert.Equal(nation.SideEventsThisTick, clone.SideEventsThisTick);
             Assert.Equal(nation.SemiColonialIndex, clone.SemiColonialIndex, 4);
             Assert.Equal(nation.CognitionLagMonths, clone.CognitionLagMonths);
         }

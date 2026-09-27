@@ -26,7 +26,6 @@ namespace ShadowEmpire.Sim
     public class WorldStateReader : WorldContext
     {
         private readonly WorldState _world;
-        private readonly IGameCalendar _calendar;
 
         /// <summary>已通过投票的决议 id 集合（由 EventEngine 写入）。</summary>
         private readonly HashSet<int> _passedVotes = new HashSet<int>();
@@ -34,10 +33,9 @@ namespace ShadowEmpire.Sim
         /// <summary>已由玩家确认的决议 id 集合（由 EventEngine 写入）。</summary>
         private readonly HashSet<int> _playerConfirmed = new HashSet<int>();
 
-        public WorldStateReader(WorldState world, IGameCalendar calendar)
+        public WorldStateReader(WorldState world)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
-            _calendar = calendar;
         }
 
         // ---- 由 EventEngine 调用的写入点 ----
@@ -74,9 +72,9 @@ namespace ShadowEmpire.Sim
 
         // ---- WorldContext · 时间 ----
 
-        public override int Day
+        public override int Tick
         {
-            get { return _world.CurrentDay; }
+            get { return _world.CurrentTick; }
         }
 
         // ---- WorldContext · 实体 ----
@@ -160,60 +158,6 @@ namespace ShadowEmpire.Sim
         public override bool HasPlayerConfirmation(PlayerConfirmation req)
         {
             return _playerConfirmed.Count > 0;
-        }
-    }
-
-    /// <summary>
-    /// 游戏日历（架构文档 §6 要求的唯一换算入口）。
-    ///
-    /// 天为唯一时间粒度（ADR-0006 D2）。
-    /// </summary>
-    public interface IGameCalendar
-    {
-        /// <summary>月的日数（用于 CheckAnchor 的月末顺延）。</summary>
-        int DaysInMonth(int year, int month);
-
-        /// <summary>绝对天 → 年月日。</summary>
-        void ToDate(int absoluteDay, out int year, out int month, out int day);
-
-        /// <summary>年月日 → 绝对天。</summary>
-        int ToAbsolute(int year, int month, int day);
-    }
-
-    /// <summary>
-    /// 1911-1937 历法实现（简化：每月 30 天，避免闰年复杂度）。
-    ///
-    /// 反设计警告：本实现用固定 30 天月，是为了让 CheckAnchor 的
-    /// 日号锚定有确定性行为。若改用真实历法，必须同步 CheckAnchor 的
-    /// 月末顺延逻辑，并补黄金基线测试。
-    /// </summary>
-    public class SimpleGameCalendar : IGameCalendar
-    {
-        public const int DaysPerMonth = 30;
-        public const int StartYear = 1911;
-        public const int StartMonth = 12;
-
-        public int DaysInMonth(int year, int month)
-        {
-            return DaysPerMonth;
-        }
-
-        public void ToDate(int absoluteDay, out int year, out int month, out int day)
-        {
-            int zeroBased = Math.Max(0, absoluteDay);
-            int totalMonths = zeroBased / DaysPerMonth;
-            int dayInMonth = zeroBased % DaysPerMonth;
-
-            int monthIndex = StartMonth - 1 + totalMonths;       // 0-based from StartMonth
-            year = StartYear + (monthIndex / 12);
-            month = (monthIndex % 12) + 1;
-            day = dayInMonth + 1;
-        }
-
-        public int ToAbsolute(int year, int month, int day)
-        {
-            int monthIndex = (year - StartYear) * 12 + (month - StartMonth);
-            return monthIndex * DaysPerMonth + (day - 1);
         }
     }
 

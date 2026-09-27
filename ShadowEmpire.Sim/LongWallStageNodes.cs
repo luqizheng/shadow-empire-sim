@@ -11,10 +11,10 @@ namespace ShadowEmpire.Sim
     {
         public static readonly int[] NodeTriggers = { 0, 8, 16, 24, 32, 35 };
 
-        public static bool IsNodeTrigger(int day)
+        public static bool IsNodeTrigger(int tick)
         {
             foreach (var n in NodeTriggers)
-                if (n == day) return true;
+                if (n == tick) return true;
             return false;
         }
 

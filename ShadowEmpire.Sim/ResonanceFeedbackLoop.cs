@@ -10,24 +10,24 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class ResonanceFeedbackLoop
     {
-        public const float HalfLifeDays = 30f;
-        public const float TimeDecayCoefficient = 1f / HalfLifeDays;
+        public const float HalfLifeTicks = 30f;
+        public const float TimeDecayCoefficient = 1f / HalfLifeTicks;
 
-        public static float UpdateIndividual(float currentValue, float deltaAction, float daysElapsed)
+        public static float UpdateIndividual(float currentValue, float deltaAction, float ticksElapsed)
         {
-            float decayFactor = (float)Math.Exp(-TimeDecayCoefficient * daysElapsed);
+            float decayFactor = (float)Math.Exp(-TimeDecayCoefficient * ticksElapsed);
             return currentValue + deltaAction * decayFactor;
         }
 
-        public static float FeedbackStrength(int daysElapsed)
+        public static float FeedbackStrength(int ticksElapsed)
         {
-            if (daysElapsed <= 0) return 1f;
-            return (float)Math.Exp(-TimeDecayCoefficient * daysElapsed);
+            if (ticksElapsed <= 0) return 1f;
+            return (float)Math.Exp(-TimeDecayCoefficient * ticksElapsed);
         }
 
-        public static bool IsFeedbackActive(int daysElapsed)
+        public static bool IsFeedbackActive(int ticksElapsed)
         {
-            return daysElapsed <= 30 * 3;  // 3 倍半衰期 = 仍有 5% 影响
+            return ticksElapsed <= 30 * 3;  // 3 倍半衰期 = 仍有 5% 影响
         }
     }
 }

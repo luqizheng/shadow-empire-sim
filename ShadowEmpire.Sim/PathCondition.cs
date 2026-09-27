@@ -35,7 +35,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 世界状态路径。语法：
-        ///   "day"
+        ///   "tick"
         ///   "nations.&lt;nationId&gt;.&lt;fieldName&gt;"
         ///   "entities.&lt;entityId&gt;.exists" / "entities.&lt;entityId&gt;.alive"
         ///
@@ -194,8 +194,8 @@ namespace ShadowEmpire.Sim
             {
                 switch (parts[0])
                 {
-                    case "day":
-                        value = ctx.Day;
+                    case "tick":
+                        value = ctx.Tick;
                         return true;
                     default:
                         return false;

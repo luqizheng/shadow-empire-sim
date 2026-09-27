@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim
         public int FromResolution { get; set; }
 
         /// <summary>到期日（绝对天）。</summary>
-        public int ScheduledDay { get; set; }
+        public int ScheduledTick { get; set; }
 
         /// <summary>条件集（每个检查点重新求值）。</summary>
         public ConditionSet Conditions { get; set; }
@@ -49,7 +49,7 @@ namespace ShadowEmpire.Sim
         public AgentLayer OriginLayer { get; set; }
 
         /// <summary>决议日（保留"决策→发生"间隔的证据）。</summary>
-        public int ResolvedDay { get; set; }
+        public int ResolvedTick { get; set; }
 
         /// <summary>优先级。</summary>
         public int Priority { get; set; }
@@ -116,14 +116,14 @@ namespace ShadowEmpire.Sim
             {
                 Id = Id,
                 FromResolution = FromResolution,
-                ScheduledDay = ScheduledDay,
+                ScheduledTick = ScheduledTick,
                 Conditions = Conditions == null ? null : Conditions.Clone(),
                 Status = Status,
                 Progress = Progress == null ? null : Progress.Clone(),
                 Initiator = Initiator == null ? null : Initiator.Clone(),
                 Skeleton = Skeleton == null ? null : Skeleton.Clone(),
                 OriginLayer = OriginLayer,
-                ResolvedDay = ResolvedDay,
+                ResolvedTick = ResolvedTick,
                 Priority = Priority,
                 Interruptible = Interruptible,
                 Reversibility = Reversibility,
@@ -166,7 +166,7 @@ namespace ShadowEmpire.Sim
     /// <summary>
     /// 已发生事件（ADR-0008 D1 阶段 3）。
     ///
-    /// 扩展 ADR-0006 D1 的 Event：新增 initiator / targets / fromResolution / resolvedDay。
+    /// 扩展 ADR-0006 D1 的 Event：新增 initiator / targets / fromResolution / resolvedTick。
     /// 一旦落地即 append-only，受公理 5 保护（reversibility = Irreversible）。
     /// </summary>
     public class OccurredEvent
@@ -204,7 +204,7 @@ namespace ShadowEmpire.Sim
         public int FromResolution { get; set; }
 
         /// <summary>决议日（保留"决策→发生"间隔的证据）。</summary>
-        public int ResolvedDay { get; set; }
+        public int ResolvedTick { get; set; }
 
         /// <summary>事件类型（对应 ImpactType 或自定义）。</summary>
         public string EventType { get; set; }
@@ -233,7 +233,7 @@ namespace ShadowEmpire.Sim
                 Causes = new List<int>(Causes ?? new List<int>()),
                 Initiator = Initiator == null ? null : Initiator.Clone(),
                 FromResolution = FromResolution,
-                ResolvedDay = ResolvedDay,
+                ResolvedTick = ResolvedTick,
                 EventType = EventType,
                 Description = Description,
                 OriginLayer = OriginLayer,

@@ -9,8 +9,8 @@ namespace ShadowEmpire.Sim
     // 三段管道：
     //   Resolution（决议）→ PendingOccurrence（计划态·可撤销）→ OccurredEvent（已发生）
     //
-    // 时间单位：一律 int 天（ADR-0006 D2 + control-manifest §四）。
-    //   第 0 回合 = 1911/12 起算的绝对天数。回合是结算粒度，天是投递粒度。
+    // 时间单位：一律 int tick（ADR-0001）。tick 单调递增、无物理长度；
+    //   历法/回合/天全部下沉宿主层，引擎只记 tick 计数。
     //
     // LangVersion=9 约束（ADR-0003 D2）：不得使用 record struct / file-scoped
     //   namespace / required / 集合表达式。Nullable 已 disable。
@@ -129,7 +129,7 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public enum ResolutionStatus
     {
-        /// <summary>待执行（等待 scheduledDay 或等待检查点推进）。</summary>
+        /// <summary>待执行（等待 scheduledTick 或等待检查点推进）。</summary>
         Waiting,
 
         /// <summary>已落地（进度满 / 到期条件满足）。</summary>
@@ -465,7 +465,7 @@ namespace ShadowEmpire.Sim
         public string Prompt { get; set; }
 
         /// <summary>确认超时（天）。0 = 不超时（世界一直暂停等玩家）。</summary>
-        public int TimeoutDays { get; set; }
+        public int TimeoutTicks { get; set; }
 
         /// <summary>超时后默认动作。</summary>
         public ResolutionStatus TimeoutDefault { get; set; } = ResolutionStatus.Cancelled;
@@ -478,7 +478,7 @@ namespace ShadowEmpire.Sim
             return new PlayerConfirmation
             {
                 Prompt = Prompt,
-                TimeoutDays = TimeoutDays,
+                TimeoutTicks = TimeoutTicks,
                 TimeoutDefault = TimeoutDefault,
                 WithdrawHasPoliticalCost = WithdrawHasPoliticalCost,
             };
@@ -486,47 +486,48 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>
-    /// 检查日锚定（ADR-0008 D3）。
+    /// 检查点锚定（ADR-0008 D3）。
     ///
-    /// 用户例子："支持率是 1 月 9 号，下次检查是 2 月 9 号"
-    /// → 锚定**日号**，不是"每月"。
+    /// 用户例子："支持率在 tick 9 检查过，下次隔一个间隔再查"
+    /// → 记录**间隔内偏移**（绝对 tick % IntervalTicks），而非历法日号。
     ///
     /// 硬约束：
-    ///   * 整数天加法，不得用 Math.Pow（ADR-0001 D4）
-    ///   * 若某月无 31 号，顺延到月末，并把 AnchorDayOfMonth 记 -1（月末语义）
+    ///   * 整数 tick 加法，不得用 Math.Pow（ADR-0001 D4）
+    ///   * 无历法语义：<see cref="AnchorOffset"/> = -1 表示未锚定，
+    ///     首次检查按 <see cref="FirstCheckTick"/> 起算
     /// </summary>
     public class CheckAnchor
     {
-        /// <summary>锚定日号（1-31）。-1 = 月末语义（首次求值日超出某月长度）。</summary>
-        public int AnchorDayOfMonth { get; set; }
+        /// <summary>间隔内偏移（绝对 tick % IntervalTicks）。-1 = 未锚定。</summary>
+        public int AnchorOffset { get; set; } = -1;
 
-        /// <summary>检查间隔（天）。</summary>
-        public int IntervalDays { get; set; } = 30;
+        /// <summary>检查间隔（tick 计数）。</summary>
+        public int IntervalTicks { get; set; } = 30;
 
-        /// <summary>首次求值日（绝对天）。</summary>
-        public int FirstCheckDay { get; set; }
+        /// <summary>首次求值（绝对 tick）。</summary>
+        public int FirstCheckTick { get; set; }
 
-        /// <summary>上次检查日（绝对天）。-1 = 尚未检查。</summary>
-        public int LastCheckDay { get; set; } = -1;
+        /// <summary>上次检查（绝对 tick）。-1 = 尚未检查。</summary>
+        public int LastCheckTick { get; set; } = -1;
 
         public CheckAnchor() { }
 
-        public CheckAnchor(int anchorDayOfMonth, int intervalDays, int firstCheckDay)
+        public CheckAnchor(int anchorOffset, int intervalTicks, int firstCheckTick)
         {
-            AnchorDayOfMonth = anchorDayOfMonth;
-            IntervalDays = intervalDays;
-            FirstCheckDay = firstCheckDay;
-            LastCheckDay = -1;
+            AnchorOffset = anchorOffset;
+            IntervalTicks = intervalTicks;
+            FirstCheckTick = firstCheckTick;
+            LastCheckTick = -1;
         }
 
         public CheckAnchor Clone()
         {
             return new CheckAnchor
             {
-                AnchorDayOfMonth = AnchorDayOfMonth,
-                IntervalDays = IntervalDays,
-                FirstCheckDay = FirstCheckDay,
-                LastCheckDay = LastCheckDay,
+                AnchorOffset = AnchorOffset,
+                IntervalTicks = IntervalTicks,
+                FirstCheckTick = FirstCheckTick,
+                LastCheckTick = LastCheckTick,
             };
         }
     }
@@ -595,7 +596,7 @@ namespace ShadowEmpire.Sim
     public class CheckRecord
     {
         /// <summary>检查发生的绝对天。</summary>
-        public int Day { get; set; }
+        public int Tick { get; set; }
 
         /// <summary>检查前的进度。</summary>
         public int ProgressBefore { get; set; }
@@ -613,9 +614,9 @@ namespace ShadowEmpire.Sim
 
         public CheckRecord() { }
 
-        public CheckRecord(int day, int before, int after, CheckOutcome outcome)
+        public CheckRecord(int tick, int before, int after, CheckOutcome outcome)
         {
-            Day = day;
+            Tick = tick;
             ProgressBefore = before;
             ProgressAfter = after;
             Outcome = outcome;
@@ -625,7 +626,7 @@ namespace ShadowEmpire.Sim
         {
             return new CheckRecord
             {
-                Day = Day,
+                Tick = Tick,
                 ProgressBefore = ProgressBefore,
                 ProgressAfter = ProgressAfter,
                 Outcome = Outcome,
@@ -695,18 +696,18 @@ namespace ShadowEmpire.Sim
     /// 决议（ADR-0008 D1 阶段 1）。
     ///
     /// 这是**决策的产出**——投票完了之后那个东西以什么形态进入世界。
-    /// "1.1 号定的"= ResolvedDay；"1.4 号发生"= ScheduledDay。
+    /// "tick 1.1 定的"= ResolvedTick；"tick 1.4 发生"= ScheduledTick。
     /// </summary>
     public class Resolution
     {
         /// <summary>单调递增，全局唯一（承 ADR-0004 D1 的 Id 单调性）。</summary>
         public int Id { get; set; }
 
-        /// <summary>决议日（"1.1 号定的"）。绝对天。</summary>
-        public int ResolvedDay { get; set; }
+        /// <summary>决议 tick（"tick 1.1 定的"）。绝对 tick。</summary>
+        public int ResolvedTick { get; set; }
 
-        /// <summary>预定发生日（"定在 1.4 日"）。绝对天。</summary>
-        public int ScheduledDay { get; set; }
+        /// <summary>预定发生 tick（"定在 tick 1.4"）。绝对 tick。</summary>
+        public int ScheduledTick { get; set; }
 
         /// <summary>属性 2：发起人。</summary>
         public SubjectRef Initiator { get; set; }
@@ -770,8 +771,8 @@ namespace ShadowEmpire.Sim
             var r = new Resolution
             {
                 Id = Id,
-                ResolvedDay = ResolvedDay,
-                ScheduledDay = ScheduledDay,
+                ResolvedTick = ResolvedTick,
+                ScheduledTick = ScheduledTick,
                 Initiator = Initiator == null ? null : Initiator.Clone(),
                 Conditions = Conditions == null ? null : Conditions.Clone(),
                 Progress = Progress == null ? null : Progress.Clone(),

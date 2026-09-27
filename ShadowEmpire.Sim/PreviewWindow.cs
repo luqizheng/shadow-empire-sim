@@ -8,12 +8,12 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class PreviewWindow
     {
-        public const int MinDays = 1;
-        public const int MaxDays = 2;
+        public const int MinTicks = 1;
+        public const int MaxTicks = 2;
 
         public static bool IsValidWindow(int days)
         {
-            return days >= MinDays && days <= MaxDays;
+            return days >= MinTicks && days <= MaxTicks;
         }
     }
 }

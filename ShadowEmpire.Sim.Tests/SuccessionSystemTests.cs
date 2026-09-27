@@ -33,8 +33,6 @@ namespace ShadowEmpire.Sim.Tests
             SuccessionMode.Contract,
         };
 
-        private const int TicksPerTurn = 36;
-
         // ====================================================================
         // 脚手架
         // ====================================================================
@@ -123,11 +121,9 @@ namespace ShadowEmpire.Sim.Tests
         {
             var cfg = new SuccessionConfig
             {
-                TicksPerTurn = TicksPerTurn,
-                TicksPerDay = 12,
-                WindowTurns = 10,
-                ExtendTurns = 3,
-                ProlongedCapTurns = 15,
+                WindowTicks = 360,          // 10 回合 × 36 tick
+                ExtendTicks = 108,          // 3 回合 × 36 tick
+                ProlongedCapTicks = 540,    // 15 回合 × 36 tick
             };
 
             for (int i = 0; i < Modes.Length; i++)
@@ -223,7 +219,7 @@ namespace ShadowEmpire.Sim.Tests
 
             Assert.True(r.EnteredVacancy);
             Assert.Equal(SuccessionState.Contest, r.State);
-            Assert.Equal(10, r.DeadlineTurns);
+            Assert.Equal(360, r.DeadlineTicks);
             Assert.False(r.Prolonged);
             Assert.Equal(leaderId, fx.System.Vacancy("f1").PreviousLeaderId);
 
@@ -396,45 +392,45 @@ namespace ShadowEmpire.Sim.Tests
         // ====================================================================
 
         [Fact]
-        public void F5_ExtendsOnCandidateLoss_AndCapsAtFifteen()
+        public void F5_ExtendsOnCandidateLoss_AndCapsAtProlongedCap()
         {
             var fx = NewFixture();
             var f = fx.Roster.Faction("f1");
 
             KillLeader(f);
             var r0 = fx.System.Tick("f1", 0);
-            Assert.Equal(10, r0.DeadlineTurns);
+            Assert.Equal(360, r0.DeadlineTicks);
             Assert.False(r0.Prolonged);
 
-            // 折损 1 名候选 → 13 回合
+            // 折损 1 名候选 → 360 + 108 = 468 tick
             string victim1 = fx.System.BuildCandidatePool("f1").CandidateIds[0];
             f.SetStatus(victim1, NpcStatus.Arrested);
             var r1 = fx.System.Tick("f1", 1);
             Assert.Equal(1, r1.ExtendCount);
-            Assert.Equal(13, r1.DeadlineTurns);
+            Assert.Equal(468, r1.DeadlineTicks);
             Assert.True(r1.Prolonged);
 
-            // 再折损 2 名 → min(10 + 3*3, 15) = 15，封顶
+            // 再折损 2 名 → min(360 + 3*108, 540) = 540，封顶
             var remaining = fx.System.BuildCandidatePool("f1").CandidateIds;
             f.SetStatus(remaining[0], NpcStatus.Dead);
             f.SetStatus(remaining[1], NpcStatus.Dead);
             var r2 = fx.System.Tick("f1", 2);
             Assert.Equal(3, r2.ExtendCount);
-            Assert.Equal(15, r2.DeadlineTurns);
+            Assert.Equal(540, r2.DeadlineTicks);
             Assert.True(r2.Prolonged);
 
-            // 继续折损 → 仍 15（封顶恒成立，堵死「无限冻结」）
+            // 继续折损 → 仍 540（封顶恒成立，堵死「无限冻结」）
             var left = fx.System.BuildCandidatePool("f1").CandidateIds;
             if (left.Count > 0)
             {
                 f.SetStatus(left[0], NpcStatus.Dead);
                 var r3 = fx.System.Tick("f1", 3);
-                Assert.Equal(15, r3.DeadlineTurns);
+                Assert.Equal(540, r3.DeadlineTicks);
             }
         }
 
         [Fact]
-        public void F5_DeadlineTick_IsVacancyStart_Plus_TurnsTimesTickPerTurn()
+        public void F5_DeadlineTick_IsVacancyStart_Plus_WindowTicks()
         {
             var fx = NewFixture();
             KillLeader(fx.Roster.Faction("f1"));
@@ -442,13 +438,13 @@ namespace ShadowEmpire.Sim.Tests
             var r = fx.System.Tick("f1", 100);
 
             Assert.Equal(100, fx.System.Vacancy("f1").VacancySinceTick);
-            Assert.Equal(100 + 10 * TicksPerTurn, fx.System.Vacancy("f1").DeadlineTick);
+            Assert.Equal(100 + 360, fx.System.Vacancy("f1").DeadlineTick);
 
             // 未到期不定鼎
-            var r2 = fx.System.Tick("f1", 100 + 10 * TicksPerTurn - 1);
+            var r2 = fx.System.Tick("f1", 100 + 360 - 1);
             Assert.False(r2.Settled);
 
-            var r3 = fx.System.Tick("f1", 100 + 10 * TicksPerTurn);
+            var r3 = fx.System.Tick("f1", 100 + 360);
             Assert.True(r3.Settled);
         }
 

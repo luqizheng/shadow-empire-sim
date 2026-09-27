@@ -13,7 +13,7 @@ namespace ShadowEmpire.Sim
         // 上限 = 0.8 · 触发 economic_dependence 阈值 = 0.5
         public float SemiColonialIndex { get; set; } = 0f;
         public float ForeignCapitalRatio { get; set; } = 0f;
-        public int SemiColonialSustainedDays { get; set; } = 0;
+        public int SemiColonialSustainedTicks { get; set; } = 0;
 
         // ===== v0.54 平民觉醒（2026-09-23 立项稿落地 · 28 模块骨架接入）=====
         // 开智度（v0.54.1 · §16.4 城市基础属性）· ∈ [0, 1]
@@ -29,10 +29,10 @@ namespace ShadowEmpire.Sim
         public int PoliticalLagMonths { get; set; } = 0;
         // v0.55 精英三变量反馈（30+ 天半衰期）
         public float ResonanceAccumulated { get; set; } = 0f;
-        public int LastResonanceDay { get; set; } = 0;
+        public int LastResonanceTick { get; set; } = 0;
         // v0.58 事件密度（5 封顶）
-        public int MainEventsThisDay { get; set; } = 0;
-        public int SideEventsThisDay { get; set; } = 0;
+        public int MainEventsThisTick { get; set; } = 0;
+        public int SideEventsThisTick { get; set; } = 0;
 
         // ADR-0012 v0.55+: PoliticalSystem 主存字段已删除。
         // 体制描述现在只通过 NPC 个体 5 轴向量（Npcs）→ MedianStance → DominantAxisLabel 派生。
@@ -107,7 +107,7 @@ namespace ShadowEmpire.Sim
                         NpcId = n.NpcId,
                         Stance = n.Stance,
                         Influence = n.Influence,
-                        LastUpdatedDay = n.LastUpdatedDay
+                        LastUpdatedTick = n.LastUpdatedTick
                     }))
                     : new List<NpcStance>(),
                 FactionHawkPower = FactionHawkPower,
@@ -134,7 +134,7 @@ namespace ShadowEmpire.Sim
 
     public class WorldState
     {
-        public int CurrentDay { get; set; }
+        public int CurrentTick { get; set; }
         public Dictionary<string, NationState> Nations { get; set; } = new();
         public SimRNG RNG { get; set; }
 
@@ -155,7 +155,7 @@ namespace ShadowEmpire.Sim
         {
             Seed = seed;
             RNG = new SimRNG(seed, rngDomain);
-            CurrentDay = 0;
+            CurrentTick = 0;
         }
 
         public NationState GetNation(string name)

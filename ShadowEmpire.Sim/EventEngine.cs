@@ -8,7 +8,7 @@ namespace ShadowEmpire.Sim
     ///
     /// 职责：
     ///   1. 决议 → 计划态的转化（SubmitResolution）
-    ///   2. 按天推进（AdvanceDay），检查日触发（D7）
+    ///   2. 按天推进（AdvanceTo），检查日触发（D7）
     ///   3. 执行前校验三分支（D7.5）
     ///   4. 全部状态变迁写入 WorldHistory（公理 5，含"未发生"留痕）
     ///
@@ -23,7 +23,6 @@ namespace ShadowEmpire.Sim
         private readonly WorldHistory _history;
         private readonly WorldStateReader _reader;
         private readonly ConditionEvaluator _evaluator;
-        private readonly IGameCalendar _calendar;
         private readonly IEntityRegistry _entities;
 
         /// <summary>
@@ -41,6 +40,12 @@ namespace ShadowEmpire.Sim
 
         /// <summary>计划态数量上限（ADR-0008 待裁定 #4，建议 30/势力）。</summary>
         public int MaxPendingPerFaction { get; set; } = 30;
+
+        /// <summary>
+        /// 检查点复检间隔（tick 计数，引擎不感知其物理时长）。默认 30；
+        /// 用于初始化 <see cref="CheckAnchor"/>——由 host 按其 tick 密度换算注入。
+        /// </summary>
+        public int CheckIntervalTicks { get; set; } = 30;
 
         /// <summary>回调：事件落地时通知外部（供 EventBus 接管）。</summary>
         public Action<OccurredEvent> OnEventOccurred { get; set; }
@@ -94,14 +99,12 @@ namespace ShadowEmpire.Sim
             WorldState world,
             WorldHistory history,
             WorldStateReader reader,
-            IGameCalendar calendar,
             ITargetStateProvider targetStates,
             IEntityRegistry entities = null)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
             _history = history ?? throw new ArgumentNullException(nameof(history));
             _reader = reader ?? throw new ArgumentNullException(nameof(reader));
-            _calendar = calendar ?? throw new ArgumentNullException(nameof(calendar));
             _targetStates = targetStates ?? throw new ArgumentNullException(
                 nameof(targetStates),
                 "必须注入 ITargetStateProvider —— 目标状态（有效/无效）由实际游戏层返回，"
@@ -161,7 +164,7 @@ namespace ShadowEmpire.Sim
 
             // 决议本身入史（"1.1 号定的"）
             r.HistoryNodeId = RecordHistory(
-                day: r.ResolvedDay,
+                tick: r.ResolvedTick,
                 type: "ResolutionRecorded",
                 description: DescribeResolution(r),
                 causeIds: r.CauseIds);
@@ -172,7 +175,7 @@ namespace ShadowEmpire.Sim
                 r.Status = ResolutionStatus.Cancelled;
                 r.ClosedBy = "决议未通过: " + r.Outcome;
                 RecordHistory(
-                    day: r.ResolvedDay,
+                    tick: r.ResolvedTick,
                     type: "PendingCancelled",
                     description: "决议未通过，未生成计划: " + DescribeResolution(r),
                     causeIds: new List<int> { r.HistoryNodeId });
@@ -185,7 +188,7 @@ namespace ShadowEmpire.Sim
                 r.Status = ResolutionStatus.Cancelled;
                 r.ClosedBy = "计划态配额已满";
                 RecordHistory(
-                    day: r.ResolvedDay,
+                    tick: r.ResolvedTick,
                     type: "PendingCancelled",
                     description: "计划态配额已满，拒绝新计划: " + DescribeResolution(r),
                     causeIds: new List<int> { r.HistoryNodeId });
@@ -208,7 +211,7 @@ namespace ShadowEmpire.Sim
                 r.Status = ResolutionStatus.Cancelled;
                 r.ClosedBy = "决策生成时" + retractionAtResolve + "（自动撤回）";
                 RecordHistory(
-                    day: r.ResolvedDay,
+                    tick: r.ResolvedTick,
                     type: "PendingCancelled",
                     description: "目标无效，未生成计划: " + DescribeResolution(r)
                         + " · " + retractionAtResolve,
@@ -225,7 +228,7 @@ namespace ShadowEmpire.Sim
             {
                 Id = pendingId,
                 FromResolution = r.Id,
-                ScheduledDay = r.ScheduledDay,
+                ScheduledTick = r.ScheduledTick,
                 Tiebreak = DrawTiebreak(pendingId),
                 Conditions = r.Conditions == null ? new ConditionSet() : r.Conditions.Clone(),
                 Status = ResolutionStatus.Waiting,
@@ -233,7 +236,7 @@ namespace ShadowEmpire.Sim
                 Initiator = r.Initiator == null ? null : r.Initiator.Clone(),
                 Skeleton = r.Skeleton == null ? null : r.Skeleton.Clone(),
                 OriginLayer = r.OriginLayer,
-                ResolvedDay = r.ResolvedDay,
+                ResolvedTick = r.ResolvedTick,
                 Priority = r.Priority,
                 Interruptible = r.Interruptible,
                 Reversibility = Reversibility.Reversible,
@@ -254,13 +257,13 @@ namespace ShadowEmpire.Sim
                 }
             }
 
-            // 初始化检查锚点（ADR-0008 D3：锚定日号）
+            // 初始化检查锚点（ADR-0008 D3：锚定间隔内偏移）
             if (p.Progress != null && p.Progress.Anchor == null && p.Progress.Required > 0)
             {
                 p.Progress.Anchor = new CheckAnchor(
-                    anchorDayOfMonth: DayOfMonth(r.ResolvedDay),
-                    intervalDays: SimpleGameCalendar.DaysPerMonth,
-                    firstCheckDay: r.ResolvedDay + SimpleGameCalendar.DaysPerMonth);
+                    anchorOffset: r.ResolvedTick % CheckIntervalTicks,
+                    intervalTicks: CheckIntervalTicks,
+                    firstCheckTick: r.ResolvedTick + CheckIntervalTicks);
             }
 
             _pending.Add(p);
@@ -275,16 +278,16 @@ namespace ShadowEmpire.Sim
         /// 推进到指定天。处理所有到期事项。
         ///
         /// 处理顺序（承 ADR-0006 D8 稳定序）：
-        ///   (ScheduledDay, PendingId) 三元组排序 —— 禁止依赖插入序。
+        ///   (ScheduledTick, PendingId) 三元组排序 —— 禁止依赖插入序。
         ///
         /// 返回本次推进中产出的事件。
         /// </summary>
-        public List<OccurredEvent> AdvanceTo(int day)
+        public List<OccurredEvent> AdvanceTo(int tick)
         {
             var produced = new List<OccurredEvent>();
 
             // 1. 检查点推进（可能触发计划提前落地）
-            AdvanceChecks(day);
+            AdvanceChecks(tick);
 
             // 2. 到期计划处理（稳定序）
             var due = new List<PendingOccurrence>();
@@ -292,15 +295,15 @@ namespace ShadowEmpire.Sim
             {
                 var p = _pending[i];
                 if (p.IsTerminal) continue;
-                if (p.ScheduledDay <= day) due.Add(p);
+                if (p.ScheduledTick <= tick) due.Add(p);
             }
 
-            // 稳定序：ScheduledDay asc → Id asc
+            // 稳定序：ScheduledTick asc → Id asc
             due.Sort(ComparePendingStable);
 
             for (int i = 0; i < due.Count; i++)
             {
-                var ev = ProcessDue(due[i], day);
+                var ev = ProcessDue(due[i], tick);
                 if (ev != null) produced.Add(ev);
             }
 
@@ -328,8 +331,8 @@ namespace ShadowEmpire.Sim
         /// </summary>
         private static int ComparePendingStable(PendingOccurrence a, PendingOccurrence b)
         {
-            if (a.ScheduledDay != b.ScheduledDay)
-                return a.ScheduledDay.CompareTo(b.ScheduledDay);
+            if (a.ScheduledTick != b.ScheduledTick)
+                return a.ScheduledTick.CompareTo(b.ScheduledTick);
 
             if (a.Priority != b.Priority)
                 return b.Priority.CompareTo(a.Priority);          // 高优先级在前
@@ -368,7 +371,7 @@ namespace ShadowEmpire.Sim
         /// 用户例子：连续 8 个月达标 → 8/8 触发。
         /// v0.2 裁定：任一检查失败 → 直接 Cancelled（不重置、不续算）。
         /// </summary>
-        private void AdvanceChecks(int day)
+        private void AdvanceChecks(int tick)
         {
             // 快照遍历（AdvanceChecks 内部可能新增/终结计划）
             var snapshot = new List<PendingOccurrence>(_pending);
@@ -384,28 +387,28 @@ namespace ShadowEmpire.Sim
                 var anchor = p.Progress.Anchor;
 
                 // 计算下一个检查日
-                int nextCheck = anchor.LastCheckDay < 0
-                    ? anchor.FirstCheckDay
-                    : anchor.LastCheckDay + anchor.IntervalDays;
+                int nextCheck = anchor.LastCheckTick < 0
+                    ? anchor.FirstCheckTick
+                    : anchor.LastCheckTick + anchor.IntervalTicks;
 
-                if (nextCheck > day) continue;
+                if (nextCheck > tick) continue;
 
                 RunCheck(p, nextCheck);
 
-                // 检查可能已终结计划（Cancelled）或完成进度（不终结，等 ScheduledDay）
-                anchor.LastCheckDay = nextCheck;
+                // 检查可能已终结计划（Cancelled）或完成进度（不终结，等 ScheduledTick）
+                anchor.LastCheckTick = nextCheck;
             }
         }
 
         /// <summary>执行一次检查。</summary>
-        private void RunCheck(PendingOccurrence p, int checkDay)
+        private void RunCheck(PendingOccurrence p, int checkTick)
         {
             var progress = p.Progress;
             int before = progress.Current;
 
             var result = _evaluator.Evaluate(p.Conditions);
 
-            var record = new CheckRecord(checkDay, before, before, CheckOutcome.None);
+            var record = new CheckRecord(checkTick, before, before, CheckOutcome.None);
 
             if (result.StructurallyBroken)
             {
@@ -417,7 +420,7 @@ namespace ShadowEmpire.Sim
                 progress.Records.Add(record);
                 progress.LastOutcome = CheckOutcome.StructurallyBroken;
 
-                CancelPending(p, checkDay, "条件结构性破坏: " + result.FailedConditionId, result);
+                CancelPending(p, checkTick, "条件结构性破坏: " + result.FailedConditionId, result);
                 return;
             }
 
@@ -431,7 +434,7 @@ namespace ShadowEmpire.Sim
                 progress.Records.Add(record);
                 progress.LastOutcome = CheckOutcome.Failed;
 
-                CancelPending(p, checkDay,
+                CancelPending(p, checkTick,
                     "检查未达标（曾达 " + before + "/" + progress.Required + "）", result);
                 return;
             }
@@ -448,12 +451,12 @@ namespace ShadowEmpire.Sim
         /// 执行前校验（ADR-0008 D7.5）。
         /// 三分支：条件仍满足 → 落地 / 结构性破坏 → 撤销 / 需确认 → 挂起重征意见。
         /// </summary>
-        private OccurredEvent ProcessDue(PendingOccurrence p, int day)
+        private OccurredEvent ProcessDue(PendingOccurrence p, int tick)
         {
             // --- 等待玩家确认的挂起态 ---
             if (p.AwaitingPlayerConfirmation)
             {
-                return ResumeFromConfirmation(p, day);
+                return ResumeFromConfirmation(p, tick);
             }
 
             // ============================================================
@@ -468,10 +471,10 @@ namespace ShadowEmpire.Sim
             {
                 if (RetractionPolicy.IsAutomatic(retraction.Trigger))
                 {
-                    CancelPending(p, day, "执行日" + retraction + "（自动撤回）", null, retraction);
+                    CancelPending(p, tick, "执行日" + retraction + "（自动撤回）", null, retraction);
                     return null;
                 }
-                return EnterTargetChoice(p, day, retraction);
+                return EnterTargetChoice(p, tick, retraction);
             }
 
             var conditions = p.Conditions ?? new ConditionSet();
@@ -479,7 +482,7 @@ namespace ShadowEmpire.Sim
             // --- D7.5 分支：无校验模式，直接落地 ---
             if (conditions.RevalMode == RevalidationMode.None)
             {
-                return TriggerPending(p, day);
+                return TriggerPending(p, tick);
             }
 
             // --- 重新求值条件 ---
@@ -488,29 +491,29 @@ namespace ShadowEmpire.Sim
             // 分支 B：结构性破坏 → 撤销
             if (result.StructurallyBroken)
             {
-                CancelPending(p, day, "执行日条件结构性破坏: " + result.FailedConditionId, result);
+                CancelPending(p, tick, "执行日条件结构性破坏: " + result.FailedConditionId, result);
                 return null;
             }
 
             // 分支 B'：条件不再满足 → 撤销
             if (!result.Passed)
             {
-                CancelPending(p, day, "执行日条件不满足: " + result.FailedConditionId, result);
+                CancelPending(p, tick, "执行日条件不满足: " + result.FailedConditionId, result);
                 return null;
             }
 
             // 分支 C：需重新征求意见
             if (conditions.RevalMode == RevalidationMode.Reconfirm)
             {
-                return EnterConfirmation(p, day, conditions);
+                return EnterConfirmation(p, tick, conditions);
             }
 
             // 分支 A：条件仍满足 → 落地
-            return TriggerPending(p, day);
+            return TriggerPending(p, tick);
         }
 
         /// <summary>D7.5 分支 C：进入二次确认（挂起）。</summary>
-        private OccurredEvent EnterConfirmation(PendingOccurrence p, int day, ConditionSet conditions)
+        private OccurredEvent EnterConfirmation(PendingOccurrence p, int tick, ConditionSet conditions)
         {
             var route = conditions.ConfirmRoute;
 
@@ -527,7 +530,7 @@ namespace ShadowEmpire.Sim
             {
                 // 玩家路由：世界暂停等弹窗
                 p.AwaitingPlayerConfirmation = true;
-                p.ConfirmationHangSince = day;
+                p.ConfirmationHangSince = tick;
 
                 if (OnPlayerConfirmationRequested != null)
                 {
@@ -536,7 +539,7 @@ namespace ShadowEmpire.Sim
                     // 保持挂起，由 ResolvePlayerConfirmation 显式结算。
                     if (approved)
                     {
-                        return ResumeFromConfirmation(p, day);
+                        return ResumeFromConfirmation(p, tick);
                     }
                     // 注意：不在此处撤销——玩家可能尚未真正作答。
                 }
@@ -552,13 +555,13 @@ namespace ShadowEmpire.Sim
 
             if (!votePassed)
             {
-                CancelPending(p, day, "执行日二次投票未通过", null);
+                CancelPending(p, tick, "执行日二次投票未通过", null);
                 return null;
             }
 
             // 二次确认产出的不是"重试"，是新决议（D7.5 关键点 1）
-            SupersedeAndRetrigger(p, day);
-            return TriggerPending(p, day);
+            SupersedeAndRetrigger(p, tick);
+            return TriggerPending(p, tick);
         }
 
         /// <summary>
@@ -576,15 +579,15 @@ namespace ShadowEmpire.Sim
         /// </para>
         /// </summary>
         private OccurredEvent EnterTargetChoice(
-            PendingOccurrence p, int day, TargetRetraction retraction)
+            PendingOccurrence p, int tick, TargetRetraction retraction)
         {
             p.AwaitingPlayerConfirmation = true;
-            p.ConfirmationHangSince = day;
+            p.ConfirmationHangSince = tick;
             p.RetractionTrigger = retraction.Trigger;
             p.RetractionTargetId = retraction.TargetId;
 
             RecordHistory(
-                day: day,
+                tick: tick,
                 type: "TargetChoiceRequested",
                 description: "计划 #" + p.Id + " 目标无效，等玩家选择: " + retraction,
                 causeIds: new List<int>(p.CauseIds),
@@ -593,14 +596,14 @@ namespace ShadowEmpire.Sim
             if (OnPlayerConfirmationRequested != null)
             {
                 bool approved = OnPlayerConfirmationRequested(p);
-                if (approved) return ResumeFromConfirmation(p, day);
+                if (approved) return ResumeFromConfirmation(p, tick);
             }
             // 返回 false / 未装回调 = 保持挂起，由 ResolvePlayerConfirmation 显式结算
             return null;
         }
 
         /// <summary>D7.5：挂起中的计划恢复（玩家已作答）。</summary>
-        private OccurredEvent ResumeFromConfirmation(PendingOccurrence p, int day)
+        private OccurredEvent ResumeFromConfirmation(PendingOccurrence p, int tick)
         {
             p.AwaitingPlayerConfirmation = false;
 
@@ -608,22 +611,22 @@ namespace ShadowEmpire.Sim
             var result = _evaluator.Evaluate(p.Conditions);
             if (result.StructurallyBroken || !result.Passed)
             {
-                CancelPending(p, day, "确认期间条件失效: " + result.FailedConditionId, result);
+                CancelPending(p, tick, "确认期间条件失效: " + result.FailedConditionId, result);
                 return null;
             }
 
-            SupersedeAndRetrigger(p, day);
-            return TriggerPending(p, day);
+            SupersedeAndRetrigger(p, tick);
+            return TriggerPending(p, tick);
         }
 
         /// <summary>
         /// D7.5 关键点 1：二次确认产生新决议，旧决议标 Superseded。
         /// </summary>
-        private void SupersedeAndRetrigger(PendingOccurrence p, int day)
+        private void SupersedeAndRetrigger(PendingOccurrence p, int tick)
         {
             // 记录旧决议被取代（留痕，ADR-0008 待裁定 #10：两条都入史）
             var oldNode = RecordHistory(
-                day: day,
+                tick: tick,
                 type: "ResolutionSuperseded",
                 description: "二次确认产生新决议，旧计划 #" + p.Id + " 被取代",
                 causeIds: new List<int>(p.CauseIds));
@@ -634,7 +637,7 @@ namespace ShadowEmpire.Sim
             {
                 Id = newPendingId,
                 FromResolution = p.FromResolution,
-                ScheduledDay = day,                            // 新计划当日生效
+                ScheduledTick = tick,                            // 新计划当日生效
                 Tiebreak = DrawTiebreak(newPendingId),
                 Conditions = p.Conditions == null ? new ConditionSet() : p.Conditions.Clone(),
                 Status = ResolutionStatus.Waiting,
@@ -642,7 +645,7 @@ namespace ShadowEmpire.Sim
                 Initiator = p.Initiator == null ? null : p.Initiator.Clone(),
                 Skeleton = p.Skeleton == null ? null : p.Skeleton.Clone(),
                 OriginLayer = p.OriginLayer,
-                ResolvedDay = day,
+                ResolvedTick = tick,
                 Priority = p.Priority,
                 Interruptible = p.Interruptible,
                 Reversibility = Reversibility.Reversible,
@@ -675,12 +678,12 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         /// <summary>落地：Pending → Occurred，写入世界史。</summary>
-        private OccurredEvent TriggerPending(PendingOccurrence p, int day)
+        private OccurredEvent TriggerPending(PendingOccurrence p, int tick)
         {
             var ev = new OccurredEvent
             {
                 Id = _nextOccurredId++,
-                TOccur = day,
+                TOccur = tick,
                 Geo = p.Skeleton != null && p.Skeleton.Geo != null ? p.Skeleton.Geo.Clone() : null,
                 Secrecy = p.Skeleton != null ? p.Skeleton.Secrecy : 0,
                 Level = p.Skeleton != null ? p.Skeleton.Level : 0,
@@ -688,7 +691,7 @@ namespace ShadowEmpire.Sim
                 Causes = new List<int>(p.CauseIds ?? new List<int>()),
                 Initiator = p.Initiator == null ? null : p.Initiator.Clone(),
                 FromResolution = p.FromResolution,
-                ResolvedDay = p.ResolvedDay,
+                ResolvedTick = p.ResolvedTick,
                 EventType = p.Skeleton != null ? p.Skeleton.EventType : "Unknown",
                 Description = p.Skeleton != null ? p.Skeleton.Description : null,
                 OriginLayer = p.OriginLayer,
@@ -703,14 +706,14 @@ namespace ShadowEmpire.Sim
             }
 
             ev.HistoryNodeId = RecordHistory(
-                day: day,
+                tick: tick,
                 type: "Occurred:" + ev.EventType,
                 description: DescribeOccurred(ev),
                 causeIds: ev.Causes,
                 stateChanges: BuildOccurredChanges(ev));
 
             p.Status = ResolutionStatus.Triggered;
-            p.ClosedBy = "Triggered at day " + day;
+            p.ClosedBy = "Triggered at tick " + tick;
             p.Reversibility = Reversibility.Irreversible;   // 已落地，公理 5 保护
             p.HistoryNodeId = ev.HistoryNodeId;
 
@@ -726,7 +729,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>撤销：写入 PendingCancelled（ADR-0008 D2，未发生也要留痕）。</summary>
         private void CancelPending(
-            PendingOccurrence p, int day, string reason, ConditionResult result,
+            PendingOccurrence p, int tick, string reason, ConditionResult result,
             TargetRetraction retraction = null)
         {
             p.Status = ResolutionStatus.Cancelled;
@@ -746,7 +749,7 @@ namespace ShadowEmpire.Sim
             ClearConfirmationHang(p);
 
             RecordHistory(
-                day: day,
+                tick: tick,
                 type: "PendingCancelled",
                 description: "计划 #" + p.Id + " 撤销: " + reason
                     + (p.Progress != null ? "（进度 " + p.Progress.Current + "/" + p.Progress.Required + "）" : ""),
@@ -763,7 +766,7 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>超期：写入 PendingExpired。</summary>
-        public void ExpirePending(PendingOccurrence p, int day, string reason)
+        public void ExpirePending(PendingOccurrence p, int tick, string reason)
         {
             if (p == null || p.IsTerminal) return;
 
@@ -774,7 +777,7 @@ namespace ShadowEmpire.Sim
             ClearConfirmationHang(p);
 
             RecordHistory(
-                day: day,
+                tick: tick,
                 type: "PendingExpired",
                 description: "计划 #" + p.Id + " 超期: " + p.ClosedBy,
                 causeIds: new List<int>(p.CauseIds),
@@ -797,7 +800,7 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         /// <summary>玩家对挂起计划作答。approved = true 执行，false 撤回。</summary>
-        public OccurredEvent ResolvePlayerConfirmation(int pendingId, bool approved, int day)
+        public OccurredEvent ResolvePlayerConfirmation(int pendingId, bool approved, int tick)
         {
             var p = GetPending(pendingId);
             if (p == null || !p.AwaitingPlayerConfirmation) return null;
@@ -805,11 +808,11 @@ namespace ShadowEmpire.Sim
             if (!approved)
             {
                 // D7.5 关键点 4：二次确认撤回不产生政治成本
-                CancelPending(p, day, "玩家在二次确认时撤回（不产生政治成本）", null);
+                CancelPending(p, tick, "玩家在二次确认时撤回（不产生政治成本）", null);
                 return null;
             }
 
-            return ResumeFromConfirmation(p, day);
+            return ResumeFromConfirmation(p, tick);
         }
 
         // ====================================================================
@@ -817,14 +820,14 @@ namespace ShadowEmpire.Sim
         // ====================================================================
 
         private int RecordHistory(
-            int day,
+            int tick,
             string type,
             string description,
             List<int> causeIds,
             Dictionary<string, string> stateChanges = null)
         {
             var node = _history.RecordEvent(
-                dayNumber: day,
+                tickNumber: tick,
                 eventType: type,
                 description: description,
                 causeIds: causeIds,
@@ -835,13 +838,6 @@ namespace ShadowEmpire.Sim
         // ====================================================================
         // 辅助
         // ====================================================================
-
-        private int DayOfMonth(int absoluteDay)
-        {
-            int y, m, d;
-            _calendar.ToDate(absoluteDay, out y, out m, out d);
-            return d;
-        }
 
         private int CountInFlightFor(SubjectRef initiator)
         {
@@ -879,8 +875,8 @@ namespace ShadowEmpire.Sim
             sb.Append("决议#").Append(r.Id);
             sb.Append(" [").Append(r.Outcome).Append(']');
             if (r.Initiator != null) sb.Append(" 发起=").Append(r.Initiator);
-            sb.Append(" 决议日=D").Append(r.ResolvedDay);
-            sb.Append(" 预定=D").Append(r.ScheduledDay);
+            sb.Append(" 决议=T").Append(r.ResolvedTick);
+            sb.Append(" 预定=T").Append(r.ScheduledTick);
             if (r.Progress != null && r.Progress.Required > 0)
                 sb.Append(" 进度=").Append(r.Progress.Current).Append('/').Append(r.Progress.Required);
             if (r.Targets != null && r.Targets.Count > 0)
@@ -902,8 +898,8 @@ namespace ShadowEmpire.Sim
             sb.Append("事件#").Append(e.Id);
             sb.Append(" [").Append(e.EventType).Append(']');
             if (e.Initiator != null) sb.Append(" 发起=").Append(e.Initiator);
-            sb.Append(" 发生=D").Append(e.TOccur);
-            sb.Append(" (决议=D").Append(e.ResolvedDay).Append(')');
+            sb.Append(" 发生=T").Append(e.TOccur);
+            sb.Append(" (决议=T").Append(e.ResolvedTick).Append(')');
             if (e.Targets != null && e.Targets.Count > 0)
             {
                 sb.Append(" 目标=[");
@@ -921,8 +917,8 @@ namespace ShadowEmpire.Sim
         {
             var d = new Dictionary<string, string>();
             d["tOccur"] = e.TOccur.ToString();
-            d["resolvedDay"] = e.ResolvedDay.ToString();
-            d["leadTime"] = (e.TOccur - e.ResolvedDay).ToString();
+            d["resolvedTick"] = e.ResolvedTick.ToString();
+            d["leadTime"] = (e.TOccur - e.ResolvedTick).ToString();
             if (e.Initiator != null) d["initiator"] = e.Initiator.ToString();
             d["targetCount"] = (e.Targets == null ? 0 : e.Targets.Count).ToString();
             return d;

@@ -7,11 +7,11 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class SideEventCap
     {
-        public const int MaxPerDay = 3;
+        public const int MaxPerTick = 3;
 
         public static bool ShouldTrigger(int currentCount)
         {
-            return currentCount < MaxPerDay;
+            return currentCount < MaxPerTick;
         }
     }
 }

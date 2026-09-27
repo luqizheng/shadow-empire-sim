@@ -5,7 +5,7 @@ namespace ShadowEmpire.Sim
     public class CausalNode
     {
         public int Id { get; set; }
-        public int DayNumber { get; set; }
+        public int TickNumber { get; set; }
         public string EventType { get; set; }
         public string Description { get; set; }
         public List<int> CauseIds { get; set; } = new();
@@ -36,7 +36,7 @@ namespace ShadowEmpire.Sim
         private readonly HashSet<string> _deliveredKeys = new();
 
         public CausalNode RecordEvent(
-            int dayNumber,
+            int tickNumber,
             string eventType,
             string description,
             List<int> causeIds = null,
@@ -45,7 +45,7 @@ namespace ShadowEmpire.Sim
             var node = new CausalNode
             {
                 Id = _nextId++,
-                DayNumber = dayNumber,
+                TickNumber = tickNumber,
                 EventType = eventType,
                 Description = description,
                 CauseIds = causeIds ?? new List<int>(),
@@ -60,8 +60,8 @@ namespace ShadowEmpire.Sim
         public CausalNode GetNode(int id) =>
             _nodes.Find(n => n.Id == id);
 
-        public List<CausalNode> GetNodesByDay(int day) =>
-            _nodes.FindAll(n => n.DayNumber == day);
+        public List<CausalNode> GetNodesByTick(int tick) =>
+            _nodes.FindAll(n => n.TickNumber == tick);
 
         // ====================================================================
         // ADR-0006 D7 · 投递记录读写（append-only）
@@ -90,37 +90,37 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// **在途消息投影**（ADR-0006 D7）：
-        /// <c>tOccur ≤ day &lt; tArrive</c> —— "已经发生、但还没送到"。
+        /// <c>tOccur ≤ tick &lt; tArrive</c> —— "已经发生、但还没送到"。
         ///
         /// 这是"消息在路上"的唯一查询入口（S-D-02「玩家比对手早 87 天」的取数点）。
         /// 它是**投影**，不持有独立队列状态。
         /// </summary>
-        public List<Message> InFlightMessages(int day)
+        public List<Message> InFlightMessages(int tick)
         {
             var list = new List<Message>();
             for (int i = 0; i < _messages.Count; i++)
             {
-                if (_messages[i].IsInFlightAt(day)) list.Add(_messages[i]);
+                if (_messages[i].IsInFlightAt(tick)) list.Add(_messages[i]);
             }
             return list;
         }
 
         /// <summary>
         /// 已到期但尚未投递的消息（ADR-0006 D7 + D8 稳定序）：
-        /// <c>tArrive ≤ day</c> 且未在投递台账中。
+        /// <c>tArrive ≤ tick</c> 且未在投递台账中。
         ///
         /// 排序 = <c>(tArrive, listenerId 序数, eventId)</c>，
         /// **禁止依赖集合插入序**（ADR-0006 D8 · R-13 教训）。
         /// "listenerId 序数"取字符串序（<see cref="System.StringComparer.Ordinal"/>），
         /// 使顺序与注册顺序无关 —— 新增/删除一个 listener 不改变其余消息的处理次序。
         /// </summary>
-        public List<Message> DueMessages(int day)
+        public List<Message> DueMessages(int tick)
         {
             var list = new List<Message>();
             for (int i = 0; i < _messages.Count; i++)
             {
                 var m = _messages[i];
-                if (m.TArrive <= day && !_deliveredKeys.Contains(m.Key)) list.Add(m);
+                if (m.TArrive <= tick && !_deliveredKeys.Contains(m.Key)) list.Add(m);
             }
             list.Sort(CompareMessageStable);
             return list;
@@ -139,7 +139,7 @@ namespace ShadowEmpire.Sim
         /// 追记一条投递台账（append-only）：某消息已在某天交到某 listener 手上。
         /// 与 <see cref="RecordMessage"/> 配对，构成 D7「队列 = 世界史投影」的完整闭环。
         /// </summary>
-        public void RecordMessageDelivered(int eventId, string listenerId, int day)
+        public void RecordMessageDelivered(int eventId, string listenerId, int tick)
         {
             if (listenerId == null)
                 throw new System.ArgumentException(
@@ -162,7 +162,7 @@ namespace ShadowEmpire.Sim
 
             string prefix = new string(' ', indent * 2);
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"{prefix}[D{node.DayNumber}] {node.EventType}: {node.Description}");
+            sb.AppendLine($"{prefix}[T{node.TickNumber}] {node.EventType}: {node.Description}");
 
             foreach (var kvp in node.StateChanges)
             {

@@ -44,33 +44,33 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// 结算一批冲击事件（默认推进一天）。
         /// </summary>
-        public List<ImpactResult> ResolveDay(List<ImpactEvent> impacts)
+        public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts)
         {
-            return ResolveDay(impacts, advanceDay: true);
+            return ResolveTick(impacts, advanceTick: true);
         }
 
         /// <summary>
         /// 结算一批冲击事件。
         ///
         /// <para>
-        /// <paramref name="advanceDay"/> = false 用于**同一天内的多次行动**：
+        /// <paramref name="advanceTick"/> = false 用于**同一天内的多次行动**：
         /// 玩家在同一天里可以有多个行动（AP 池约束数量），
         /// 天数只在"开新天"时 +1。
         /// </para>
         /// </summary>
         /// <param name="impacts">本批冲击事件。</param>
-        /// <param name="advanceDay">是否推进天数。</param>
-        public List<ImpactResult> ResolveDay(List<ImpactEvent> impacts, bool advanceDay)
+        /// <param name="advanceTick">是否推进天数。</param>
+        public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts, bool advanceTick)
         {
-            if (advanceDay) _world.CurrentDay++;
-            int day = _world.CurrentDay;
+            if (advanceTick) _world.CurrentTick++;
+            int tick = _world.CurrentTick;
 
             var results = new List<ImpactResult>();
             if (impacts == null) return results;
 
             foreach (var impact in impacts)
             {
-                impact.DayNumber = day;
+                impact.TickNumber = tick;
                 var nation = _world.GetNation(GetNationNameFromImpact(impact));
                 if (nation == null) continue;
 
@@ -89,7 +89,7 @@ namespace ShadowEmpire.Sim
                 };
 
                 _history.RecordEvent(
-                    day,
+                    tick,
                     impact.Type.ToString(),
                     impact.Description,
                     stateChanges: stateChanges);

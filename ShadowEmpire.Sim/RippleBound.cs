@@ -13,7 +13,7 @@ namespace ShadowEmpire.Sim
             return totalRipple >= 0f && totalRipple <= 1.41421356f;
         }
 
-        public static float BoundFor30PlusDays()
+        public static float BoundFor30PlusTicks()
         {
             // 30+ 天 · 数学保证不超过 √2
             return 1.41421356f;

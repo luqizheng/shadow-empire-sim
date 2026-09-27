@@ -12,7 +12,7 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public static class VipDecisionBoundary
     {
-        public const int MaxDecisionsPerDay = 3;
+        public const int MaxDecisionsPerTick = 3;
 
         /// <summary>VIP 类型（4 类 · 与涟漪触发相关）。</summary>
         public enum VipType
@@ -46,11 +46,11 @@ namespace ShadowEmpire.Sim
         ///   - 条件 2: ≤ 3/回合
         /// </summary>
         public static bool CanVipDecide(
-            int decisionsThisDay,
+            int decisionsThisTick,
             bool isRippleTriggered)
         {
             if (!isRippleTriggered) return false;
-            return decisionsThisDay < MaxDecisionsPerDay;
+            return decisionsThisTick < MaxDecisionsPerTick;
         }
 
         /// <summary>

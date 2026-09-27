@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim
     {
         public const float MaxIndex = 0.8f;
         public const float TriggerThreshold = 0.5f;
-        public const int MinSustainedDays = 3;
+        public const int MinSustainedTicks = 3;
         public const float MaxReactionStrength = 0.7f;
 
         /// <summary>
@@ -51,11 +51,11 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public static bool ShouldTriggerEconomicDependence(
             float semiColonialIndex,
-            int sustainedDays,
+            int sustainedTicks,
             float localControlRatio)
         {
             return semiColonialIndex >= TriggerThreshold
-                && sustainedDays >= MinSustainedDays
+                && sustainedTicks >= MinSustainedTicks
                 && localControlRatio >= 0.5f;
         }
 

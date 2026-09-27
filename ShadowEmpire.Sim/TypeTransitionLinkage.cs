@@ -26,10 +26,10 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public static float TypeSupportDelta(
             float rippleBaseRate,
-            int sustainedDays)
+            int sustainedTicks)
         {
-            int clampedDays = Math.Max(0, Math.Min(10, sustainedDays));
-            return rippleBaseRate * clampedDays;
+            int clampedTicks = Math.Max(0, Math.Min(10, sustainedTicks));
+            return rippleBaseRate * clampedTicks;
         }
 
         /// <summary>

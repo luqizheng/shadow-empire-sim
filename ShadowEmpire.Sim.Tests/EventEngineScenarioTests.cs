@@ -5,7 +5,7 @@
 // 而非由讨论中的主观判断判定（AGENTS.md §场景回归纪律 R1/R2/R3）。
 //
 // 场景映射：
-//   * S-E-01  决策日与发生日分离        -> Today_Scenario_S_E_01_ResolvedAndScheduledDayAreSeparate
+//   * S-E-01  决策日与发生日分离        -> Today_Scenario_S_E_01_ResolvedAndScheduledTickAreSeparate
 //   * S-E-02  计划被撤销（结构破坏）    -> Today_Scenario_S_E_02_TargetDead_CancelsWithoutDerivedEvent
 //   * S-E-03  执行日二次确认（玩家）    -> Today_Scenario_S_E_03_PlayerPromptCanWithdraw
 //                                       -> Today_Scenario_S_E_03_PlayerPromptApprove_OccursAndSupersedes
@@ -14,10 +14,10 @@
 //   * S-E-06  连续达标中断即撤销        -> Today_Scenario_S_E_06_*
 //   * S-E-07  执行日条件不满足静默失效  -> Today_Scenario_S_E_07_*
 //
-// 语义锚点（时间单位 = 绝对天，Calendar = SimpleGameCalendar 固定 30 天月）：
-//   绝对天 0  = 1911/12
-//   绝对天 30 = 1912/01  → 结合 (day % 30) + 1 可得"日号"
-//   绝对天 39 = 1912/01/10（用户例子"1 月 9 号"同族的日号 10 锚定）
+// 语义锚点（时间单位 = 绝对 tick；本套场景沿用宿主约定「30 tick = 1 检查周期」）：
+//   tick 0  = 起点
+//   tick 30 = 第 2 周期起点
+//   tick 39 = 间隔内偏移 9（= 39 % 30，检查锚点以此为偏移基准）
 //
 // 本文件**不改任何机制**——只断言既有 EventEngine 行为。
 
@@ -37,22 +37,21 @@ namespace ShadowEmpire.Sim.Tests
         // 测试夹具
         // ====================================================================
 
-        private const int DaysPerMonth = SimpleGameCalendar.DaysPerMonth;   // 30
+        private const int DaysPerMonth = 30;   // 检查周期（tick 计数；引擎已不感知历法）
 
         /// <summary>
         /// 2026-09-20 场景夹具。
         ///
-        /// day 0 = 1911/12（SimpleGameCalendar 起点）。
-        /// MonthStart(0) = 0  → 日号 1
-        /// MonthStart(1) = 30 → 日号 1
-        /// Day(1, 9)     = 39 → 1912/01 的日号 10（"1 月 9 号 + 1"= 零基日号 9）
+        /// 时间仅以绝对 tick 表示（引擎不再感知历法）。
+        /// MonthStart(0) = 0
+        /// MonthStart(1) = 30
+        /// Tick(1, 9)    = 39 → 间隔内偏移 9（= 39 % 30）
         /// </summary>
         private sealed class Fixture
         {
             public WorldState World { get; private set; }
             public WorldHistory History { get; private set; }
             public WorldStateReader Reader { get; private set; }
-            public SimpleGameCalendar Calendar { get; private set; }
             public EntityRegistry Entities { get; private set; }
             public EventEngine Engine { get; private set; }
 
@@ -61,12 +60,11 @@ namespace ShadowEmpire.Sim.Tests
                 var f = new Fixture();
                 f.World = new WorldState(seed: 42);
                 f.History = new WorldHistory();
-                f.Calendar = new SimpleGameCalendar();
                 f.Entities = new EntityRegistry();
-                f.Reader = new WorldStateReader(f.World, f.Calendar);
+                f.Reader = new WorldStateReader(f.World);
                 // targetStates：本套场景回归不关心目标门 → 一律有效（2026-09-25 目标状态接缝）
                 f.Engine = new EventEngine(
-                    f.World, f.History, f.Reader, f.Calendar,
+                    f.World, f.History, f.Reader,
                     new AlwaysValidTargets(), f.Entities);
 
                 // 最小势力集（口径取自 ADR-0012 D8 7+1 势力轴向表 + §3 §2.2.1）
@@ -103,14 +101,14 @@ namespace ShadowEmpire.Sim.Tests
                 return f;
             }
 
-            /// <summary>月份起点绝对天（monthIndex 0 = 1911/12）。</summary>
+            /// <summary>周期起点绝对 tick（periodIndex 0 起）。</summary>
             public static int MonthStart(int monthIndex)
             {
                 return monthIndex * DaysPerMonth;
             }
 
-            /// <summary>把"第 monthIndex 月的第 dayOfMonth 号（1-based）"换成绝对天。</summary>
-            public static int Day(int monthIndex, int dayOfMonth)
+            /// <summary>把"第 periodIndex 周期内偏移 offsetInPeriod"换成绝对 tick。</summary>
+            public static int Tick(int monthIndex, int dayOfMonth)
             {
                 return MonthStart(monthIndex) + (dayOfMonth - 1);
             }
@@ -148,8 +146,8 @@ namespace ShadowEmpire.Sim.Tests
         /// 属 ADR-0007 范围，不在本场景回归的断言面内）。
         /// </summary>
         private static Resolution MakeResolution(
-            int resolvedDay,
-            int scheduledDay,
+            int resolvedTick,
+            int scheduledTick,
             ConditionSet conditions = null,
             CheckProgress progress = null,
             SubjectRef initiator = null,
@@ -159,8 +157,8 @@ namespace ShadowEmpire.Sim.Tests
         {
             return new Resolution
             {
-                ResolvedDay = resolvedDay,
-                ScheduledDay = scheduledDay,
+                ResolvedTick = resolvedTick,
+                ScheduledTick = scheduledTick,
                 Initiator = initiator ?? new SubjectRef(RefKind.Player, "player"),
                 Targets = targets ?? new List<TargetRef>(),
                 Conditions = conditions ?? new ConditionSet
@@ -206,11 +204,11 @@ namespace ShadowEmpire.Sim.Tests
         ///       中间处于 Waiting（世界可见的"待执行"态）。
         /// </summary>
         [Fact]
-        public void Today_Scenario_S_E_01_ResolvedAndScheduledDayAreSeparate()
+        public void Today_Scenario_S_E_01_ResolvedAndScheduledTickAreSeparate()
         {
             var f = Fixture.Build();
-            int resolved = Fixture.Day(1, 1);    // 1912/01/01
-            int scheduled = Fixture.Day(1, 4);   // 1912/01/04
+            int resolved = Fixture.Tick(1, 1);    // 1912/01/01
+            int scheduled = Fixture.Tick(1, 4);   // 1912/01/04
 
             var p = f.Engine.SubmitResolution(
                 MakeResolution(resolved, scheduled, targets: new List<TargetRef>
@@ -220,9 +218,9 @@ namespace ShadowEmpire.Sim.Tests
 
             // 要求 1：两日期分别可查
             Assert.NotNull(p);
-            Assert.Equal(resolved, p.ResolvedDay);
-            Assert.Equal(scheduled, p.ScheduledDay);
-            Assert.NotEqual(p.ResolvedDay, p.ScheduledDay);
+            Assert.Equal(resolved, p.ResolvedTick);
+            Assert.Equal(scheduled, p.ScheduledTick);
+            Assert.NotEqual(p.ResolvedTick, p.ScheduledTick);
 
             // 要求 2：决议入史
             Assert.Equal(1, f.HistoryCount("ResolutionRecorded"));
@@ -245,8 +243,8 @@ namespace ShadowEmpire.Sim.Tests
             // 要求 3：发生入史，且事件保留"决策→发生"间隔证据
             var ev = onDay[0];
             Assert.Equal(scheduled, ev.TOccur);
-            Assert.Equal(resolved, ev.ResolvedDay);
-            Assert.Equal(scheduled - resolved, ev.TOccur - ev.ResolvedDay);   // leadTime = 3
+            Assert.Equal(resolved, ev.ResolvedTick);
+            Assert.Equal(scheduled - resolved, ev.TOccur - ev.ResolvedTick);   // leadTime = 3
             Assert.True(ev.HistoryNodeId > 0);
             Assert.Equal(1, f.HistoryCount("Occurred:Assassination"));
         }
@@ -265,8 +263,8 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int resolved = Fixture.Day(1, 1);
-            int scheduled = Fixture.Day(1, 4);
+            int resolved = Fixture.Tick(1, 1);
+            int scheduled = Fixture.Tick(1, 4);
 
             var conditions = new ConditionSet
             {
@@ -330,7 +328,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_wang");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
             var conditions = new ConditionSet
             {
                 Mode = ConditionMode.All,
@@ -339,7 +337,7 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions));
+                Fixture.Tick(1, 1), scheduled, conditions));
 
             // 决议后目标死亡
             f.Entities.MarkDead("npc_wang");
@@ -399,7 +397,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
 
             int promptCount = 0;
             PendingOccurrence prompted = null;
@@ -426,7 +424,7 @@ namespace ShadowEmpire.Sim.Tests
 
             var initiator = new SubjectRef(RefKind.Player, "player");
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions, initiator: initiator));
+                Fixture.Tick(1, 1), scheduled, conditions, initiator: initiator));
 
             // 要求 1：执行日不是无条件落地，要重新征求决策
             var produced = f.Engine.AdvanceTo(scheduled);
@@ -441,7 +439,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(ResolutionStatus.Waiting, p.Status);
 
             // 玩家选择撤回
-            var withdrawn = f.Engine.ResolvePlayerConfirmation(p.Id, approved: false, day: scheduled);
+            var withdrawn = f.Engine.ResolvePlayerConfirmation(p.Id, approved: false, tick: scheduled);
 
             // 要求 3：原计划 Cancelled
             Assert.Null(withdrawn);
@@ -471,7 +469,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
 
             f.Engine.OnPlayerConfirmationRequested = po => false;   // 保持挂起，由外部结算
 
@@ -484,14 +482,14 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions,
+                Fixture.Tick(1, 1), scheduled, conditions,
                 initiator: new SubjectRef(RefKind.Player, "player")));
 
             f.Engine.AdvanceTo(scheduled);
             Assert.True(p.AwaitingPlayerConfirmation);
 
             int originalPendingId = p.Id;
-            var ev = f.Engine.ResolvePlayerConfirmation(originalPendingId, approved: true, day: scheduled);
+            var ev = f.Engine.ResolvePlayerConfirmation(originalPendingId, approved: true, tick: scheduled);
 
             // 事件落地
             Assert.NotNull(ev);
@@ -542,7 +540,7 @@ namespace ShadowEmpire.Sim.Tests
             var ex = Assert.Throws<InvalidOperationException>(() =>
             {
                 f.Engine.SubmitResolution(MakeResolution(
-                    Fixture.Day(1, 1), Fixture.Day(1, 4), conditions,
+                    Fixture.Tick(1, 1), Fixture.Tick(1, 4), conditions,
                     initiator: new SubjectRef(RefKind.Player, "player")));
             });
 
@@ -591,7 +589,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
 
             f.Engine.OnPlayerConfirmationRequested = po => false;   // 保持挂起
 
@@ -604,7 +602,7 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions,
+                Fixture.Tick(1, 1), scheduled, conditions,
                 initiator: new SubjectRef(RefKind.Player, "player")));
 
             f.Engine.AdvanceTo(scheduled);
@@ -632,7 +630,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
             int voteCalls = 0;
             f.Engine.OnVoteReconfirmRequested = po =>
             {
@@ -649,7 +647,7 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             // 要求 4：AI 势力的动作玩家可能看不到 → Visibility = Hidden
-            var r = MakeResolution(Fixture.Day(1, 1), scheduled, conditions,
+            var r = MakeResolution(Fixture.Tick(1, 1), scheduled, conditions,
                 initiator: new SubjectRef(RefKind.Faction, "beiming"),
                 layer: AgentLayer.Faction);
             r.Visibility = ResolutionVisibility.Hidden;
@@ -681,7 +679,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
             bool targetAliveAtVoteTime = false;
 
             f.Engine.OnVoteReconfirmRequested = po =>
@@ -700,7 +698,7 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions,
+                Fixture.Tick(1, 1), scheduled, conditions,
                 initiator: new SubjectRef(RefKind.Faction, "beiming"),
                 layer: AgentLayer.Faction));
 
@@ -748,7 +746,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_target");
 
-            int scheduled = Fixture.Day(1, 4);
+            int scheduled = Fixture.Tick(1, 4);
             f.Engine.OnVoteReconfirmRequested = po => true;
 
             var conditions = new ConditionSet
@@ -760,7 +758,7 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), scheduled, conditions,
+                Fixture.Tick(1, 1), scheduled, conditions,
                 initiator: new SubjectRef(RefKind.Faction, "beiming"),
                 layer: AgentLayer.Faction));
 
@@ -794,7 +792,7 @@ namespace ShadowEmpire.Sim.Tests
             const int required = 8;
 
             var f = Fixture.Build();
-            int resolved = Fixture.Day(1, 10);          // 日号 10（零基 9）
+            int resolved = Fixture.Tick(1, 10);          // 日号 10（零基 9）
             int scheduled = resolved + required * DaysPerMonth;
 
             var conditions = new ConditionSet
@@ -805,9 +803,9 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var anchor = new CheckAnchor(
-                anchorDayOfMonth: 10,
-                intervalDays: DaysPerMonth,
-                firstCheckDay: resolved + DaysPerMonth);
+                anchorOffset: 9,
+                intervalTicks: DaysPerMonth,
+                firstCheckTick: resolved + DaysPerMonth);
 
             var progress = new CheckProgress(required, anchor);
 
@@ -822,19 +820,19 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(required, p.Progress.Required);
             Assert.False(p.Progress.IsComplete);
 
-            // 要求 2：检查日锚定日号，间隔 = 1 月
-            Assert.Equal(10, p.Progress.Anchor.AnchorDayOfMonth);
-            Assert.Equal(DaysPerMonth, p.Progress.Anchor.IntervalDays);
+            // 要求 2：检查锚定间隔内偏移，间隔 = 30 tick
+            Assert.Equal(9, p.Progress.Anchor.AnchorOffset);
+            Assert.Equal(DaysPerMonth, p.Progress.Anchor.IntervalTicks);
 
-            // 逐月推进，每期 +1。
-            // 注意：第 8 期的检查日 == ScheduledDay，AdvanceTo 会在同一次调用内
+            // 逐期推进，每期 +1。
+            // 注意：第 8 期的检查日 == ScheduledTick，AdvanceTo 会在同一次调用内
             // 先跑检查点（进度 8/8）再处理到期（落地）—— 这是既有语义，予以锁定。
             for (int k = 1; k <= required; k++)
             {
-                int checkDay = resolved + k * DaysPerMonth;
+                int checkTick = resolved + k * DaysPerMonth;
                 bool lastCheck = (k == required);
 
-                f.Engine.AdvanceTo(checkDay);
+                f.Engine.AdvanceTo(checkTick);
 
                 Assert.Equal(k, p.Progress.Current);
                 Assert.Equal(CheckOutcome.Passed, p.Progress.LastOutcome);
@@ -842,8 +840,8 @@ namespace ShadowEmpire.Sim.Tests
                 Assert.Equal(k - 1, p.Progress.Records[k - 1].ProgressBefore);
                 Assert.Equal(k, p.Progress.Records[k - 1].ProgressAfter);
                 Assert.Equal(
-                    p.Progress.Records[k - 1].Day % DaysPerMonth,
-                    checkDay % DaysPerMonth);   // 日号保持一致（锚定生效）
+                    p.Progress.Records[k - 1].Tick % DaysPerMonth,
+                    checkTick % DaysPerMonth);   // 间隔内偏移保持一致（锚定生效）
 
                 // 前 7 期：进度满但未到期 → 仍 Waiting
                 // 第 8 期：进度满且到期 → 已落地
@@ -863,20 +861,20 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         /// <summary>
-        /// 要求 2 细节：检查日锚定"日号"，不是"每月任意一天"。
-        /// 决议在月中，检查日必须落在同一日号上。
+        /// 要求 2 细节：检查锚定"间隔内偏移"，不是"每周期任意一天"。
+        /// 决议不在周期起点，检查日必须落在同一偏移上（tick % 间隔 == 偏移）。
         /// </summary>
         [Fact]
-        public void Today_Scenario_S_E_05_CheckAnchorKeepsDayOfMonth()
+        public void Today_Scenario_S_E_05_CheckAnchorKeepsOffsetWithinInterval()
         {
             var f = Fixture.Build();
-            int resolved = Fixture.Day(1, 10);          // 日号 10
+            int resolved = Fixture.Tick(1, 10);          // 间隔内偏移 9
             int scheduled = resolved + 3 * DaysPerMonth;
 
             var progress = new CheckProgress(3, new CheckAnchor(
-                anchorDayOfMonth: 10,
-                intervalDays: DaysPerMonth,
-                firstCheckDay: resolved + DaysPerMonth));
+                anchorOffset: 9,
+                intervalTicks: DaysPerMonth,
+                firstCheckTick: resolved + DaysPerMonth));
 
             var p = f.Engine.SubmitResolution(MakeResolution(
                 resolved, scheduled,
@@ -888,27 +886,28 @@ namespace ShadowEmpire.Sim.Tests
                 },
                 progress));
 
+            Assert.Equal(9, p.Progress.Anchor.AnchorOffset);
+
             for (int k = 1; k <= 3; k++)
             {
-                int checkDay = resolved + k * DaysPerMonth;
-                int y, m, d;
-                f.Calendar.ToDate(checkDay, out y, out m, out d);
+                int checkTick = resolved + k * DaysPerMonth;
 
-                f.Engine.AdvanceTo(checkDay);
-                Assert.Equal(10, d);                    // 日号锚定
+                f.Engine.AdvanceTo(checkTick);
+                // 检查日落在同一偏移上（锚定生效）
+                Assert.Equal(p.Progress.Anchor.AnchorOffset, checkTick % DaysPerMonth);
                 Assert.Equal(k, p.Progress.Current);
             }
         }
 
         /// <summary>
         /// 要求 3（由 ADR-0008 自动推导）：未显式提供 Anchor 时，
-        /// 引擎必须以决议日的日号自动初始化锚点。
+        /// 引擎必须以决议 tick 在间隔内的偏移自动初始化锚点。
         /// </summary>
         [Fact]
-        public void Today_Scenario_S_E_05_AnchorAutoInitializedFromResolvedDay()
+        public void Today_Scenario_S_E_05_AnchorAutoInitializedFromResolvedTick()
         {
             var f = Fixture.Build();
-            int resolved = Fixture.Day(1, 10);          // 日号 10
+            int resolved = Fixture.Tick(1, 10);          // 间隔内偏移 9
 
             var p = f.Engine.SubmitResolution(MakeResolution(
                 resolved, resolved + 8 * DaysPerMonth,
@@ -922,8 +921,8 @@ namespace ShadowEmpire.Sim.Tests
 
             Assert.NotNull(p.Progress);
             Assert.NotNull(p.Progress.Anchor);
-            Assert.Equal(10, p.Progress.Anchor.AnchorDayOfMonth);
-            Assert.Equal(resolved + DaysPerMonth, p.Progress.Anchor.FirstCheckDay);
+            Assert.Equal(9, p.Progress.Anchor.AnchorOffset);          // 39 % 30
+            Assert.Equal(resolved + DaysPerMonth, p.Progress.Anchor.FirstCheckTick);
         }
 
         // ====================================================================
@@ -942,7 +941,7 @@ namespace ShadowEmpire.Sim.Tests
             const int required = 8;
 
             var f = Fixture.Build();
-            int resolved = Fixture.Day(1, 10);
+            int resolved = Fixture.Tick(1, 10);
 
             var conditions = new ConditionSet
             {
@@ -952,9 +951,9 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var progress = new CheckProgress(required, new CheckAnchor(
-                anchorDayOfMonth: 10,
-                intervalDays: DaysPerMonth,
-                firstCheckDay: resolved + DaysPerMonth));
+                anchorOffset: 9,
+                intervalTicks: DaysPerMonth,
+                firstCheckTick: resolved + DaysPerMonth));
 
             var p = f.Engine.SubmitResolution(MakeResolution(
                 resolved, resolved + required * DaysPerMonth, conditions, progress));
@@ -1009,7 +1008,7 @@ namespace ShadowEmpire.Sim.Tests
             const int required = 8;
 
             var f = Fixture.Build();
-            int firstResolved = Fixture.Day(1, 10);
+            int firstResolved = Fixture.Tick(1, 10);
 
             var conditions = new ConditionSet
             {
@@ -1070,7 +1069,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var f = Fixture.Build();
 
-            int resolved = Fixture.Day(1, 10);
+            int resolved = Fixture.Tick(1, 10);
 
             var conditions = new ConditionSet
             {
@@ -1105,7 +1104,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_heir");
 
-            int resolved = Fixture.Day(1, 10);
+            int resolved = Fixture.Tick(1, 10);
 
             var p = f.Engine.SubmitResolution(MakeResolution(
                 resolved, resolved + 8 * DaysPerMonth,
@@ -1147,8 +1146,8 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
             f.Entities.Register("npc_li");
 
-            int resolved = Fixture.Day(1, 1);
-            int scheduled = Fixture.Day(2, 1);      // 长周期调查（跨月）
+            int resolved = Fixture.Tick(1, 1);
+            int scheduled = Fixture.Tick(2, 1);      // 长周期调查（跨月）
 
             var conditions = new ConditionSet
             {
@@ -1205,16 +1204,16 @@ namespace ShadowEmpire.Sim.Tests
 
             // 注意：EntityRegistry 已注入，路径可解析 → 值 0 → 判 false（非破坏）
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 4), conditions));
+                Fixture.Tick(1, 1), Fixture.Tick(1, 4), conditions));
 
-            var produced = f.Engine.AdvanceTo(Fixture.Day(1, 4));
+            var produced = f.Engine.AdvanceTo(Fixture.Tick(1, 4));
             Assert.Empty(produced);
             Assert.Equal(ResolutionStatus.Cancelled, p.Status);
 
             // 完全无法解析的路径才是 StructurallyBroken
-            f.Engine.AdvanceTo(Fixture.Day(1, 4));
+            f.Engine.AdvanceTo(Fixture.Tick(1, 4));
             var bad = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 5), Fixture.Day(1, 9),
+                Fixture.Tick(1, 5), Fixture.Tick(1, 9),
                 new ConditionSet
                 {
                     Mode = ConditionMode.All,
@@ -1222,7 +1221,7 @@ namespace ShadowEmpire.Sim.Tests
                     Conditions = { new Condition("bad", "nations.nowhere.stability", ConditionOp.Gte, 1.0) },
                 }));
 
-            f.Engine.AdvanceTo(Fixture.Day(1, 9));
+            f.Engine.AdvanceTo(Fixture.Tick(1, 9));
             Assert.Equal(ResolutionStatus.Cancelled, bad.Status);
         }
 
@@ -1248,10 +1247,10 @@ namespace ShadowEmpire.Sim.Tests
             };
 
             var cancel = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 4), conditions.Clone()));
+                Fixture.Tick(1, 1), Fixture.Tick(1, 4), conditions.Clone()));
 
             var trigger = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 4),
+                Fixture.Tick(1, 1), Fixture.Tick(1, 4),
                 new ConditionSet
                 {
                     Mode = ConditionMode.All,
@@ -1260,7 +1259,7 @@ namespace ShadowEmpire.Sim.Tests
                 }));
 
             f.Entities.MarkDead("npc_a");
-            f.Engine.AdvanceTo(Fixture.Day(1, 4));
+            f.Engine.AdvanceTo(Fixture.Tick(1, 4));
 
             Assert.Equal(ResolutionStatus.Cancelled, cancel.Status);
             Assert.Equal(Reversibility.Reversible, cancel.Reversibility);
@@ -1272,11 +1271,11 @@ namespace ShadowEmpire.Sim.Tests
         /// <summary>
         /// 稳定序：**先按到期日**处理，不依赖插入序。
         ///
-        /// 构造：先插入 id 大、ScheduledDay 晚的；再插入 id 小、ScheduledDay 早的。
-        /// 期望产出顺序 = ScheduledDay 升序。
+        /// 构造：先插入 id 大、ScheduledTick 晚的；再插入 id 小、ScheduledTick 早的。
+        /// 期望产出顺序 = ScheduledTick 升序。
         ///
         /// <para>
-        /// <b>2026-09-25 注释修订留痕</b>：原文写"同一天到期时按 (ScheduledDay, Id) 处理"。
+        /// <b>2026-09-25 注释修订留痕</b>：原文写"同一天到期时按 (ScheduledTick, Id) 处理"。
         /// 同日并列的排序键已改为四级（到期日 → 优先级 → 可打断性 → **随机 tiebreak** → Id）——
         /// 见 <c>EventEngine.ComparePendingStable</c> 与 <c>SameDayOrderingTests</c>。
         /// 本用例构造的是**不同到期日**，故断言不变。
@@ -1288,14 +1287,14 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
 
             var late = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 20), eventType: "Late"));
+                Fixture.Tick(1, 1), Fixture.Tick(1, 20), eventType: "Late"));
 
             var early = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 5), eventType: "Early"));
+                Fixture.Tick(1, 1), Fixture.Tick(1, 5), eventType: "Early"));
 
             Assert.True(late.Id < early.Id);   // 插入序与到期序相反
 
-            var produced = f.Engine.AdvanceTo(Fixture.Day(1, 20));
+            var produced = f.Engine.AdvanceTo(Fixture.Tick(1, 20));
 
             Assert.Equal(2, produced.Count);
             Assert.Equal("Early", produced[0].EventType);
@@ -1314,11 +1313,11 @@ namespace ShadowEmpire.Sim.Tests
             var initiator = new SubjectRef(RefKind.Group, "grp_x");
 
             var a = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(6, 1), initiator: initiator));
+                Fixture.Tick(1, 1), Fixture.Tick(6, 1), initiator: initiator));
             var b = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(6, 1), initiator: initiator));
+                Fixture.Tick(1, 1), Fixture.Tick(6, 1), initiator: initiator));
             var c = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(6, 1), initiator: initiator));
+                Fixture.Tick(1, 1), Fixture.Tick(6, 1), initiator: initiator));
 
             Assert.NotNull(a);
             Assert.NotNull(b);
@@ -1336,7 +1335,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var f = Fixture.Build();
 
-            var r = MakeResolution(Fixture.Day(1, 1), Fixture.Day(1, 4));
+            var r = MakeResolution(Fixture.Tick(1, 1), Fixture.Tick(1, 4));
             r.Outcome = ResolutionOutcome.Rejected;
 
             var p = f.Engine.SubmitResolution(r);
@@ -1358,7 +1357,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
 
             var target = new TargetRef(RefKind.Npc, "npc_snap", TargetRole.Primary, 1.0);
-            var r = MakeResolution(Fixture.Day(1, 1), Fixture.Day(1, 4),
+            var r = MakeResolution(Fixture.Tick(1, 1), Fixture.Tick(1, 4),
                 targets: new List<TargetRef> { target });
 
             var p = f.Engine.SubmitResolution(r);
@@ -1381,7 +1380,7 @@ namespace ShadowEmpire.Sim.Tests
             var f = Fixture.Build();
 
             var p = f.Engine.SubmitResolution(MakeResolution(
-                Fixture.Day(1, 1), Fixture.Day(1, 4),
+                Fixture.Tick(1, 1), Fixture.Tick(1, 4),
                 targets: new List<TargetRef>
                 {
                     new TargetRef(RefKind.Npc, "npc_victim", TargetRole.Primary, 0.7),
@@ -1389,7 +1388,7 @@ namespace ShadowEmpire.Sim.Tests
                     new TargetRef(RefKind.Faction, "beiming", TargetRole.Bystander, 0.0),
                 }));
 
-            var produced = f.Engine.AdvanceTo(Fixture.Day(1, 4));
+            var produced = f.Engine.AdvanceTo(Fixture.Tick(1, 4));
             var ev = produced[0];
 
             Assert.Equal(3, ev.Targets.Count);

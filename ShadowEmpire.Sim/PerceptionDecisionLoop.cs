@@ -5,7 +5,7 @@ namespace ShadowEmpire.Sim
     /// <summary>一次双相位 tick 的结果（供断言与 UI 取数）。</summary>
     public sealed class PerceptionDecisionResult
     {
-        public int Day { get; set; }
+        public int Tick { get; set; }
 
         /// <summary>相位 1 交付的消息条数。</summary>
         public int Delivered { get; set; }
@@ -18,7 +18,7 @@ namespace ShadowEmpire.Sim
 
         public override string ToString()
         {
-            return "D" + Day
+            return "T" + Tick
                 + " 投递=" + Delivered
                 + " 主体=" + AgentsTicked
                 + " 新事件=" + EventsOccurred;
@@ -90,10 +90,10 @@ namespace ShadowEmpire.Sim
         /// 这就是 S-D-01「势力层立刻知道」的机械形态。
         /// </para>
         /// </summary>
-        public PerceptionDecisionResult AdvanceToDay(int day)
+        public PerceptionDecisionResult AdvanceTo(int tick)
         {
-            _engine.AdvanceTo(day);
-            return TickTo(day);
+            _engine.AdvanceTo(tick);
+            return TickTo(tick);
         }
 
         /// <summary>
@@ -106,12 +106,12 @@ namespace ShadowEmpire.Sim
         /// 再经本循环回到相位 1 —— 闭环由此合上。
         /// </para>
         /// </summary>
-        public PerceptionDecisionResult TickTo(int day)
+        public PerceptionDecisionResult TickTo(int tick)
         {
             int occurredBefore = _engine.Occurred.Count;
 
             // ---- 相位 1 · 感知（ADR-0006 D2/D8）----
-            int delivered = _bus.DeliverDue(day);
+            int delivered = _bus.DeliverDue(tick);
 
             // ---- 相位 2 · 意图（ADR-0005 D8）----
             var ordered = _bus.ListenersInStableOrder();
@@ -121,17 +121,17 @@ namespace ShadowEmpire.Sim
                 var agent = ordered[i].Agent;
                 if (agent == null) continue;
 
-                // 先告知真实绝对天（IDayAwareAgent · 可选），再进入意图相位
-                var dayAware = agent as IDayAwareAgent;
-                if (dayAware != null) dayAware.OnTickDay(day);
+                // 先告知真实绝对天（ITickAwareAgent · 可选），再进入意图相位
+                var tickAware = agent as ITickAwareAgent;
+                if (tickAware != null) tickAware.OnTick(tick);
 
-                agent.TickIntent(day);
+                agent.TickIntent(tick);
                 ticked++;
             }
 
             return new PerceptionDecisionResult
             {
-                Day = day,
+                Tick = tick,
                 Delivered = delivered,
                 AgentsTicked = ticked,
                 EventsOccurred = _engine.Occurred.Count - occurredBefore,

@@ -183,7 +183,7 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 | 测试文件 | 覆盖对象 |
 |---|---|
 `EventEngineScenarioTests.cs` | 事件三段管道端到端场景（决议 → 计划态 → 事件）
-`SameDayOrderingTests.cs` | 同日到期计划的四级稳定序 + `Tiebreak` 可复现
+`SameDayOrderingTests.cs` | 同一 tick 到期计划的四级稳定序 + `Tiebreak` 可复现
 `CompositeTargetTests.cs` | 复合目标（一对关系）的表达与撤回对称性
 `TargetRetractionTests.cs` | `RetractionTrigger` 五档 → 自动撤回 / 玩家选择两条路径
 `ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人）
@@ -223,21 +223,21 @@ namespace ShadowEmpire.Sim.Tests
     public class MyNewMechanismTests
     {
         [Fact]
-        public void 同日到期的两条计划_顺序由四级键决定且可复现()
+        public void 同一tick到期的两条计划_顺序由四级键决定且可复现()
         {
             // ---- 装配（不读文件）----
             var world   = new WorldState(seed: 12345);
             var history = new WorldHistory();
-            var cal     = new SimpleGameCalendar();
-            var reader  = new WorldStateReader(world, cal);
-            var engine  = new EventEngine(world, history, reader, cal,
+            var reader  = new WorldStateReader(world);
+            var engine  = new EventEngine(world, history, reader,
                                           new AlwaysValidTargets());
+            engine.CheckIntervalTicks = 30;                      // 进位检查间隔（tick 计数；默认 30）
             engine.OnPlayerConfirmationRequested = _ => false;   // 或按需省略
 
-            // ---- 提交两条同日计划 ----
-            var a = engine.SubmitResolution(MakeResolution(id: 1, scheduledDay: 10,
+            // ---- 提交两条同一 tick 到期的计划 ----
+            var a = engine.SubmitResolution(MakeResolution(id: 1, scheduledTick: 10,
                                                            priority: 0, interruptible: true));
-            var b = engine.SubmitResolution(MakeResolution(id: 2, scheduledDay: 10,
+            var b = engine.SubmitResolution(MakeResolution(id: 2, scheduledTick: 10,
                                                            priority: 1, interruptible: true));
 
             // ---- 断言：高优先级先落地 ----
@@ -266,7 +266,7 @@ public void 同种子两次装配_世界史逐节点相同()
     Assert.Equal(first.Count, second.Count);
     for (int i = 0; i < first.Count; i++)
     {
-        Assert.Equal(first[i].DayNumber, second[i].DayNumber);
+        Assert.Equal(first[i].TickNumber, second[i].TickNumber);
         Assert.Equal(first[i].EventType,  second[i].EventType);
         Assert.Equal(first[i].Description, second[i].Description);
         Assert.Equal(first[i].CauseIds,   second[i].CauseIds);
@@ -431,6 +431,6 @@ dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration
 |---|---|
 | [README.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
 | [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) | 分层图、依赖铁律、A–H 模块手册、调用关系、陈旧标注 |
-| [time-and-determinism.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) | 时间双粒度、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
-| [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) | 9 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
+| [time-and-determinism.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) | 单一时间基元 tick、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
+| [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) | 8 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
 | **build-and-testing.md**（本文） | 环境、结构、编译约束、命令、测试体系与判据、二次开发指南、边界检查、发布准备 |
