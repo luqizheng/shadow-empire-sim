@@ -235,6 +235,36 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
+        /// 把一名成员升入干部层占据给定职位。
+        ///
+        /// <para>
+        /// 这是 #34 R1「`tier: cadre` 槽位禁止提拔」的**唯一例外**的执行入口，且**只为权力位
+        /// （<see cref="FactionPosition.Leader"/>）开口**：#36 的继位者必在真空窗口内被填上，
+        /// 而功能位（军师 / 财务 / 打手头子 / 外围联络）与 #35 剧本选角**不享受**此例外——
+        /// 「财务死了就是空缺，不能凭空长出一个财务」依然成立。
+        /// </para>
+        ///
+        /// <para>
+        /// 升层**不撑大名册**：该 id 退出活跃层在场集合、追加进干部层名册，两处计数各自守恒。
+        /// 已是干部层时只改职位。
+        /// </para>
+        /// </summary>
+        public NpcCard PromoteToCadre(string npcId, FactionPosition position)
+        {
+            var card = Materialize(npcId);
+
+            if (card.Tier != NpcTier.Cadre)
+            {
+                card.Tier = NpcTier.Cadre;
+                _fieldActiveIds.Remove(npcId);
+                if (!_cadreIds.Contains(npcId)) _cadreIds.Add(npcId);
+            }
+
+            card.Position = position;
+            return card;
+        }
+
+        /// <summary>
         /// 从**背景层确定性提拔**一人（#34 活跃层回补 / #36 权力位兜底）。
         ///
         /// <para>

@@ -199,6 +199,8 @@ namespace ShadowEmpire.Sim
                 FactionPosition.AssociationMember => tuning.PosWeight_AssociationMember,
                 FactionPosition.Liaison => tuning.PosWeight_Liaison,
                 FactionPosition.Staff => tuning.PosWeight_Staff,
+                // 已让位的老大不参与 P 合成（#36 R2b：退位即让出槽位，不再是权力位）
+                FactionPosition.Vacated => 0f,
                 _ => throw new ArgumentOutOfRangeException(nameof(position)),
             };
         }
@@ -239,6 +241,12 @@ namespace ShadowEmpire.Sim
         /// `position_weight` 表）；追加在末尾，不改变既有成员的值。
         /// </summary>
         Liaison = 4,
+
+        /// <summary>
+        /// 已让位（#36 R2b：权力真空期退位的老大占此值）。**不参与 P 合成**（权重 0），
+        /// 也不计入 `leaders_alive`；前老大在定鼎前回归时复原为 <see cref="Leader"/>。
+        /// </summary>
+        Vacated = 5,
     }
 
     /// <summary>
