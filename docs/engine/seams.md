@@ -103,7 +103,7 @@ public class ImpactEvent
     public string TargetNationId { get; set; }            // 显式定位，优先
     public float  Intensity { get; set; } = 100f;
     public EventSource Source { get; set; } = EventSource.Player;
-    public int    DayNumber { get; set; }                 // 由 WorldTick 回填
+    public int    TickNumber { get; set; }                // 由 WorldTick 回填
     public string Description { get; set; }               // 仅供人读日志
 }
 ```

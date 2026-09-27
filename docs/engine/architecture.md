@@ -154,7 +154,7 @@
 
 > 引擎保留面内的接缝契约与此前混在领域文件中的数据形状。本轮的 48 个迁出文件中有两处**从迁出文件中拆分留用**，见 §5。
 
-- `ImpactTypes.cs` **[核心]** — **ImpactEvent, ImpactResult** — 从 `ImpactResolver.cs` 拆出的冲击**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `DayNumber` / `Description`）与 `ImpactResult`（`NationName` / 六项变化 / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs` 与装配层 `WorldTick` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
+- `ImpactTypes.cs` **[核心]** — **ImpactEvent, ImpactResult** — 从 `ImpactResolver.cs` 拆出的冲击**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / 六项变化 / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs` 与装配层 `WorldTick` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
 - `FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights** — 从 `FactionPowerModel.cs` 拆出的派系职位枚举（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated = 5`，值与语义不变）与职位权重映射 `FactionPositionWeights.PositionWeight(FactionPosition, TuningParams)`（逐字搬移，语义零改动）。被名册与继位链硬引用（`FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `SuccessionSystem`）与 game 层 `NpcRosterLoader`。
 
 ## 4. 模块间调用关系（要点）
