@@ -3,11 +3,18 @@ using System.Collections.Generic;
 
 namespace ShadowEmpire.Sim
 {
-    /// <summary>闭区间 [<see cref="Min"/>, <see cref="Max"/>]（派生字段抽样用）。</summary>
+    /// <summary>
+    /// 闭区间 [<see cref="Min"/>, <see cref="Max"/>]（派生字段抽样用）。
+    ///
+    /// <para>
+    /// 成员是**属性**而非字段——游戏层用 <c>System.Text.Json</c> 直接反序列化
+    /// <see cref="NpcRosterConfig"/>（与 <c>AutonomyTuning</c> 同范式），而序列化器默认只看属性。
+    /// </para>
+    /// </summary>
     public struct NpcStatRange
     {
-        public float Min;
-        public float Max;
+        public float Min { get; set; }
+        public float Max { get; set; }
 
         public NpcStatRange(float min, float max)
         {
