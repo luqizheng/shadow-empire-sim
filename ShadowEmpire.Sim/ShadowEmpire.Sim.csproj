@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      Classlib per ADR-0003 D1. sim is the pure-logic .NET assembly that Unity
+      references (no UnityEngine dependency). Output: ShadowEmpire.Sim.dll.
+
+      ======================================================================
+      引擎层契约（2026-09-20 用户裁定：引擎与游戏解耦）
+      ======================================================================
+      本项目是**引擎**，不是《暗流涅槃》的一部分。硬约束：
+
+        * 禁止 ProjectReference 任何游戏项目（Nirvana.*）—— 反向依赖必须为零；
+        * 禁止引用具体游戏数据路径（data/seed、data/tuning 等）；
+        * 禁止内置任何具体势力名 / 人物 id / 剧本数值；
+        * 数据一律由调用方通过 IGameDataPaths 注入，或直接传已加载对象。
+
+      《暗流涅槃》的游戏层在：
+        * Nirvana.Core   —— 数据装配 + 路径解析（引用本项目）
+        * Nirvana.Cli    —— headless 入口（引用本项目 + Core）
+        * Nirvana.Server —— HTTP 宿主（引用本项目 + Core）
+        * Nirvana.Tests  —— 游戏侧测试
+
+      引擎自己的测试在 ShadowEmpire.Sim.Tests（不读任何数据文件）。
+      ======================================================================
+    -->
+    <OutputType>Library</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ShadowEmpire.Sim</RootNamespace>
+    <AssemblyName>ShadowEmpire.Sim</AssemblyName>
+
+    <!--
+      LangVersion=9: locked by ADR-0003 D2 (v0.2).
+      Rationale: the target engine is Unity 6 (6000.0.x), whose C# ceiling
+      depends on Player Settings -> API Compatibility and has not been
+      measured yet. 9 is the conservative LOWER BOUND accepted by all Unity
+      versions (2022 LTS and 6), so code written today is guaranteed to
+      compile on Unity 6. Cost: no C# 10/11/12 syntactic sugar.
+      Upgrade trigger: after G1 measures Unity 6's API Compatibility level,
+      if it is >= C# 10, revise ADR-0003 D2's rationale FIRST, then raise
+      this property — never touch one without the other (control-manifest §七).
+    -->
+    <LangVersion>9</LangVersion>
+
+    <!-- Treat all warnings as errors so regressions are caught in CI. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Nullable>disable</Nullable>
+
+    <!-- NoEngineReferences is the Unity-side intent (asmdef). On the .NET side
+         we enforce it by listing the only allowed BCL dependencies explicitly
+         (System.Text.Json will be added in G1 per ADR-0002 D1). -->
+    <NoWarn>CS1591</NoWarn>  <!-- suppress missing-XML-doc warnings for G0; G1 enables docs -->
+  </PropertyGroup>
+
+</Project>

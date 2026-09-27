@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      引擎测试项目（2026-09-20 引擎/游戏解耦后新建）。
+
+      与 Nirvana.Tests 的分工：
+        * 本项目（引擎侧）—— 只测**机制**：事件三段管道、条件求值、调度器、
+          世界状态读取。**不读任何数据文件**，不依赖任何具体势力名 /
+          具体数值。
+        * Nirvana.Tests（游戏侧）—— 测**游戏数据与游戏行为**：
+          seed / tuning 加载、三国设定、七势力口径、H22/H30 回归。
+
+      判据：把 sim/data/ 整个删掉，本项目仍须全绿。
+    -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ShadowEmpire.Sim.Tests</RootNamespace>
+    <AssemblyName>ShadowEmpire.Sim.Tests</AssemblyName>
+
+    <LangVersion>9</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+  </ItemGroup>
+
+</Project>

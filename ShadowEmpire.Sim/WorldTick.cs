@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+
+namespace ShadowEmpire.Sim
+{
+    public class WorldTick
+    {
+        private readonly WorldState _world;
+        private readonly IImpactResolver _resolver;
+        private readonly WorldHistory _history;
+        private readonly TuningParams _tuning;
+
+        /// <summary>
+        /// 装配回合推进器。
+        ///
+        /// <para>
+        /// <b>2026-09-25 · 判定权交接（用户拍板「事件是否成功应由游戏层决定」）</b>：
+        /// 原实现内部硬编码 <c>new ImpactResolver(tuning, kConfig)</c>，游戏层换不掉
+        /// 数值核算与成败判定。现改为**必须注入</b> <see cref="IImpactResolver"/> ——
+        /// 引擎不再选实现、不再算成败；不注入 = 编译不过，而非静默退化。
+        /// </para>
+        ///
+        /// <para>
+        /// <b>⚠️ R5-C S-7 接线点位移（留痕）</b>：原 <paramref name="kConfig"/> 参数
+        /// **只为构造 resolver 而存在**（<see cref="WorldTick"/> 自身对 k 零消费），
+        /// 故随本改动移出本类 —— 封圣 k 三档现在的注入点是调用方的
+        /// <c>new ImpactResolver(tuning, kConfig)</c>（见 <c>Nirvana.Server.SimRuntime</c>）。
+        /// 漏传 k 的症状与从前一致（k 落在 tuning 单点值上，H30 无法定位 k*），
+        /// 只是位置从引擎内挪到了游戏层。
+        /// </para>
+        /// </summary>
+        public WorldTick(WorldState world, TuningParams tuning, IImpactResolver resolver)
+        {
+            _world = world;
+            _tuning = tuning;
+            _resolver = resolver ?? throw new System.ArgumentNullException(
+                nameof(resolver),
+                "必须注入 IImpactResolver —— 成败判定与数值核算由游戏层提供，"
+                + "引擎不提供默认实现（2026-09-25 用户拍板 · 见 IImpactResolver 头注）");
+            _history = new WorldHistory();
+        }
+
+        public WorldHistory History => _history;
+
+        /// <summary>
+        /// 结算一批冲击事件（默认推进一天）。
+        /// </summary>
+        public List<ImpactResult> ResolveDay(List<ImpactEvent> impacts)
+        {
+            return ResolveDay(impacts, advanceDay: true);
+        }
+
+        /// <summary>
+        /// 结算一批冲击事件。
+        ///
+        /// <para>
+        /// <paramref name="advanceDay"/> = false 用于**同一天内的多次行动**：
+        /// 玩家在同一天里可以有多个行动（AP 池约束数量），
+        /// 天数只在"开新天"时 +1。
+        /// </para>
+        /// </summary>
+        /// <param name="impacts">本批冲击事件。</param>
+        /// <param name="advanceDay">是否推进天数。</param>
+        public List<ImpactResult> ResolveDay(List<ImpactEvent> impacts, bool advanceDay)
+        {
+            if (advanceDay) _world.CurrentDay++;
+            int day = _world.CurrentDay;
+
+            var results = new List<ImpactResult>();
+            if (impacts == null) return results;
+
+            foreach (var impact in impacts)
+            {
+                impact.DayNumber = day;
+                var nation = _world.GetNation(GetNationNameFromImpact(impact));
+                if (nation == null) continue;
+
+                var snapshot = nation.Clone();
+                var result = _resolver.ApplyImpact(nation, impact);
+                results.Add(result);
+
+                var stateChanges = new Dictionary<string, string>
+                {
+                    { "hawk", $"{snapshot.FactionHawkPower:F1} -> {nation.FactionHawkPower:F1}" },
+                    { "dove", $"{snapshot.FactionDovePower:F1} -> {nation.FactionDovePower:F1}" },
+                    { "tendency", $"{snapshot.DecisionTendency:F3} -> {nation.DecisionTendency:F3}" },
+                    { "fengsheng", $"{result.FengSheng:F1} (triggered={result.FengShengTriggered})" },
+                    { "prototype", result.Prototype },
+                    { "outcome", result.Outcome },
+                };
+
+                _history.RecordEvent(
+                    day,
+                    impact.Type.ToString(),
+                    impact.Description,
+                    stateChanges: stateChanges);
+            }
+
+            return results;
+        }
+
+        private string GetNationNameFromImpact(ImpactEvent impact)
+        {
+            // R-01 fix: prefer explicit TargetNationId field; fall back to Description parse.
+            if (!string.IsNullOrEmpty(impact.TargetNationId)) return impact.TargetNationId;
+            if (impact.Description == null) return null;
+            var parts = impact.Description.Split('@');
+            if (parts.Length < 2) return null;
+            return parts[1].Trim();
+        }
+    }
+}
