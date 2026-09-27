@@ -99,9 +99,9 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void TimeLagChain_Decay_NeverBelowZero()
         {
-            float v = TimeLagChain.Decay(1.0f, 0f);  // 0 月 → 无衰减
+            float v = TimeLagChain.Decay(1.0f, 0f);  // 0 tick → 无衰减
             Assert.Equal(1.0f, v, 2);
-            v = TimeLagChain.Decay(1.0f, 6f);  // 6 月 → 显著衰减
+            v = TimeLagChain.Decay(1.0f, 6f);  // 6 tick → 显著衰减
             Assert.True(v < 1.0f);
         }
     }
@@ -132,18 +132,18 @@ namespace ShadowEmpire.Sim.Tests
             Assert.True(ResonanceFormula.IsResonating(0.1f));
         }
 
-        // === v0.55.6 反馈回路 · 30 天半衰期 ===
+        // === v0.55.6 反馈回路 · 30 tick 半衰期 ===
         [Fact]
-        public void ResonanceFeedbackLoop_DecayAtZeroDays()
+        public void ResonanceFeedbackLoop_DecayAtZeroTicks()
         {
-            // 0 天 → 无衰减
+            // 0 tick → 无衰减
             Assert.Equal(1.0f, ResonanceFeedbackLoop.FeedbackStrength(0), 2);
         }
 
         [Fact]
-        public void ResonanceFeedbackLoop_DecayAt30Days_HalfValue()
+        public void ResonanceFeedbackLoop_DecayAt30Ticks_HalfValue()
         {
-            // 30 天 → 1/e ≈ 0.368
+            // 30 tick → 1/e ≈ 0.368
             float v = ResonanceFeedbackLoop.FeedbackStrength(30);
             Assert.True(v > 0.35f && v < 0.40f);
         }
@@ -190,9 +190,9 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         [Fact]
-        public void RippleBound_NeverExceedsSqrt2_30PlusDays()
+        public void RippleBound_NeverExceedsSqrt2_30PlusTicks()
         {
-            // 30+ 天数学保证
+            // 30+ tick 数学保证
             Assert.True(RippleBound.IsBoundValid(1.41421356f));
             Assert.False(RippleBound.IsBoundValid(1.5f));  // > √2 不可能
         }
@@ -234,7 +234,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.True(PreviewTrigger.ShouldTrigger(5));
         }
 
-        // === v0.59.2 预告窗口 1-2 天 ===
+        // === v0.59.2 预告窗口 1-2 tick ===
         [Fact]
         public void PreviewWindow_Valid_1to2()
         {
@@ -277,14 +277,14 @@ namespace ShadowEmpire.Sim.Tests
             Assert.False(LongWallStageNodes.IsNodeTrigger(5));
         }
 
-        // === v0.60.2 干预窗口 1-2 回合 ===
+        // === v0.60.2 干预窗口 1-2 tick ===
         [Fact]
-        public void InterventionWindow_Within_2_Days()
+        public void InterventionWindow_Within_2_Ticks()
         {
-            Assert.True(InterventionWindow.IsInWindow(currentTick: 6, nodeTick: 8));   // 2 天前
-            Assert.True(InterventionWindow.IsInWindow(currentTick: 7, nodeTick: 8));   // 1 天前
-            Assert.False(InterventionWindow.IsInWindow(currentTick: 8, nodeTick: 8));  // 当天
-            Assert.False(InterventionWindow.IsInWindow(currentTick: 5, nodeTick: 8));  // 3 天前（超）
+            Assert.True(InterventionWindow.IsInWindow(currentTick: 6, nodeTick: 8));   // 2 tick 前
+            Assert.True(InterventionWindow.IsInWindow(currentTick: 7, nodeTick: 8));   // 1 tick 前
+            Assert.False(InterventionWindow.IsInWindow(currentTick: 8, nodeTick: 8));  // 同一 tick
+            Assert.False(InterventionWindow.IsInWindow(currentTick: 5, nodeTick: 8));  // 3 tick 前（超）
         }
 
         // === v0.60.3 伏笔 ≠ 任务 ===

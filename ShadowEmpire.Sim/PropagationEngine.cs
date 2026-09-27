@@ -16,8 +16,8 @@ namespace ShadowEmpire.Sim
     /// §五 关键公式（v0.5 沉淀）：
     ///   传播率(r, t, p) = 类型(r) × 途径(p) × 距离衰减(distance)
     ///   距离衰减(d) = 0.5^(d/100) · d 单位 km
-    ///   紧急会议 ≤ 1 次/回合 + ≤ 1 次/3 回合/势力（Q7-A 拍板）
-    ///   VIP 决策 ≤ 3/回合 + 冷处理零成本（Q8-A 拍板）
+    ///   紧急会议 ≤ 1 次/tick + ≤ 1 次/3 tick/势力（Q7-A 拍板）
+    ///   VIP 决策 ≤ 3/tick + 冷处理零成本（Q8-A 拍板）
     /// </para>
     /// </summary>
     public static class PropagationEngine
@@ -39,11 +39,11 @@ namespace ShadowEmpire.Sim
         public const float DistanceScaleKm = 100f;     // 距离基准（km）
 
         // Q7-A 拍板：紧急会议限制
-        public const int EmergencyMeetingMaxPerTick = 1;      // 每天 ≤ 1 次
-        public const int EmergencyMeetingCooldownTicks = 3;   // 3 天冷却
+        public const int EmergencyMeetingMaxPerTick = 1;      // 每 tick ≤ 1 次
+        public const int EmergencyMeetingCooldownTicks = 3;   // 3 tick 冷却
 
         // Q8-A 拍板：VIP 决策限制
-        public const int VipDecisionMaxPerTick = 3;           // 每天 ≤ 3
+        public const int VipDecisionMaxPerTick = 3;           // 每 tick ≤ 3
         public const int ColdHandleZeroCost = 0;             // 冷处理零成本
 
         /// <summary>传播类型（Q5-A · 4 类）。</summary>
@@ -104,7 +104,7 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// v0.57 涟漪合成（Q1-A · sqrt(x²+y²) 防爆公式锁）
         /// 玩家动作涟漪 + 势力响应涟漪 → 总涟漪
-        /// 总涟漪 ≤ √2 ≈ 1.414（数学保证防指数爆炸 · 30+ 回合不累积）
+        /// 总涟漪 ≤ √2 ≈ 1.414（数学保证防指数爆炸 · 30+ tick 不累积）
         /// </summary>
         public static float TotalRipple(float playerFloat, float factionFloat)
         {
@@ -114,7 +114,7 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// v0.58 事件密度上限（Q1-A · 5 事件/回合封顶）
+        /// v0.58 事件密度上限（Q1-A · 5 事件/tick 封顶）
         /// 主 2-3 + 副 3 = 5 封顶
         /// </summary>
         public static bool ShouldTriggerMainEvent(int currentMainCount)
@@ -184,7 +184,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// §二 紧急会议机制（Q7-A 拍板：同时启用两个限制）。
-        ///   ≤ 1 次/天 + ≤ 1 次/3 天/势力
+        ///   ≤ 1 次/tick + ≤ 1 次/3 tick/势力
         /// </summary>
         public static bool CanHoldEmergencyMeeting(
             int meetingsThisTick,
@@ -195,7 +195,7 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// §三 VIP 决策边界（Q8-A 拍板：同时启用 ≤ 3/天 + 冷处理零成本）。
+        /// §三 VIP 决策边界（Q8-A 拍板：同时启用 ≤ 3/tick + 冷处理零成本）。
         /// </summary>
         public static bool CanVipMakeDecision(
             int vipDecisionsThisTick,
@@ -207,7 +207,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// §四 类型转变联动（涟漪 × 类型调制）。
-        ///   type_support_delta = 涟漪类型基础率 × 持续天数
+        ///   type_support_delta = 涟漪类型基础率 × 持续 tick 数
         /// </summary>
         public static float TypeSupportDelta(
             float rippleBaseRate,

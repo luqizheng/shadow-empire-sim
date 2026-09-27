@@ -7,7 +7,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 决策空间下限保护（Q4-A 拍板）：仅涟漪触发 VIP 决策
-    /// 限制（Q8-A 拍板）：≤ 3/回合 + 冷处理零成本
+    /// 限制（Q8-A 拍板）：≤ 3/tick + 冷处理零成本
     /// </para>
     /// </summary>
     public static class VipDecisionBoundary
@@ -43,7 +43,7 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// VIP 决策是否可执行（Q8-A 拍板 · 双限制）。
         ///   - 条件 1: 涟漪触发（仅涟漪触发 VIP 决策）
-        ///   - 条件 2: ≤ 3/回合
+        ///   - 条件 2: ≤ 3/tick
         /// </summary>
         public static bool CanVipDecide(
             int decisionsThisTick,

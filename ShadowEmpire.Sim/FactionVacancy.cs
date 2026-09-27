@@ -35,7 +35,7 @@ namespace ShadowEmpire.Sim
         /// <summary>窗口到期的绝对 tick（无真空为 −1）。</summary>
         public int DeadlineTick { get; internal set; } = -1;
 
-        /// <summary>当前窗口长度（回合）。</summary>
+        /// <summary>当前窗口长度（tick）。</summary>
         public int DeadlineTicks { get; internal set; }
 
         /// <summary>累计候选折损次数。</summary>

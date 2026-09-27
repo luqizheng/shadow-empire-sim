@@ -121,9 +121,9 @@ namespace ShadowEmpire.Sim.Tests
         {
             var cfg = new SuccessionConfig
             {
-                WindowTicks = 360,          // 10 回合 × 36 tick
-                ExtendTicks = 108,          // 3 回合 × 36 tick
-                ProlongedCapTicks = 540,    // 15 回合 × 36 tick
+                WindowTicks = 360,          // 旧口径「10 回合 × 36 tick」
+                ExtendTicks = 108,          // 旧口径「3 回合 × 36 tick」
+                ProlongedCapTicks = 540,    // 旧口径「15 回合 × 36 tick」
             };
 
             for (int i = 0; i < Modes.Length; i++)

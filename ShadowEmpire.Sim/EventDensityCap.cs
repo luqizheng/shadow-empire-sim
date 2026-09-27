@@ -3,7 +3,7 @@ using System;
 namespace ShadowEmpire.Sim
 {
     /// <summary>
-    /// v0.58.3 模块 3 · 封顶 5 事件/回合（2026-09-23 W4-2 立项稿 · §十二.4）
+    /// v0.58.3 模块 3 · 封顶 5 事件/tick（2026-09-23 W4-2 立项稿 · §十二.4）
     /// 总事件 = 主 2-3 + 副 3 = 5
     /// </summary>
     public static class EventDensityCap

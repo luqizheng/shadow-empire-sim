@@ -100,7 +100,7 @@ dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj
 dotnet test NeoHarbor.slnx
 
 # 只跑某个测试文件对应的类
-dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameDayOrderingTests"
+dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameTickOrderingTests"
 
 # 只跑名字含关键字的用例
 dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
@@ -183,7 +183,7 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 | 测试文件 | 覆盖对象 |
 |---|---|
 `EventEngineScenarioTests.cs` | 事件三段管道端到端场景（决议 → 计划态 → 事件）
-`SameDayOrderingTests.cs` | 同一 tick 到期计划的四级稳定序 + `Tiebreak` 可复现
+`SameTickOrderingTests.cs` | 同一 tick 到期计划的四级稳定序 + `Tiebreak` 可复现
 `CompositeTargetTests.cs` | 复合目标（一对关系）的表达与撤回对称性
 `TargetRetractionTests.cs` | `RetractionTrigger` 五档 → 自动撤回 / 玩家选择两条路径
 `ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人）

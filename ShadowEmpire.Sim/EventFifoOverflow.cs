@@ -4,7 +4,7 @@ namespace ShadowEmpire.Sim
 {
     /// <summary>
     /// v0.58.4 模块 4 · FIFO 溢出 4 类降级路径（2026-09-23 W4-2 立项稿 · 公理 3 锁）
-    /// 主 → 副 → 隐 → 弃 → 影（异步 30+ 回合反馈）
+    /// 主 → 副 → 隐 → 弃 → 影（异步 30+ tick 反馈）
     /// </summary>
     public static class EventFifoOverflow
     {

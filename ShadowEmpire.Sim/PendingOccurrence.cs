@@ -12,8 +12,8 @@ namespace ShadowEmpire.Sim
     /// <summary>
     /// 计划态（ADR-0008 D1 阶段 2）。
     ///
-    /// 这是本 ADR 最重要的新增概念——事件不是"点"，可能是"跨回合持有的候选态"。
-    /// 用户例子「换家主」需要连续 8 个月检查、支持率跌破就撤销：
+    /// 这是本 ADR 最重要的新增概念——事件不是"点"，可能是"跨 tick 持有的候选态"。
+    /// 用户例子「换家主」需要连续 8 个检查间隔（tick 计）检查、支持率跌破就撤销：
     /// 这不是一个事件，是一个活着的状态机实例。
     /// </summary>
     public class PendingOccurrence
@@ -24,7 +24,7 @@ namespace ShadowEmpire.Sim
         /// <summary>来源决议 id。</summary>
         public int FromResolution { get; set; }
 
-        /// <summary>到期日（绝对天）。</summary>
+        /// <summary>到期 tick（绝对值）。</summary>
         public int ScheduledTick { get; set; }
 
         /// <summary>条件集（每个检查点重新求值）。</summary>
@@ -48,7 +48,7 @@ namespace ShadowEmpire.Sim
         /// <summary>决策层级。</summary>
         public AgentLayer OriginLayer { get; set; }
 
-        /// <summary>决议日（保留"决策→发生"间隔的证据）。</summary>
+        /// <summary>决议 tick（保留"决策→发生"间隔的证据）。</summary>
         public int ResolvedTick { get; set; }
 
         /// <summary>优先级。</summary>
@@ -67,15 +67,15 @@ namespace ShadowEmpire.Sim
         public int SupersededBy { get; set; } = -1;
 
         /// <summary>
-        /// 同日排序的**随机 tiebreak 键**（2026-09-25 · 用户「必要的随机」：甲称帝 vs 张山暗杀同日）。
+        /// 同一 tick 排序的**随机 tiebreak 键**（2026-09-25 · 用户「必要的随机」：甲称帝 vs 张山暗杀同一 tick）。
         ///
         /// <para>
         /// 由 `tiebreak.&lt;pendingId&gt;` 域流在**计划创建时一次性**取定并随计划持久，故：
         /// </para>
         /// <list type="number">
         ///   <item><b>同种子逐位可复现</b>（ADR-0001 D2 分域流）；</item>
-        ///   <item><b>新增 / 删除一个计划不扰动其余计划的次序</b> —— 这正是"日级批次洗牌"
-        ///         做不到的：洗牌会因为同日多了一个事件而改变别人的先后，违反
+        ///   <item><b>新增 / 删除一个计划不扰动其余计划的次序</b> —— 这正是"tick 级批次洗牌"
+        ///         做不到的：洗牌会因为同一 tick 多了一个事件而改变别人的先后，违反
         ///         ADR-0006 D8「新增/删除一个主体不改变其他主体的序列」的初衷。</item>
         /// </list>
         /// </summary>
@@ -96,7 +96,7 @@ namespace ShadowEmpire.Sim
         /// <summary>是否处于"等待玩家确认"的挂起态（D7.5 分支 C 玩家路由）。</summary>
         public bool AwaitingPlayerConfirmation { get; set; }
 
-        /// <summary>挂起开始日（用于超时判定）。</summary>
+        /// <summary>挂起开始 tick（用于超时判定）。</summary>
         public int ConfirmationHangSince { get; set; } = -1;
 
         /// <summary>
@@ -174,7 +174,7 @@ namespace ShadowEmpire.Sim
         /// <summary>事件 id（单调递增，全局唯一）。</summary>
         public int Id { get; set; }
 
-        /// <summary>发生时刻（天）。"1.4 号"→ 这里是 1.4，不是 1.1。</summary>
+        /// <summary>发生 tick。"tick 1.4"→ 这里是 1.4，不是 1.1。</summary>
         public int TOccur { get; set; }
 
         /// <summary>发生地 + 影响半径。</summary>
@@ -203,7 +203,7 @@ namespace ShadowEmpire.Sim
         /// <summary>谁决议的（因果链上溯）。</summary>
         public int FromResolution { get; set; }
 
-        /// <summary>决议日（保留"决策→发生"间隔的证据）。</summary>
+        /// <summary>决议 tick（保留"决策→发生"间隔的证据）。</summary>
         public int ResolvedTick { get; set; }
 
         /// <summary>事件类型（对应 ImpactType 或自定义）。</summary>

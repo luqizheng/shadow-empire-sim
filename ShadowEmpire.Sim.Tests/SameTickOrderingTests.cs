@@ -1,6 +1,6 @@
-// SameDayOrderingTests.cs · ShadowEmpire.Sim.Tests · xUnit regression suite
+// SameTickOrderingTests.cs · ShadowEmpire.Sim.Tests · xUnit regression suite
 //
-// 同日顺序随机化 + priority / interruptible 激活（2026-09-25 · 用户「必要的随机」）。
+// 同一 tick 顺序随机化 + priority / interruptible 激活（2026-09-25 · 用户「必要的随机」）。
 //
 // 对应用户原话：
 //   「假设 甲称帝，张山要去杀它，刚好时在同一天。那么必须是随机的，
@@ -9,7 +9,7 @@
 //
 // 同时守护 ADR-0006 D8 的初衷：
 //   ① 同种子逐位可复现（O1）
-//   ② 新增一个计划**不改变已有计划的排序键**（O6）——"日级批次洗牌"做不到这一点
+//   ② 新增一个计划**不改变已有计划的排序键**（O6）——"tick 级批次洗牌"做不到这一点
 
 using System;
 using System.Collections.Generic;
@@ -18,7 +18,7 @@ using ShadowEmpire.Sim;
 
 namespace ShadowEmpire.Sim.Tests
 {
-    public class SameDayOrderingTests
+    public class SameTickOrderingTests
     {
         // ====================================================================
         // 构造工具
@@ -122,7 +122,7 @@ namespace ShadowEmpire.Sim.Tests
 
             // 30 个种子若只出一种顺序 = 随机化没生效
             Assert.True(seen.Count > 1,
-                "30 个种子只产出一种顺序，说明同日排序没有随机化：" + string.Join(" | ", seen));
+                "30 个种子只产出一种顺序，说明同一 tick 排序没有随机化：" + string.Join(" | ", seen));
         }
 
         // ====================================================================
@@ -155,7 +155,7 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ====================================================================
-        // O5 · ★ 用户原话：甲称帝 vs 张山暗杀（同日，两种先后都必须可达）
+        // O5 · ★ 用户原话：甲称帝 vs 张山暗杀（同一 tick，两种先后都必须可达）
         // ====================================================================
 
         [Fact]
@@ -226,7 +226,7 @@ namespace ShadowEmpire.Sim.Tests
             double betaKey = beta.Tiebreak;
             bool alphaWasFirst = alphaKey < betaKey;
 
-            // 同日再插入一个计划
+            // 同一 tick 再插入一个计划
             r.Submit(tick: 5, eventType: "Gamma");
 
             // 已有两个计划的键**一个字节都没变** → 它们的相对先后不变
@@ -254,11 +254,11 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ====================================================================
-        // O8 · 不同到期日仍按日优先（随机化不得越过日期）
+        // O8 · 不同到期 tick 仍按 tick 优先（随机化不得越过预定 tick）
         // ====================================================================
 
         [Fact]
-        public void O8_DateStillDominatesTheRandomTiebreak()
+        public void O8_ScheduledTickStillDominatesTheRandomTiebreak()
         {
             var r = Rig.Build(seed: 9);
 

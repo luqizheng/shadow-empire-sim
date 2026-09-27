@@ -125,7 +125,7 @@ namespace ShadowEmpire.Sim.Tests
             for (int i = 0; i < 5; i++)
                 Assert.True(ledger.TryConsume("n", PersonTrigger.FactionStruggle, i + 1, out _));
 
-            // D 类 5 回合冷却
+            // D 类 5 tick 冷却
             Assert.True(ledger.TryConsume("n", PersonTrigger.WarAttrition, 1, out _));
             Assert.False(ledger.TryConsume("n", PersonTrigger.WarAttrition, 3, out _));
             Assert.True(ledger.TryConsume("n", PersonTrigger.WarAttrition, 6, out _));

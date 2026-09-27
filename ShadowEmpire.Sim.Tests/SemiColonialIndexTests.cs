@@ -2,7 +2,7 @@
 //
 // 测试 v0.53.2 立项稿 + 模板锁定参数：
 //   - 半殖民指数公式 0.3+0.3+0.2+0.2 加权
-//   - 上限 0.8 · 触发阈值 0.5 · 持续 3 回合
+//   - 上限 0.8 · 触发阈值 0.5 · 持续 3 tick
 //   - 反应强度公式 min(0.7, × 0.8 + × 0.2)
 //   - 关税收入公式 (1 - 外资渗透率) × 基础税
 //   - 买办家族 6-10 个分布
@@ -74,7 +74,7 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void H_eco_02_Trigger_Fails_BelowMinSustained()
         {
-            // 持续 < 3 回合 → 不触发
+            // 持续 < 3 tick → 不触发
             Assert.False(SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.6f,
                 sustainedTicks: 2,
@@ -212,7 +212,7 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void Scenario_v053_2_StandardEconomicDependence()
         {
-            // 标准触发：半殖民指数 0.6 + 持续 5 回合 + 本土控制 80%
+            // 标准触发：半殖民指数 0.6 + 持续 5 tick + 本土控制 80%
             bool triggered = SemiColonialIndex.ShouldTriggerEconomicDependence(
                 semiColonialIndex: 0.6f,
                 sustainedTicks: 5,

@@ -4,7 +4,7 @@
 //   Q1 推进路径 = A 最小切片（沙盒 4 条 + 主稿合入）
 //   Q2 6 动作目标层显式化 = A v0.5 demo 落地
 //   Q3 集团识别 UI 可见性 = A 5 层
-//   Q4 集团反馈延迟 = B 6-12 回合随机
+//   Q4 集团反馈延迟 = B 6-12 tick 随机
 //   Q5 副作用队列封顶 = A 15 条
 //   Q6 集团姿态 clamp = A [-100, +100]
 //   Q7 派系间反弹方向 = A 单向一次
@@ -172,7 +172,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(GroupStance.VisibilityLayer.Rough, CovertAgent.AgentVisibility(status, 2));
         }
 
-        // ===== S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 回合) =====
+        // ===== S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 tick) =====
 
         [Fact]
         public void S_D11_01_SixActions_DualAxis_Separation()
@@ -197,7 +197,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(-8f, neglect.SideEffect, 2);
         }
 
-        // ===== S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 回合) =====
+        // ===== S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 tick) =====
 
         [Fact]
         public void S_D11_02_FactionCascade_PropagatesOnce()
@@ -232,7 +232,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(-10f, result["教令派"], 2);
         }
 
-        // ===== S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 回合) =====
+        // ===== S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 tick) =====
 
         [Fact]
         public void S_D11_03_ReplaceThreat_ImpactValue_30()
@@ -256,7 +256,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(15, queue.Count);
         }
 
-        // ===== S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 回合) =====
+        // ===== S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 tick) =====
 
         [Fact]
         public void S_D11_04_DeterministicDelay_InRange_6_to_12()
@@ -282,18 +282,18 @@ namespace ShadowEmpire.Sim.Tests
             }
         }
 
-        // ===== 综合场景：12 回合完整链路 =====
+        // ===== 综合场景：12 tick 完整链路 =====
 
         [Fact]
-        public void Scenario_D11_FullCascade_12Days()
+        public void Scenario_D11_FullCascade_12Ticks()
         {
-            // 12 天完整链路：动作 → 主效果 → 副作用 → 集团姿态 → 派系反弹
+            // 12 tick 完整链路：动作 → 主效果 → 副作用 → 集团姿态 → 派系反弹
             var queue = new SideEffectQueue.Queue();
             int totalMain = 0, totalSide = 0;
 
             for (int tick = 1; tick <= 12; tick++)
             {
-                // 每天：玩家做一个动作
+                // 每 tick：玩家做一个动作
                 var action = D11SandboxScenarios.ExecuteAction(D11SandboxScenarios.SixActions.Appoint, tick);
                 totalMain += (int)action.MainEffect;
                 totalSide += (int)action.SideEffect;
@@ -305,14 +305,14 @@ namespace ShadowEmpire.Sim.Tests
                     {
                         Id = tick,
                         Action = action.Action.ToString(),
-                        SourceId = "day_" + tick,
+                        SourceId = "tick_" + tick,
                         ImpactValue = action.SideEffect,
                         CreatedTick = tick,
                     });
                 }
             }
 
-            // 12 天任命 → 主效果 +360 / 副作用 +60
+            // 12 tick 任命 → 主效果 +360 / 副作用 +60
             Assert.Equal(360, totalMain);
             Assert.Equal(60, totalSide);
             Assert.Equal(12, queue.Count);  // 12 ≤ 15

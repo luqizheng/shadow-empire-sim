@@ -3,7 +3,7 @@
 // 主测：H_pfs_01（v0.53.1 #30 派系分歧触发器 · 分裂概率 30% 上限）
 //       H_pn_01（v0.53.4 #33 人物性格档案 · 50 个化身无离群点）
 //
-// 测试运行器：TestRunHarness（12 天 · seed 决定性）
+// 测试运行器：TestRunHarness（12 tick · seed 决定性）
 // 不依赖 R5-C 数据（运行器占位 + 接口就位）
 
 using System;
@@ -19,10 +19,10 @@ namespace ShadowEmpire.Sim.Tests
         // ===== H_pfs_01 主测 · 派系分裂概率 30% 上限 =====
 
         [Fact]
-        public void H_pfs_01_SplitProbability_NeverExceeds30Percent_Over12Days()
+        public void H_pfs_01_SplitProbability_NeverExceeds30Percent_Over12Ticks()
         {
-            // 12 天连续触发分裂概率 · 验证任一天都不超过 30% 上限
-            var harness = new TestRunHarness(seed: 42, totalDays: 12);
+            // 12 tick 连续触发分裂概率 · 验证任一 tick 都不超过 30% 上限
+            var harness = new TestRunHarness(seed: 42, totalTicks: 12);
             for (int i = 0; i < 100; i++)
             {
                 var p = FactionDissension.SplitProbability(
@@ -34,9 +34,9 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         [Fact]
-        public void H_pfs_01_HarnessTrigger_Over12Days_Statistics()
+        public void H_pfs_01_HarnessTrigger_Over12Ticks_Statistics()
         {
-            // 12 天触发分裂 · 统计实际分裂次数
+            // 12 tick触发分裂 · 统计实际分裂次数
             var harness = new TestRunHarness(seed: 42);
             int splitCount = 0;
             for (int tick = 0; tick < 12; tick++)
@@ -49,7 +49,7 @@ namespace ShadowEmpire.Sim.Tests
             }
             // 期望分裂次数 ≤ 30% × 12 ≈ 3.6 → 实际应 < 5
             Assert.True(splitCount <= 5,
-                $"12 天内分裂次数 {splitCount} > 5（30% 上限×10 天 + 缓冲）");
+                $"12 tick 内分裂次数 {splitCount} > 5（30% 上限×10 tick + 缓冲）");
         }
 
         // ===== H_pn_01 主测 · 50 个化身无离群点 =====
@@ -107,15 +107,15 @@ namespace ShadowEmpire.Sim.Tests
         // ===== 集成场景 · R6 完整链路 =====
 
         [Fact]
-        public void R6_FullIntegration_12Days_NoCrash()
+        public void R6_FullIntegration_12Ticks_NoCrash()
         {
-            // 12 天完整链路 · 不崩溃 + 测试通过
+            // 12 tick 完整链路 · 不崩溃 + 测试通过
             var harness = new TestRunHarness(seed: 42);
             var results = new List<TestResult>();
 
             for (int tick = 0; tick < 12; tick++)
             {
-                // 每天玩家做 1 个动作
+                // 每 tick 玩家做 1 个动作
                 var actions = new[]
                 {
                     D11SandboxScenarios.SixActions.Appoint,

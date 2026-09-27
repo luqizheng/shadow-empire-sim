@@ -43,7 +43,7 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>
-    /// 可选的「日感知」主体（2026-09-27 自治决策层新增）。
+    /// 可选的「tick 感知」主体（2026-09-27 自治决策层新增）。
     ///
     /// <para>
     /// 实现本接口后，<see cref="PerceptionDecisionLoop"/>

@@ -8,7 +8,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 触发判据（Q3-A 拍板）：涟漪触发阈值满足即召开（§二 2.2）
-    /// 限制（Q7-A 拍板）：≤ 1 次/回合 + ≤ 1 次/3 回合/势力
+    /// 限制（Q7-A 拍板）：≤ 1 次/tick + ≤ 1 次/3 tick/势力
     /// </para>
     ///
     /// <para>
@@ -20,8 +20,8 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// ⚠️ 配额边界（2026-09-25 用户拍板「甲 · 维持双轨」）：
     ///   本类配额（MaxPerTick / CooldownTicks）= **VIP 权力层紧急会议**专用，
-    ///   **≠** ADR-0006 D6 的「幕僚信息层中断总账」（全局 36 次/局 + 任意 4 回合 ≤2 次）。
-    ///   两者可同回合各触发一次，互不占用对方配额。
+    ///   **≠** ADR-0006 D6 的「幕僚信息层中断总账」（全局 36 次/局 + 任意 4 tick ≤2 次）。
+    ///   两者可同一 tick 各触发一次，互不占用对方配额。
     ///   **勿用 D6 的 36 次/局改写本类常量**，反之亦然。详见 ADR-0006 D6「边界声明」块。
     /// </para>
     /// </summary>
@@ -42,8 +42,8 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 紧急会议是否可召开（Q7-A 拍板 · 双限制）。
-        ///   - 条件 1: 同一天内 ≤ 1 次
-        ///   - 条件 2: 同一势力 ≤ 1 次/3 天
+        ///   - 条件 1: 同一 tick 内 ≤ 1 次
+        ///   - 条件 2: 同一势力 ≤ 1 次/3 tick
         /// </summary>
         public static bool CanHold(
             int meetingsThisTick,

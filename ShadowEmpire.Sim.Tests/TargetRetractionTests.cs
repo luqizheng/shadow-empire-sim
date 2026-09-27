@@ -113,11 +113,11 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ====================================================================
-        // G1 · 目标死亡 → 执行日自动撤回（**且不依赖任何手写条件**）
+        // G1 · 目标死亡 → 执行 tick 自动撤回（**且不依赖任何手写条件**）
         // ====================================================================
 
         [Fact]
-        public void G1_DeadTarget_AutoCancelsAtExecutionDay_WithoutAnyCondition()
+        public void G1_DeadTarget_AutoCancelsAtExecutionTick_WithoutAnyCondition()
         {
             var f = Fixture.Build();
 
@@ -125,7 +125,7 @@ namespace ShadowEmpire.Sim.Tests
             var p = f.Submit(scheduledTick: 3, targetId: "npc_jia", revalMode: RevalidationMode.None);
             Assert.NotNull(p);
 
-            // 提交时目标还有效；到执行日之间才死 —— 这正是"检查点 3"要抓的情形
+            // 提交时目标还有效；到执行 tick 之间才死 —— 这正是"检查点 3"要抓的情形
             f.SetTargetState("npc_jia", RetractionTrigger.TargetDeath);
 
             var produced = f.Engine.AdvanceTo(tick: 3);

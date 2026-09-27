@@ -47,7 +47,7 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// v0.55.6 反馈回路 30 回合半衰期
+        /// v0.55.6 反馈回路 30 tick 半衰期
         /// </summary>
         public static float FeedbackUpdate(float currentValue, float deltaAction, float turnsElapsed)
         {

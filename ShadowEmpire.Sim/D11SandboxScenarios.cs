@@ -4,13 +4,13 @@ using System.Collections.Generic;
 namespace ShadowEmpire.Sim
 {
     /// <summary>
-    /// D11 沙盒 4 条 C# 实现（2026-09-23 §14 §7.1 沙盒场景库 · 9-12 回合可跑）
+    /// D11 沙盒 4 条 C# 实现（2026-09-23 §14 §7.1 沙盒场景库 · 9-12 tick 可跑）
     ///
     /// <para>
-    /// S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 回合)
-    /// S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 回合)
-    /// S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 回合)
-    /// S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 回合)
+    /// S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 tick)
+    /// S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 tick)
+    /// S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 tick)
+    /// S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 tick)
     /// </para>
     /// </summary>
     public static class D11SandboxScenarios
@@ -37,7 +37,7 @@ namespace ShadowEmpire.Sim
             Neglect = 5,
         }
 
-        // ===== S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 回合) =====
+        // ===== S-D11-01: 6 动作 × 双轴 · 主效果与副作用分离 (12 tick) =====
 
         /// <summary>动作记录（主效果 + 副作用 双轴）。</summary>
         public sealed class ActionRecord
@@ -46,7 +46,7 @@ namespace ShadowEmpire.Sim
             public float MainEffect { get; set; }   // 主效果（玩家可见 · 目标层）
             public float SideEffect { get; set; }  // 副作用（隐藏 · 累积后果）
             public int CreatedTick { get; set; }
-            public int RevealTick { get; set; }      // 副作用揭示日（Q4-B · 6-12 天延迟）
+            public int RevealTick { get; set; }      // 副作用揭示 tick（Q4-B · 6-12 tick 延迟）
         }
 
         /// <summary>
@@ -95,7 +95,7 @@ namespace ShadowEmpire.Sim
             return record;
         }
 
-        // ===== S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 回合) =====
+        // ===== S-D11-02: 派系间博弈反弹 · 集团姿态级联 (12 tick) =====
 
         /// <summary>
         /// S-D11-02 派系间反弹（Q7-A · 单向一次 + 不递归）
@@ -122,13 +122,13 @@ namespace ShadowEmpire.Sim
             return result;
         }
 
-        // ===== S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 回合) =====
+        // ===== S-D11-03: 撤换 = 集团灭门威胁 · 副作用强度 (11 tick) =====
 
         /// <summary>
         /// S-D11-03 撤换副作用测试
         ///   主效果：-25（直接削弱）
         ///   副作用：+30（累积威胁 · 集团灭门）
-        ///   副作用揭示回合：6-12 回合后（Q4-B 拍板）
+        ///   副作用揭示 tick：6-12 tick 后（Q4-B 拍板）
         ///   副作用队列封顶：15 条（Q5-A 拍板）
         /// </summary>
         public static SideEffectQueue.SideEffect GenerateReplaceThreat(
@@ -176,7 +176,7 @@ namespace ShadowEmpire.Sim
             return revealedCount;
         }
 
-        // ===== S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 回合) =====
+        // ===== S-D11-04: 集团反馈延迟精确性 · 不漂移 (11 tick) =====
 
         /// <summary>
         /// S-D11-04 反馈延迟确定性（Q4-B · 用 seed 决定 RNG · 不漂移）

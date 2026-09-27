@@ -29,11 +29,11 @@ namespace ShadowEmpire.Sim
         /// <summary>是否触发反精英期（开智度 ≥ 0.7）。</summary>
         public static bool IsCounterElitePeriod(float value) => value >= 0.7f;
 
-        /// <summary>开智度传递（城市之间 · 6 月缓冲）。</summary>
+        /// <summary>开智度传递（城市之间 · 6 tick 缓冲）。</summary>
         public static float TransmissionRate(float sourceValue, float targetValue)
         {
             if (sourceValue < 0.4f) return 0f;
-            return Math.Max(0f, sourceValue - targetValue) * 0.1f;  // 10% 月度
+            return Math.Max(0f, sourceValue - targetValue) * 0.1f;  // 10% 每 tick
         }
     }
 }

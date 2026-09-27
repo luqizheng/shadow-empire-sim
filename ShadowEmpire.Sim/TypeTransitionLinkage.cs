@@ -7,7 +7,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// §四 类型转变联动（涟漪 × 类型调制）：
-    ///   type_support_delta = 涟漪类型基础率 × 持续回合数
+    ///   type_support_delta = 涟漪类型基础率 × 持续 tick 数
     ///   调制方向：向上涟漪支持率 提升 · 向下涟漪支持率 下降
     /// </para>
     /// </summary>
@@ -21,8 +21,8 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 类型支持率变化公式。
-        ///   type_support_delta = 涟漪类型基础率 × 持续回合数
-        ///   上限 = 涟漪类型基础率 × 10 回合（防指数爆炸 · v0.57 #35 公式锁）
+        ///   type_support_delta = 涟漪类型基础率 × 持续 tick 数
+        ///   上限 = 涟漪类型基础率 × 10 tick（防指数爆炸 · v0.57 #35 公式锁）
         /// </summary>
         public static float TypeSupportDelta(
             float rippleBaseRate,

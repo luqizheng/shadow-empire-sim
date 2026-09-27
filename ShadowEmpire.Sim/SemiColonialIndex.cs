@@ -12,7 +12,7 @@ namespace ShadowEmpire.Sim
     /// </para>
     ///
     /// <para>
-    /// §15.4 新增冲击类型 economic_dependence — 半殖民指数 ≥ 0.5 + 持续 ≥ 3 回合 + 本土控制 ≥ 50% 时触发。
+    /// §15.4 新增冲击类型 economic_dependence — 半殖民指数 ≥ 0.5 + 持续 ≥ 3 tick + 本土控制 ≥ 50% 时触发。
     /// 反应强度 = min(0.7, 半殖民指数 × 0.8 + 外资渗透率 × 0.2)
     /// </para>
     ///
@@ -47,7 +47,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// §15.4 economic_dependence 触发判据。
-        ///   半殖民指数 ≥ 0.5 + 持续 ≥ 3 回合 + 本土控制 ≥ 50%
+        ///   半殖民指数 ≥ 0.5 + 持续 ≥ 3 tick + 本土控制 ≥ 50%
         /// </summary>
         public static bool ShouldTriggerEconomicDependence(
             float semiColonialIndex,

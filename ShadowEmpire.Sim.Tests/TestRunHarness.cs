@@ -7,24 +7,24 @@ namespace ShadowEmpire.Sim.Tests
     /// R6/R7/R8 联测基础设施（2026-09-23 · v0.53.x + §二十二 v0.5 + D11 联测准备）
     ///
     /// <para>
-    /// 12 回合场景运行器 · 与 NationState 联动 · 支持联测主测断言
+    /// 12 tick 场景运行器 · 与 NationState 联动 · 支持联测主测断言
     /// 9 主测：H_pfs_01 / H_pn_01 / H_eco_01/02/03 / H_gp_01/02/03 / H_hq_01/02
     /// 5 沙盒：S-D11-01~04 + D11 完整场景
     /// </para>
     /// </summary>
     public class TestRunHarness
     {
-        public int TotalDays { get; }
+        public int TotalTicks { get; }
         public int CurrentTick { get; private set; }
         public NationState Nation { get; }
         public Random Rng { get; }
 
         /// <summary>
-        /// 构造联测运行器（默认 12 天 · seed 决定性）。
+        /// 构造联测运行器（默认 12 tick · seed 决定性）。
         /// </summary>
-        public TestRunHarness(int seed = 42, int totalDays = 12)
+        public TestRunHarness(int seed = 42, int totalTicks = 12)
         {
-            TotalDays = totalDays;
+            TotalTicks = totalTicks;
             CurrentTick = 0;
             Rng = new Random(seed);
             Nation = new NationState
@@ -46,11 +46,11 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         /// <summary>
-        /// 推进 1 天 · 返回是否还有天。
+        /// 推进 1 tick · 返回是否还有 tick。
         /// </summary>
         public bool AdvanceTo()
         {
-            if (CurrentTick >= TotalDays) return false;
+            if (CurrentTick >= TotalTicks) return false;
             CurrentTick++;
             TickNpcs();
             TickFactions();
@@ -58,7 +58,7 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         /// <summary>
-        /// 跑完所有天。
+        /// 跑完所有 tick。
         /// </summary>
         public void RunAll()
         {

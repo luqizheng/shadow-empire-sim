@@ -23,11 +23,11 @@ namespace ShadowEmpire.Sim
         public float WorkerVolume { get; set; } = 0.25f;
         public float MerchantVolume { get; set; } = 0.10f;
         public float ScholarVolume { get; set; } = 0.05f;
-        // 持续回合（v0.54.6 时滞链用）· 6 月缓冲（3 时段 · 认知/经济/政治）
+        // 持续 tick（v0.54.6 时滞链用）· 6 tick 缓冲（3 时段 · 认知/经济/政治）
         public int CognitionLagMonths { get; set; } = 0;
         public int EconomyLagMonths { get; set; } = 0;
         public int PoliticalLagMonths { get; set; } = 0;
-        // v0.55 精英三变量反馈（30+ 天半衰期）
+        // v0.55 精英三变量反馈（30+ tick 半衰期）
         public float ResonanceAccumulated { get; set; } = 0f;
         public int LastResonanceTick { get; set; } = 0;
         // v0.58 事件密度（5 封顶）
@@ -44,12 +44,12 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// ADR-0012 D2 · NPC 个体倾向集合（**唯一主存**）。
-        /// 势力倾向（MedianStance / DominantAxisLabel）从该集合每回合重算派生。
+        /// 势力倾向（MedianStance / DominantAxisLabel）从该集合每 tick 重算派生。
         /// </summary>
         public List<NpcStance> Npcs { get; set; } = new();
 
         /// <summary>
-        /// ADR-0012 D2.3 · 势力倾向（每回合重算）。
+        /// ADR-0012 D2.3 · 势力倾向（每 tick 重算）。
         /// Npcs 为空时回退到零向量（无 NPC 的势力视为"立场未定义"）。
         /// </summary>
         public AxisVector MedianStance
@@ -143,7 +143,7 @@ namespace ShadowEmpire.Sim
         ///
         /// <para>
         /// <b>2026-09-25 新增留痕</b>：原构造参数 <c>seed</c> 只用于派生
-        /// <see cref="RNG"/>，**不留存**。事件引擎需要按域派生同日排序的
+        /// <see cref="RNG"/>，**不留存**。事件引擎需要按域派生同一 tick 排序的
         /// tiebreak 键（`tiebreak.&lt;pendingId&gt;` · 用户「必要的随机」），
         /// 而分域流必须由种子派生（ADR-0001 D2），故在此显式保留种子。
         /// 只读：种子在一局内不可变（改种子 = 换一局 = 换 WorldState）。

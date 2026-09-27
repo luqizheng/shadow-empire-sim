@@ -3,7 +3,7 @@
 // 主测：H_gp_01（v0.53.3 #32 苍狼 5 派系制衡稳态）
 //       H_hq_01（v0.53.5 #34 1936 西安事变蝴蝶翅膀涌现 · 完整）
 //
-// 测试运行器：TestRunHarness（12 天 · seed 决定性）
+// 测试运行器：TestRunHarness（12 tick · seed 决定性）
 // 不依赖 R5-C 数据（运行器占位 + 接口就位）
 
 using System;
@@ -19,9 +19,9 @@ namespace ShadowEmpire.Sim.Tests
         // ===== H_gp_01 主测 · 苍狼 5 派系制衡稳态 =====
 
         [Fact]
-        public void H_gp_01_CanguSteadyState_12_Days_Stressed()
+        public void H_gp_01_CanguSteadyState_12_Ticks_Stressed()
         {
-            // 12 天 · 苍狼 5 派系在不同压力下保持/失衡稳态
+            // 12 tick · 苍狼 5 派系在不同压力下保持/失衡稳态
             var harness = new TestRunHarness(seed: 42);
             int steadyCount = 0;
 
@@ -43,7 +43,7 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         [Fact]
-        public void H_gp_02_LeagueAction_Distribution_12_Days()
+        public void H_gp_02_LeagueAction_Distribution_12_Ticks()
         {
             // H_gp_02 · 列强 AI 行为分布
             var harness = new TestRunHarness(seed: 42);
@@ -87,9 +87,9 @@ namespace ShadowEmpire.Sim.Tests
         // ===== H_hq_01 完整测试 · 8 节点 =====
 
         [Fact]
-        public void H_hq_01_AllEightNodes_Trigger_Within_12_Days()
+        public void H_hq_01_AllEightNodes_Trigger_Within_12_Ticks()
         {
-            // H_hq_01 完整 · 8 节点（1 西安 + 7 附录 B）在 12 天内触发
+            // H_hq_01 完整 · 8 节点（1 西安 + 7 附录 B）在 12 tick 内触发
             var harness = new TestRunHarness(seed: 42);
             int triggeredCount = 0;
             var triggeredNodes = new List<string>();
@@ -100,7 +100,7 @@ namespace ShadowEmpire.Sim.Tests
                 if (harness.TriggerHistoryNode(xiAn, ScriptLibrary.ScriptComplexity.Medium))
                 {
                     triggeredCount++;
-                    triggeredNodes.Add($"D{tick + 1}: 西安事变");
+                    triggeredNodes.Add($"tick {tick + 1}: 西安事变");
                 }
 
                 foreach (var node in ScriptLibrary.AppendixBNodes())
@@ -108,22 +108,22 @@ namespace ShadowEmpire.Sim.Tests
                     if (harness.TriggerHistoryNode(node, ScriptLibrary.ScriptComplexity.Low))
                     {
                         triggeredCount++;
-                        triggeredNodes.Add($"D{tick + 1}: {node.Name}");
+                        triggeredNodes.Add($"tick {tick + 1}: {node.Name}");
                     }
                 }
                 harness.AdvanceTo();
             }
 
-            // 12 天内总触发数 ≤ 96（8 节点 × 12 天）
+            // 12 tick 内总触发数 ≤ 96（8 节点 × 12 tick）
             Assert.True(triggeredCount <= 96);
         }
 
         // ===== 集成场景 · R8 完整链路 =====
 
         [Fact]
-        public void R8_FullIntegration_12Days_CanguPlusHistory()
+        public void R8_FullIntegration_12Ticks_CanguPlusHistory()
         {
-            // 12 天 · 列强多极化 + 历史质感剧本 完整联动
+            // 12 tick · 列强多极化 + 历史质感剧本 完整联动
             var harness = new TestRunHarness(seed: 42);
             int canguActions = 0;
             int historyEvents = 0;

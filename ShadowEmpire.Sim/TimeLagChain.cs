@@ -3,7 +3,13 @@ using System;
 namespace ShadowEmpire.Sim
 {
     /// <summary>
-    /// v0.54.6 模块 6 · 时滞链认知 3 月 / 经济 2 月 / 政治 1 月（合计 6 月 · D4-B 拍板）
+    /// v0.54.6 模块 6 · 时滞链认知 3 / 经济 2 / 政治 1（合计 6 · tick 计；D4-B 拍板）
+    ///
+    /// <para>
+    /// <b>越界说明</b>：公共 API 仍以 <c>Months</c> 命名（<c>CognitionLagMonths</c> /
+    /// <c>EconomyLagMonths</c> / <c>PoliticalLagMonths</c> / <c>TotalLagMonths</c> /
+    /// <c>LagMonths(...)</c>），tick 化需与 policy 迁移同批裁定；本类暂不改名、不改数值。
+    /// </para>
     /// </summary>
     public static class TimeLagChain
     {

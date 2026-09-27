@@ -12,7 +12,7 @@ namespace ShadowEmpire.Sim
         /// <summary>来源事件 id（供证据链）。</summary>
         public int EventId { get; set; }
 
-        /// <summary>事件发生天。</summary>
+        /// <summary>事件发生 tick。</summary>
         public int Tick { get; set; }
 
         /// <summary>发起方 id（谁干的）。</summary>
@@ -148,7 +148,7 @@ namespace ShadowEmpire.Sim
                 _grudges[s.InitiatorId] = rec;
             }
 
-            // 先把旧账折到今天，再加本次；本次增量按已发生次数边际递减
+            // 先把旧账折到当前 tick，再加本次；本次增量按已发生次数边际递减
             double oldEffective = rec.Score.Raw
                 * DecayFactor(nowTick - rec.Score.AnchorTick, t.GrudgeHalflifeTicks);
             double diminishing = Math.Pow(t.GrudgeDiminishingPerHit, rec.Count);
@@ -304,8 +304,8 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 半衰期衰减因子。0/负半衰期 = 永不衰减。
-        /// 连续半衰期需要指数函数（确定性 · IEEE），与"整数天加法禁 Math.Pow"
-        /// 所约束的日号运算不是同一类问题。
+        /// 连续半衰期需要指数函数（确定性 · IEEE），与"整数 tick 加法禁 Math.Pow"
+        /// 所约束的 tick 运算不是同一类问题。
         /// </summary>
         private static double DecayFactor(int deltaTicks, int halflifeTicks)
         {

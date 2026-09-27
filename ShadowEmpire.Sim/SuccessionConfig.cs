@@ -8,7 +8,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 设计意图（R4）：继位方式是玩家**读得懂的**——杀一次铁手党老大看到一场街头械斗，
-    /// 杀一次巨厦安保老大看到次日一份人事委任状。同一动作、六种后果。
+    /// 杀一次巨厦安保老大看到次 tick 一份人事委任状。同一动作、六种后果。
     /// </para>
     /// </summary>
     public enum SuccessionMode

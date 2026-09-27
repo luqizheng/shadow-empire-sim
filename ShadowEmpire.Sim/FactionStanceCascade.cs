@@ -36,8 +36,8 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 集团反馈延迟（Q4-B 拍板 · 6-12 回合随机）。
-        ///   不在当前回合立即触发副作用 · 延迟 N 回合后揭示
+        /// 集团反馈延迟（Q4-B 拍板 · 6-12 tick 随机）。
+        ///   不在当前 tick 立即触发副作用 · 延迟 N tick 后揭示
         /// </summary>
         public static int RandomFeedbackDelay(Random rng, int min = 6, int max = 12)
         {

@@ -40,7 +40,7 @@ namespace ShadowEmpire.Sim
         /// <summary>C · 傀儡分化（1-2 次/局 · 公理 6 防势力数失控）。</summary>
         PuppetDivision = 2,
 
-        /// <summary>D · 战争伤亡补员（每战区每 5 回合 ≤ 1 次）。</summary>
+        /// <summary>D · 战争伤亡补员（每战区每 5 tick ≤ 1 次）。</summary>
         WarAttrition = 3,
 
         /// <summary>E · 玩家策反需求（与玩家行动绑定 · 无上限）。</summary>
@@ -102,7 +102,7 @@ namespace ShadowEmpire.Sim
         /// <summary>次要原型（可为 null；"多数 1 个 + 少量次要原型"）。</summary>
         public PersonTemplateKind? SecondaryTemplate { get; set; }
 
-        /// <summary>生成日（入世界史用 · 公理 5）。</summary>
+        /// <summary>生成 tick（入世界史用 · 公理 5）。</summary>
         public int GeneratedOnTick { get; set; }
 
         // —— 公开属性（Lv.1 可见）——
@@ -149,7 +149,7 @@ namespace ShadowEmpire.Sim
         /// <summary>触发类。</summary>
         public PersonTrigger Trigger { get; set; }
 
-        /// <summary>当前天数。</summary>
+        /// <summary>当前 tick 数。</summary>
         public int TickNumber { get; set; }
 
         /// <summary>是否处于"外敌入侵"情境（→ 殉道者 / 基层动员者倾向）。</summary>
@@ -173,11 +173,11 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>
-    /// §15.5 频次约束账本（防滥刷 · "不许每回合刷新人物"）。
+    /// §15.5 频次约束账本（防滥刷 · "不许每 tick 刷新人物"）。
     ///
     /// <para>
     /// 上限口径来自 §15.5 触发器清单表：
-    /// A 类 = 1 次/局/势力 · C 类 = 1-2 次/局 · D 类 = 每战区每 5 回合 ≤ 1 次 ·
+    /// A 类 = 1 次/局/势力 · C 类 = 1-2 次/局 · D 类 = 每战区每 5 tick ≤ 1 次 ·
     /// B / E 类无独立上限（分别由 §15.4 联动与玩家行动次数天然约束）。
     /// </para>
     /// <para>

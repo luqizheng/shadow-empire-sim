@@ -3,7 +3,7 @@
 // 主测：H_eco_01（v0.53.2 #31 半殖民指数公式自洽）
 //       H_hq_01（v0.53.5 #34 1936 西安事变蝴蝶翅膀涌现）
 //
-// 测试运行器：TestRunHarness（12 天 · seed 决定性）
+// 测试运行器：TestRunHarness（12 tick · seed 决定性）
 // 不依赖 R5-C 数据（运行器占位 + 接口就位）
 
 using System;
@@ -19,12 +19,12 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void H_eco_01_SemiColonialIndex_Formula_SelfConsistent()
         {
-            // 12 天连续应用半殖民指数公式 · 验证自洽
+            // 12 tick连续应用半殖民指数公式 · 验证自洽
             var harness = new TestRunHarness(seed: 42);
 
             for (int tick = 0; tick < 12; tick++)
             {
-                // 每天半殖民指数按 Q9-A 公式计算
+                // 每 tick 半殖民指数按 Q9-A 公式计算
                 float idx = SemiColonialIndex.Compute(
                     tariffAutonomyLoss: 0.4f + tick * 0.01f,
                     concessionArea: 0.3f,
@@ -37,7 +37,7 @@ namespace ShadowEmpire.Sim.Tests
 
                 // 公式自洽 · 不超过 0.8 上限
                 Assert.True(idx <= SemiColonialIndex.MaxIndex,
-                    $"天 {tick + 1} 半殖民指数 {idx} > 0.8 上限");
+                    $"tick {tick + 1} 半殖民指数 {idx} > 0.8 上限");
 
                 harness.AdvanceTo();
             }
@@ -63,7 +63,7 @@ namespace ShadowEmpire.Sim.Tests
                     semiColonialIndex: 1.0f,
                     foreignCapitalRatio: 1.0f);
                 Assert.True(s <= SemiColonialIndex.MaxReactionStrength,
-                    $"天 {tick + 1} 反应强度 {s} > 0.7 上限");
+                    $"tick {tick + 1} 反应强度 {s} > 0.7 上限");
             }
         }
 
@@ -75,7 +75,7 @@ namespace ShadowEmpire.Sim.Tests
             // H_hq_01 · 西安事变触发判据（频率限制在 WorldTick 而非 ShouldTrigger）
             var xiAn = ScriptLibrary.XiAnIncident1936();
 
-            // 12 天连续触发测试 · 验证条件满足时触发
+            // 12 tick连续触发测试 · 验证条件满足时触发
             int triggered = 0;
             for (int tick = 0; tick < 12; tick++)
             {
@@ -116,9 +116,9 @@ namespace ShadowEmpire.Sim.Tests
         // ===== 集成场景 · R7 完整链路 =====
 
         [Fact]
-        public void R7_FullIntegration_12Days_SemiColonialPlusXiAn()
+        public void R7_FullIntegration_12Ticks_SemiColonialPlusXiAn()
         {
-            // 12 天 · 半殖民 + 西安事变 + 附录 B 节点（ShouldTrigger 不含频率限制）
+            // 12 tick · 半殖民 + 西安事变 + 附录 B 节点（ShouldTrigger 不含频率限制）
             var harness = new TestRunHarness(seed: 42);
             var xiAn = ScriptLibrary.XiAnIncident1936();
             var appB = ScriptLibrary.AppendixBNodes();

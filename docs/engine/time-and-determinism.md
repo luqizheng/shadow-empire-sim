@@ -29,21 +29,21 @@
 | 时间概念 | 语义 | 承载者 | 典型用途 |
 |---|---|---|---|
 | **tick** | **引擎唯一的时间基元**、单调递增、无物理长度 | `WorldState.CurrentTick` + 所有 `*Tick` / `*TArrive` / `*TOccur` 字段 | 事件预定、投递抵达、检查点、在途判定、主体决策相位（`IAgent.TickIntent(tick)`） |
-| 天 `day` | **宿主的派生量**（引擎不认识） | 宿主自己（本项目 `NeoHarbor.Game`：`day = floor(tick / ticks_per_day)`，`ticks_per_day = 12`） | 界面日期显示、宿主按天口径校准的数值 |
+| 天 `day` | **宿主的派生量**（引擎不认识） | 宿主自己（本项目 `NeoHarbor.Game`：`day = floor(tick / ticks_per_day)`，`ticks_per_day = 12`） | 界面日期显示、宿主按自身历法口径校准的数值 |
 | 回合 `turn` | **宿主的派生量**（引擎不认识） | 宿主自己（本项目为 `NeoHarbor.Game.TurnLengthDays = 3`） | 宿主的行动点预算、界面节奏、调度分组 |
 
 硬约束：**所有时间字段一律 `int`，不得用 `DateTime` / `TimeSpan` / 浮点时间**。见 [EventSkeleton.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventSkeleton.cs#L11-L17) 头注。
 
-**"回合"在引擎里此前已被彻底移除**（本轮重构）：`WorldState.CurrentTurn`、`IGameCalendar.CurrentTurn` / `TotalDays`、`SimpleGameCalendar.MonthsPerTurn`、`WorldContext.Turn`、`WorldTick.ResolveTurn`、`IAgent.TickIntent(int turn)`、`*PerTurn` 系列常量与字段名，曾全部改名为 `*Day` 或直接删除。**同日稍后由 ADR-0001 反转为 `tick`**：`day` 亦下沉宿主，引擎连 `CurrentDay` / `*Day` / 历法都不再持有（见 §1.2–§1.3）。若你在旧笔记、旧 ADR 或旧测试里看到 `turn` 或 `day` 参数，那是重构前的形态。
+**"回合"在引擎里此前已被彻底移除**（本轮重构）：`WorldState.CurrentTurn`、`IGameCalendar.CurrentTurn` / `TotalDays`、`SimpleGameCalendar.MonthsPerTurn`、`WorldContext.Turn`、`WorldTick.ResolveTurn`、`IAgent.TickIntent(int turn)`、`*PerTurn` 系列常量与字段名，曾全部改名为 `*Day` 或直接删除。**同日稍后由 ADR-0001 反转为 `tick`**：`day` 亦下沉宿主，引擎连 `*Day` 系列符号 / 历法都不再持有（见 §1.2–§1.3）。若你在旧笔记、旧 ADR 或旧测试里看到 `turn` 或 `day` 参数，那是重构前的形态。
 
 由此推出两条纪律：
 
-- 引擎侧**不得**出现 `tick / 12`、`tick / TicksPerDay`、`tick / TurnLengthDays` 这类"把 tick 折算成天/回合"的算式——那是宿主的换算，引擎不该知道任何 tick 的物理长度。
+- 引擎侧**不得**出现 `tick / 12`、`tick / <宿主每日 tick 数>`、`tick / TurnLengthDays` 这类"把 tick 折算成天/回合"的算式——那是宿主的换算，引擎不该知道任何 tick 的物理长度。
 - 引擎侧**不得**出现 `day` / `turn` / `Calendar` 命名，也不得新增 `*PerDay` / `*PerTurn` 常量。
 
 ### 1.2 `day` 与历法已下沉宿主层
 
-引擎**不持有历法，也不再持有 `day`**（ADR-0001）：`IGameCalendar` / `SimpleGameCalendar` 及一切 `ToDate` / `ToAbsolute` / `DaysPerMonth` 历法逻辑**已从引擎整块删除**。`WorldState.CurrentTick` 是"现在"的唯一权威来源；`day` 由宿主自行派生：
+引擎**不持有历法，也不再持有 `day`**（ADR-0001）：`IGameCalendar` / `SimpleGameCalendar` 及一切 `ToDate` / `ToAbsolute` / 月长等历法逻辑**已从引擎整块删除**。`WorldState.CurrentTick` 是"现在"的唯一权威来源；`day` 由宿主自行派生：
 
 ```
 day = floor(tick / ticks_per_day)      // ticks_per_day 是宿主常量，引擎不持有

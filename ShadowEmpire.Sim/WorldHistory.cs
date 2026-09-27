@@ -23,7 +23,7 @@ namespace ShadowEmpire.Sim
         // 「入队即写世界史；在途消息是世界史的一个投影（view），不是独立数据结构。」
         //
         // 为什么不能各存一份队列：若队列是独立的可变状态，则"队列里有什么"
-        // 不在世界史里 → 重放到第 N 回合时队列状态无法重建 → 同种子不可复现
+        // 不在世界史里 → 重放到第 N tick 时队列状态无法重建 → 同种子不可复现
         // （破 ADR-0001 D1）+ 公理 5 的因果回溯断裂。
         //
         // append-only 纪律（公理 5 / control-manifest §一）：
@@ -92,7 +92,7 @@ namespace ShadowEmpire.Sim
         /// **在途消息投影**（ADR-0006 D7）：
         /// <c>tOccur ≤ tick &lt; tArrive</c> —— "已经发生、但还没送到"。
         ///
-        /// 这是"消息在路上"的唯一查询入口（S-D-02「玩家比对手早 87 天」的取数点）。
+        /// 这是"消息在路上"的唯一查询入口（S-D-02「玩家比对手早 87 tick」的取数点）。
         /// 它是**投影**，不持有独立队列状态。
         /// </summary>
         public List<Message> InFlightMessages(int tick)
@@ -136,7 +136,7 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 追记一条投递台账（append-only）：某消息已在某天交到某 listener 手上。
+        /// 追记一条投递台账（append-only）：某消息已在某 tick 交到某 listener 手上。
         /// 与 <see cref="RecordMessage"/> 配对，构成 D7「队列 = 世界史投影」的完整闭环。
         /// </summary>
         public void RecordMessageDelivered(int eventId, string listenerId, int tick)

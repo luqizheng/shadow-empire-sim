@@ -10,13 +10,13 @@
 //   * 本文件                     —— 集成测试：断言「模块 A 的输出喂给模块 B 后，
 //                                  跨模块不变量是否仍然成立」
 //
-// 链路（每回合按 7 层顺序推进 · 上层输出即时喂给下层）：
+// 链路（每 tick按 7 层顺序推进 · 上层输出即时喂给下层）：
 //   v0.54 社会力（开智度 → 阶层 → 经济乘数 → 反精英 → 政治倾向 → 时滞）
-//     → v0.55 精英三变量（利益/E/P/S/C · 结构 5 轴 · 派系立场 · 乘法合成 · 30 回合半衰期）
+//     → v0.55 精英三变量（利益/E/P/S/C · 结构 5 轴 · 派系立场 · 乘法合成 · 30 tick半衰期）
 //     → v0.56 互动层（社会基础 · 精英↔平民 · 案例库 · 成功≠必然）
-//     → v0.57 涟漪（√(x²+y²) 合成 · 4 类分项 · 1 次/回合 · 防爆 ≤√2）
+//     → v0.57 涟漪（√(x²+y²) 合成 · 4 类分项 · 1 次/tick · 防爆 ≤√2）
 //     → v0.58 事件密度（主 2-3 + 副 3 = 5 封顶 · FIFO 4 类降级）
-//     → v0.59 预判（Lv.4+ · 窗口 1-2 回合 · 概率带 ±0.15 · 情报接入）
+//     → v0.59 预判（Lv.4+ · 窗口 1-2 tick · 概率带 ±0.15 · 情报接入）
 //     → v0.60 伏笔链（6 阶段节点 · 干预窗口 · 伏笔≠任务 · 历史映射）
 //
 // 纪律：
@@ -37,7 +37,7 @@ namespace ShadowEmpire.Sim.Tests
 {
     /// <summary>
     /// v0.54-v0.60 链路运行器（纯机制 · 不读数据）。
-    /// 每回合按 7 层顺序推进，逐层观测值对外只读，供跨模块断言使用。
+    /// 每 tick按 7 层顺序推进，逐层观测值对外只读，供跨模块断言使用。
     /// </summary>
     public sealed class V054V060Chain
     {
@@ -57,7 +57,7 @@ namespace ShadowEmpire.Sim.Tests
         public int SideEventIntent { get; set; } = 2;
         public float BaseEconomy { get; set; } = 1.0f;
 
-        // ===== 逐回合观测（跨模块断言用） =====
+        // ===== 逐tick观测（跨模块断言用） =====
         public float LastEnlightenment { get; private set; }
         public bool LastAwakeningPeriod { get; private set; }
         public bool LastCounterElitePeriod { get; private set; }
@@ -78,14 +78,14 @@ namespace ShadowEmpire.Sim.Tests
         public float LastTotalRipple { get; private set; }
         public float LastDecomposedRipple { get; private set; }
         public bool LastRippleBoundValid { get; private set; }
-        public int RipplesThisDay { get; private set; }
+        public int RipplesThisTick { get; private set; }
         public int LastEventCount { get; private set; }
         public bool LastDensityAllowed { get; private set; }
         public int LastOverflowSteps { get; private set; }
         public EventFifoOverflow.OverflowPath LastOverflowPath { get; private set; }
         public bool LastPreviewTriggered { get; private set; }
         public bool LastPreviewVisible { get; private set; }
-        public int LastPreviewWindowDays { get; private set; }
+        public int LastPreviewWindowTicks { get; private set; }
         public bool LastPreviewWindowValid { get; private set; }
         public float LastPreviewActualProbability { get; private set; }
         public bool LastForeshadowNodeHit { get; private set; }
@@ -104,7 +104,7 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         /// <summary>
-        /// 推进 1 回合 · 三组 5 维输入（个人 / 利益 / 结构原始轴值 ∈[-3,3]）。
+        /// 推进 1 tick · 三组 5 维输入（个人 / 利益 / 结构原始轴值 ∈[-3,3]）。
         /// </summary>
         public void Step(
             float enlightenmentDelta,
@@ -114,7 +114,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             Tick++;
             Nation.LastResonanceTick = Tick;
-            RipplesThisDay = 0;
+            RipplesThisTick = 0;
 
             // ── v0.54.1 开智度累积（公理 7 锁 · ∈[0,1]）
             Nation.EnlightenmentIndex = PropagationEngine.UpdateEnlightenment(
@@ -181,7 +181,7 @@ namespace ShadowEmpire.Sim.Tests
             }
             if (!anyResonating) LastResonanceRaw = 0f;
 
-            // ── v0.55.6 反馈回路（30 回合半衰期累积，非立即生效）
+            // ── v0.55.6 反馈回路（30 tick半衰期累积，非立即生效）
             Nation.ResonanceAccumulated = FactionPowerModel.FeedbackUpdate(
                 Nation.ResonanceAccumulated, LastResonanceRaw, 1f);
             LastResonanceSum = Math.Min(1f, LastResonanceRaw);
@@ -202,7 +202,7 @@ namespace ShadowEmpire.Sim.Tests
             // ── v0.57.1 涟漪合成 √(玩家² + 势力²)
             LastFactionRipple = LastResonanceSum;
             LastTotalRipple = PropagationEngine.TotalRipple(PlayerRippleInput, LastFactionRipple);
-            if (RippleFrequencyCap.ShouldTrigger(RipplesThisDay)) RipplesThisDay++;
+            if (RippleFrequencyCap.ShouldTrigger(RipplesThisTick)) RipplesThisTick++;
 
             // ── v0.57.2 分项分解 4 类（民/经/军/情）
             LastDecomposedRipple = RippleDecomposition.TotalRippleByDimension(new[]
@@ -227,18 +227,18 @@ namespace ShadowEmpire.Sim.Tests
             for (int i = 0; i < LastOverflowSteps; i++) path = EventFifoOverflow.Next(path);
             LastOverflowPath = path;
 
-            // ── v0.59 预判（Lv.4+ → 窗口 1-2 回合 → 概率带 ±0.15）
+            // ── v0.59 预判（Lv.4+ → 窗口 1-2 tick → 概率带 ±0.15）
             LastPreviewTriggered = PreviewTrigger.ShouldTrigger(PlayerIntelLevel);
             LastPreviewVisible = PreviewIntelLink.IsVisible(PlayerIntelLevel);
             if (LastPreviewTriggered)
             {
-                LastPreviewWindowDays = PreviewWindow.MaxTicks;              // 取预告最长窗口
-                LastPreviewWindowValid = PreviewWindow.IsValidWindow(LastPreviewWindowDays);
+                LastPreviewWindowTicks = PreviewWindow.MaxTicks;              // 取预告最长窗口
+                LastPreviewWindowValid = PreviewWindow.IsValidWindow(LastPreviewWindowTicks);
                 LastPreviewActualProbability = PreviewProbabilityBand.ActualProbability(0.5f);
             }
             else
             {
-                LastPreviewWindowDays = 0;
+                LastPreviewWindowTicks = 0;
                 LastPreviewWindowValid = PreviewWindow.IsValidWindow(0);
                 LastPreviewActualProbability = PreviewProbabilityBand.ActualProbability(0.5f);
             }
@@ -287,10 +287,10 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ============================================================
-        // T-01 · 全链路 36 回合 · 跨模块不变量总闸
+        // T-01 · 全链路 36 tick · 跨模块不变量总闸
         // ============================================================
         [Fact]
-        public void Chain_36Days_FullPipeline_AllCrossModuleInvariantsHold()
+        public void Chain_36Ticks_FullPipeline_AllCrossModuleInvariantsHold()
         {
             var chain = new V054V060Chain();
             for (int t = 0; t < 36; t++)
@@ -312,11 +312,11 @@ namespace ShadowEmpire.Sim.Tests
 
                 // v0.57.1+4 涟漪 ∈ [0,√2] · 防爆界恒成立
                 Assert.True(chain.LastRippleBoundValid,
-                    $"天 {chain.Tick}：涟漪 {chain.LastTotalRipple} 超出 √2 防爆界");
+                    $"tick {chain.Tick}：涟漪 {chain.LastTotalRipple} 超出 √2 防爆界");
                 Assert.InRange(chain.LastTotalRipple, 0f, RippleSynthesis.MaxTheoreticalValue);
 
-                // v0.57.3 频率上限 ≤ 1 次/天
-                Assert.InRange(chain.RipplesThisDay, 0, RippleFrequencyCap.MaxPerTick);
+                // v0.57.3 频率上限 ≤ 1 次/tick
+                Assert.InRange(chain.RipplesThisTick, 0, RippleFrequencyCap.MaxPerTick);
 
                 // v0.58 事件总数 ≤ 5
                 Assert.True(chain.LastEventCount <= EventDensityCap.MaxPerTick);
@@ -326,7 +326,7 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             Assert.Equal(36, chain.Tick);
-            // 36 回合后开智度已饱和（0.03 × 36 = 1.08 → clamp 1.0）
+            // 36 tick后开智度已饱和（0.03 × 36 = 1.08 → clamp 1.0）
             Assert.Equal(CityEnlightenment.MaxValue, chain.Nation.EnlightenmentIndex, 4);
         }
 
@@ -338,14 +338,14 @@ namespace ShadowEmpire.Sim.Tests
         {
             var chain = new V054V060Chain { FactionPopulism = 1f };
 
-            // 回合 1：开智度 0.3 → 未觉醒 → 反精英不触发
+            // tick 1：开智度 0.3 → 未觉醒 → 反精英不触发
             chain.Step(0.3f, Ones(5), Ones(5), Axes(5, 3f));
             Assert.False(chain.LastAwakeningPeriod);
             Assert.False(chain.LastCounterElitePeriod);
             Assert.False(chain.LastCounterEliteTriggered);
             float responseBefore = chain.LastClassResponse;
 
-            // 回合 2：再 +0.5 → 0.8 → 觉醒期 + 反精英期 + 务实派触发
+            // tick 2：再 +0.5 → 0.8 → 觉醒期 + 反精英期 + 务实派触发
             chain.Step(0.5f, Ones(5), Ones(5), Axes(5, 3f));
             Assert.True(chain.LastAwakeningPeriod);
             Assert.True(chain.LastCounterElitePeriod);
@@ -378,12 +378,12 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ============================================================
-        // T-04 · 双时间尺度：时滞 6 月 vs 半衰期 30 回合
+        // T-04 · 双时间尺度：时滞 6 tick vs 半衰期 30 tick
         // ============================================================
         [Fact]
-        public void Chain_v054v055_TwoTimeScales_Lag6Months_vs_HalfLife30Days()
+        public void Chain_v054v055_TwoTimeScales_Lag6Months_vs_HalfLife30Ticks()
         {
-            // v0.54.6 时滞链合计 6 月 = 3 + 2 + 1
+            // v0.54.6 时滞链合计 6 tick = 3 + 2 + 1（公共 API 仍以 Months 命名）
             Assert.Equal(6, TimeLagChain.TotalLagMonths);
             Assert.Equal(6,
                 TimeLagChain.LagMonths(TimeLagChain.Stage.Cognition)
@@ -395,17 +395,17 @@ namespace ShadowEmpire.Sim.Tests
             for (float m = 0f; m <= 12f; m += 1f)
             {
                 float d = TimeLagChain.Decay(1f, m);
-                Assert.True(d <= prev + 1e-6f, $"月 {m}：衰减非单调（{d} > {prev}）");
+                Assert.True(d <= prev + 1e-6f, $"tick {m}：衰减非单调（{d} > {prev}）");
                 prev = d;
             }
 
-            // v0.55.6 反馈半衰期 30 天 ≫ 时滞（6 月 = 2 天）· 两尺度不同量级
+            // v0.55.6 反馈半衰期 30 tick ≫ 时滞（6 tick = 2 tick）· 两尺度不同量级
             float halfLife = ResonanceFeedbackLoop.FeedbackStrength(30);
             Assert.InRange(halfLife, 0.35f, 0.40f);                // ≈ 1/e
-            const float monthsPerDay = 3f;                         // 1 天 = 3 个月
-            float lagDays = TimeLagChain.TotalLagMonths / monthsPerDay;    // = 2 天
-            Assert.Equal(2f, lagDays, 4);
-            Assert.True(ResonanceFeedbackLoop.HalfLifeTicks > lagDays * 10f);
+            const float lagUnitsPerTick = 3f;                      // 1 tick = 3 时滞单位
+            float lagTicks = TimeLagChain.TotalLagMonths / lagUnitsPerTick;    // = 2 tick
+            Assert.Equal(2f, lagTicks, 4);
+            Assert.True(ResonanceFeedbackLoop.HalfLifeTicks > lagTicks * 10f);
 
             // 反馈活跃窗口 = 3 倍半衰期
             Assert.True(ResonanceFeedbackLoop.IsFeedbackActive(90));
@@ -413,10 +413,10 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         // ============================================================
-        // T-05 · v0.57 防爆界在极端输入下 36 回合恒成立
+        // T-05 · v0.57 防爆界在极端输入下 36 tick 恒成立
         // ============================================================
         [Fact]
-        public void Chain_v057_BoundHolds_UnderExtremeInputs_For36Days()
+        public void Chain_v057_BoundHolds_UnderExtremeInputs_For36Ticks()
         {
             var chain = new V054V060Chain { PlayerRippleInput = 1f, Organization = 1f, InterestAlignment = 1f };
             for (int t = 0; t < 36; t++)
@@ -425,7 +425,7 @@ namespace ShadowEmpire.Sim.Tests
                 Assert.Equal(RippleSynthesis.MaxTheoreticalValue, chain.LastTotalRipple, 4);
                 Assert.True(RippleBound.IsBoundValid(chain.LastTotalRipple));
             }
-            // 30+ 回合后上界不减
+            // 30+ tick后上界不减
             Assert.Equal(RippleSynthesis.MaxTheoreticalValue, RippleBound.BoundFor30PlusTicks(), 4);
         }
 
@@ -498,14 +498,14 @@ namespace ShadowEmpire.Sim.Tests
             Assert.False(chain.LastPreviewVisible);
             Assert.False(chain.LastPreviewWindowValid);
 
-            // Lv.4 → 触发 + 可见 + 窗口合法（1-2 回合）+ 概率带 ±0.15
+            // Lv.4 → 触发 + 可见 + 窗口合法（1-2 tick）+ 概率带 ±0.15
             chain.PlayerIntelLevel = 4;
             chain.Step(0f, Ones(5), Ones(5), Axes(5, 3f));
             Assert.True(chain.LastPreviewTriggered);
             Assert.True(chain.LastPreviewVisible);
             Assert.True(chain.LastPreviewWindowValid);
-            Assert.InRange(chain.LastPreviewWindowDays, PreviewWindow.MinTicks, PreviewWindow.MaxTicks);
-            Assert.False(PreviewWindow.IsValidWindow(3));          // 反设计锁：3 天非法
+            Assert.InRange(chain.LastPreviewWindowTicks, PreviewWindow.MinTicks, PreviewWindow.MaxTicks);
+            Assert.False(PreviewWindow.IsValidWindow(3));          // 反设计锁：3 tick 非法
             Assert.InRange(chain.LastPreviewActualProbability, 0.35f, 0.65f);
             Assert.Equal(0.15f, PreviewProbabilityBand.MaxBand, 4);
         }
@@ -521,10 +521,10 @@ namespace ShadowEmpire.Sim.Tests
 
             foreach (var node in nodes)
             {
-                // 节点前 1-2 回合 = 干预窗口
+                // 节点前 1-2 tick = 干预窗口
                 Assert.True(InterventionWindow.IsInWindow(node - 1, node));
                 Assert.True(InterventionWindow.IsInWindow(node - 2, node));
-                // 当回合与 3 回合前 = 不在窗口
+                // 当tick与 3 tick前 = 不在窗口
                 Assert.False(InterventionWindow.IsInWindow(node, node));
                 Assert.False(InterventionWindow.IsInWindow(node - 3, node));
                 // 历史映射不落空
@@ -537,7 +537,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.True(ForeshadowVsQuest.IsValidChoice(ForeshadowVsQuest.PlayerChoice.Intervene));
             Assert.True(ForeshadowVsQuest.IsValidChoice(ForeshadowVsQuest.PlayerChoice.NotIntervene));
 
-            // 链路中节点命中：第 8 回合（1919 巴黎和会）
+            // 链路中节点命中：第 8 tick（1919 巴黎和会）
             var chain = new V054V060Chain();
             for (int t = 1; t <= 8; t++)
                 chain.Step(0.02f, Ones(5), Ones(5), Axes(5, 3f));
@@ -588,13 +588,13 @@ namespace ShadowEmpire.Sim.Tests
             Assert.False(EliteMassInteraction.ShouldTrigger(1f, peak));
             Assert.True(EliteMassInteraction.ShouldTrigger(1f, 0.3f));   // 阈值可达时才会触发
 
-            // 链路复核：36 回合全开智度也从不触发
+            // 链路复核：36 tick全开智度也从不触发
             var chain = new V054V060Chain();
             for (int t = 0; t < 36; t++)
             {
                 chain.Step(0.05f, Ones(5), Ones(5), Axes(5, 3f));
                 Assert.False(chain.LastEliteMassTriggered,
-                    $"天 {chain.Tick}：精英↔平民互动被触发（与响应上限矛盾）");
+                    $"tick {chain.Tick}：精英↔平民互动被触发（与响应上限矛盾）");
             }
         }
 
@@ -643,7 +643,7 @@ namespace ShadowEmpire.Sim.Tests
         // T-13 · sim 接入层：NationState 14 字段随链路同步推进
         // ============================================================
         [Fact]
-        public void Chain_NationStateFields_MoveTogether_Over12Days()
+        public void Chain_NationStateFields_MoveTogether_Over12Ticks()
         {
             var chain = new V054V060Chain();
             for (int t = 0; t < 12; t++)
@@ -655,7 +655,7 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(12, chain.Nation.LastResonanceTick);
             Assert.InRange(chain.Nation.EnlightenmentIndex, 0.5f, 0.7f);       // 12 × 0.05 = 0.6
             Assert.True(chain.Nation.ResonanceAccumulated > 0f);
-            // v0.58 回合计数与链路输入一致
+            // v0.58 tick计数与链路输入一致
             Assert.Equal(chain.MainEventIntent, chain.Nation.MainEventsThisTick);
             Assert.Equal(chain.SideEventIntent, chain.Nation.SideEventsThisTick);
             // 阶层体量默认口径（v0.54.5）

@@ -7,8 +7,8 @@
 //   Q4 决策空间下限保护 = 仅涟漪触发 VIP
 //   Q5 传播率默认值 = 4 类 × 4 途径
 //   Q6 距离衰减 = 5 档
-//   Q7 紧急会议 ≤ 1/回合 + ≤ 1/3 回合/势力
-//   Q8 VIP ≤ 3/回合 + 冷处理零成本
+//   Q7 紧急会议 ≤ 1/tick + ≤ 1/3 tick/势力
+//   Q8 VIP ≤ 3/tick + 冷处理零成本
 //   Q9 启动前置 = R5-C + v0.37 终版评审 + v0.54 + v0.57 + v0.58
 //   Q10 §二十二 v0.5 vs D11 = §二十二 v0.5 先于 D11
 
@@ -131,16 +131,16 @@ namespace ShadowEmpire.Sim.Tests
         }
 
         [Fact]
-        public void Q7_CanHold_TwoInSameDay_False()
+        public void Q7_CanHold_TwoInSameTick_False()
         {
-            // 同一天内 2 次 → 拒绝
+            // 同一 tick 内 2 次 → 拒绝
             Assert.False(EmergencyMeeting.CanHold(meetingsThisTick: 1, ticksSinceLastByThisFaction: 5));
         }
 
         [Fact]
         public void Q7_CanHold_WithinCooldown_False()
         {
-            // 距上次 2 天 < 3 冷却 → 拒绝
+            // 距上次 2 tick < 3 冷却 → 拒绝
             Assert.False(EmergencyMeeting.CanHold(meetingsThisTick: 0, ticksSinceLastByThisFaction: 2));
         }
 
@@ -216,19 +216,19 @@ namespace ShadowEmpire.Sim.Tests
         [Fact]
         public void TypeSupportDelta_BasicFormula()
         {
-            // 基础率 0.05 × 持续 3 回合 = 0.15
+            // 基础率 0.05 × 持续 3 tick = 0.15
             Assert.Equal(0.15f, TypeTransitionLinkage.TypeSupportDelta(0.05f, 3), 2);
         }
 
         [Fact]
-        public void TypeSupportDelta_MaxTurns_Capped()
+        public void TypeSupportDelta_MaxTicks_Capped()
         {
-            // 持续 15 回合 → 上限 10 → 0.05 × 10 = 0.5
+            // 持续 15 tick → 上限 10 → 0.05 × 10 = 0.5
             Assert.Equal(0.5f, TypeTransitionLinkage.TypeSupportDelta(0.05f, 15), 2);
         }
 
         [Fact]
-        public void TypeSupportDelta_NegativeTurns_ClampedToZero()
+        public void TypeSupportDelta_NegativeTicks_ClampedToZero()
         {
             Assert.Equal(0f, TypeTransitionLinkage.TypeSupportDelta(0.05f, -3), 2);
         }
@@ -276,7 +276,7 @@ namespace ShadowEmpire.Sim.Tests
             // VIP 决策可执行（涟漪触发）
             Assert.True(VipDecisionBoundary.CanVipDecide(decisionsThisTick: 0, isRippleTriggered: true));
 
-            // 类型转变支持率（经济 × 5 回合）
+            // 类型转变支持率（经济 × 5 tick）
             float delta = TypeTransitionLinkage.TypeSupportDelta(0.07f, 5);
             // 0.07 × 5 = 0.35 → 触发类型转变（≥ 0.3）
             Assert.True(TypeTransitionLinkage.ShouldTriggerTypeTransition(delta));

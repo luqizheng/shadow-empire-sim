@@ -24,7 +24,7 @@ namespace ShadowEmpire.Sim
         /// <summary>命中的阈值。</summary>
         public double Threshold { get; set; }
 
-        /// <summary>意图产生的绝对天。</summary>
+        /// <summary>意图产生的绝对 tick。</summary>
         public int Tick { get; set; }
     }
 
@@ -66,7 +66,7 @@ namespace ShadowEmpire.Sim
         private int _cursor;
         private int _nowTick;
 
-        /// <summary>key → 冷却解除日（nowTick < 解除日 时仍冷却）。</summary>
+        /// <summary>key → 冷却解除 tick（nowTick &lt; 解除 tick 时仍冷却）。</summary>
         private readonly Dictionary<string, int> _cooldownUntil = new Dictionary<string, int>();
 
         /// <summary>key → 在途计划态 id（防同一意图反复提交）。</summary>

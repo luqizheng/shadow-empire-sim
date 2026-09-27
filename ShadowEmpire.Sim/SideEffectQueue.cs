@@ -20,7 +20,7 @@ namespace ShadowEmpire.Sim
         {
             public int Id { get; set; }
             public string Action { get; set; }
-            public string SourceId { get; set; }  // 源自哪个回合
+            public string SourceId { get; set; }  // 源自哪个 tick
             public float ImpactValue { get; set; }
             public int CreatedTick { get; set; }
         }

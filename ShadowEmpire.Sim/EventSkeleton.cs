@@ -368,14 +368,14 @@ namespace ShadowEmpire.Sim
         /// <list type="bullet">
         ///   <item><c>PlayerReq</c> 是「<b>这个条件本身</b>要求玩家已确认过」——它在首次检查时
         ///     就会参与求值，未确认即判 false。</item>
-        ///   <item><c>Reconfirm</c> 是「<b>执行日</b>重新征求意见」的开关——只在计划到期时生效。</item>
+        ///   <item><c>Reconfirm</c> 是「<b>执行 tick</b>重新征求意见」的开关——只在计划到期时生效。</item>
         /// </list>
         /// <para>
         /// 共存时：<c>ConditionEvaluator.Evaluate</c> 会先因 <c>PlayerReq</c> 未满足而返回 <c>Passed=false</c>，
         /// 于是 <c>ProcessDue</c> 走<b>分支 B'（Cancelled）</b>，<b>永远到不了分支 C（二次确认）</b>。
         /// 即 <c>Reconfirm</c> 被静默绕过 —— 一个"看起来配了二次确认"的计划实际永不确认。
         /// </para>
-        /// <para>需要"首次投票/确认 + 执行日再确认"时，用 <c>VoteReq.VoteOnResolve</c> 表达，
+        /// <para>需要"首次投票/确认 + 执行 tick 再确认"时，用 <c>VoteReq.VoteOnResolve</c> 表达，
         /// 不要用 <c>PlayerReq</c>（见 <see cref="VoteRequirement.VoteOnResolve"/> 的说明）。</para>
         /// </summary>
         /// <exception cref="InvalidOperationException">当 Reconfirm 与 PlayerReq 共存时。</exception>
@@ -386,8 +386,8 @@ namespace ShadowEmpire.Sim
                 throw new InvalidOperationException(
                     "ConditionSet 不自洽：RevalMode=Reconfirm 与 PlayerReq 不可共存（ADR-0008 待裁定 #12）。"
                     + " PlayerReq 在首次检查即参与求值，会让计划走 Cancelled 分支，"
-                    + " Reconfirm（执行日二次确认）被静默绕过。"
-                    + " 需『首次确认 + 执行日再确认』时请改用 VoteReq.VoteOnResolve。");
+                    + " Reconfirm（执行 tick 二次确认）被静默绕过。"
+                    + " 需『首次确认 + 执行 tick 再确认』时请改用 VoteReq.VoteOnResolve。");
             }
         }
 
@@ -430,8 +430,8 @@ namespace ShadowEmpire.Sim
         public int PassingThreshold { get; set; } = 4;
 
         /// <summary>
-        /// 是否在首次发起时投票（true）还是仅在执行日投票（false）。
-        /// 两者都要时为 true（首次）+ RevalMode=Reconfirm（执行日再投）。
+        /// 是否在首次发起时投票（true）还是仅在执行 tick 投票（false）。
+        /// 两者都要时为 true（首次）+ RevalMode=Reconfirm（执行 tick 再投）。
         /// </summary>
         public bool VoteOnResolve { get; set; } = true;
 
@@ -464,7 +464,7 @@ namespace ShadowEmpire.Sim
         /// <summary>提示文案（弹窗展示）。</summary>
         public string Prompt { get; set; }
 
-        /// <summary>确认超时（天）。0 = 不超时（世界一直暂停等玩家）。</summary>
+        /// <summary>确认超时（tick）。0 = 不超时（世界一直暂停等玩家）。</summary>
         public int TimeoutTicks { get; set; }
 
         /// <summary>超时后默认动作。</summary>
@@ -535,7 +535,7 @@ namespace ShadowEmpire.Sim
     /// <summary>
     /// 检查进度（ADR-0008 D7）。
     ///
-    /// 用户例子：连续 8 个月达标 → 8/8 发起更换领导人。
+    /// 用户例子：连续 8 个检查间隔达标（tick 计）→ 8/8 发起更换领导人。
     /// v0.2 裁定：任一检查失败 → 直接 Cancelled（不重置、不续算）。
     /// </summary>
     public class CheckProgress
@@ -546,7 +546,7 @@ namespace ShadowEmpire.Sim
         /// <summary>需要达成的检查次数（例：8）。</summary>
         public int Required { get; set; }
 
-        /// <summary>检查日锚定。</summary>
+        /// <summary>检查 tick 锚定。</summary>
         public CheckAnchor Anchor { get; set; }
 
         /// <summary>上次检查结果。</summary>
@@ -595,7 +595,7 @@ namespace ShadowEmpire.Sim
     /// <summary>单次检查记录（ADR-0008 D7 evidence）。</summary>
     public class CheckRecord
     {
-        /// <summary>检查发生的绝对天。</summary>
+        /// <summary>检查发生的绝对 tick。</summary>
         public int Tick { get; set; }
 
         /// <summary>检查前的进度。</summary>

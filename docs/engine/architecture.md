@@ -113,7 +113,7 @@
   - 全部状态变迁写入 `WorldHistory`（**含"未发生"留痕**）。
 - `WorldStateReader.cs` **[核心]** — **WorldStateReader, IEntityRegistry, EntityRegistry** — `WorldContext` 实现 + 实体注册表。构造为 `new WorldStateReader(WorldState world)`——**不含任何历法参数**（原 `IGameCalendar` 参数已随 ADR-0001 删除）。
   - `WorldContext.Tick` 透传 `WorldState.CurrentTick`——"现在"的唯一权威来源。
-  - **历法已整体下沉宿主层**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含 `DaysInMonth` / `ToDate` / `ToAbsolute` / `DaysPerMonth`）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
+  - **历法已整体下沉宿主层**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含月长、`ToDate`、`ToAbsolute` 等历法方法）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
   - `IEntityRegistry`：`Contains` / `IsAlive` / `IsDissolved` / `MarkDead` / `MarkDissolved`。
 - `TargetRetraction.cs` **[核心]** — **RetractionTrigger, ITargetStateProvider, RetractionPolicy, TargetRetraction** — 目标撤回（ADR-0019）。5 类触发：None / TargetDeath / TargetExpelled / TargetFled / TargetDisappeared / PrerequisiteInvalid。自动类（Death/Disappeared/PrerequisiteInvalid）直接撤回；玩家选择类（Expelled/Fled）挂起等玩家。撤回作用面**只含 `TargetRole.Primary`**；复合目标**任一方失效即失效**（对称性由 `RetractionPolicy.Evaluate` 保证，provider 只需回答"单个主体是否有效"）。
 - 事件配额闸门 **[规格]** — `MaxPendingPerFaction`（EventEngine 属性，默认 30）；`EventDensityCap`（总事件上限 5/tick）、`MainEventCap`（主事件上限 3/tick）、`SideEventCap`（副事件上限 3/tick）、`RippleFrequencyCap`（涟漪 ≤1/tick）、`EventFifoOverflow`（`OverflowPath` 溢出路径）。
@@ -163,7 +163,7 @@
 - `ResonanceFormula.cs` **[规格]** — 共振 = `个体 × 利益 × 结构`（任一为 0 则全 0）；总共振为 5 维之和。
 - `ResonanceFeedbackLoop.cs` **[规格]** — 反馈回路半衰期 `30` tick：`个体(t+1) = 个体(t) + Δaction · e^(−t/30)`；`HalfLifeTicks=30`。
 - `ResonanceSuccessGuard.cs` **[规格]** — 成功概率 = 共振 × 情境系数；`eliteResonance < 0.3` 且 `massAwakening < 0.3` 时判**必然失败**。
-- `TimeLagChain.cs` **[规格]** — **Stage { Cognition, Economy, Political }** — 时滞链，3/2/1 月分段。
+- `TimeLagChain.cs` **[规格]** — **Stage { Cognition, Economy, Political }** — 时滞链，3/2/1 段（tick 计）；公共 API 仍以 `Months` 命名，tick 化需与 policy 迁移同批裁定。
 
 #### G3 事件密度与配额
 
@@ -180,7 +180,7 @@
 - `CanguLeaguePowerModel.cs` **[规格]** — **FactionPole, LeagueAction** — 多极联盟模型：`FactionPower = base + 经济×0.4 + 军事×0.3 + 外交×0.3`；反制概率 = `力量对比×0.4 + 本土压力×0.6`，clamp `[0.3, 0.5]`；5 派制衡稳态判据 = 任一派 `< 0.5` + 力量对比 `≥ 0.3`。
 - `VipDecisionBoundary.cs` **[规格]** — **VipType** — VIP 决策边界（`PropagationEngine.CanVipMakeDecision`）。
 - `CovertAgent.cs` **[规格]** — **Agent, AgentStatus** — 暗援代理人（`CovertAgentMaxPerFaction=3`、`CovertAgentSkillBase=0.5`）。
-- `TypeTransitionLinkage.cs` **[规格]** — 类型转变基础率（民 `0.05` / 经 `0.07` / 军 `0.04` / 情 `0.03`）与 `type_support_delta = 基础率 × 持续天数`。
+- `TypeTransitionLinkage.cs` **[规格]** — 类型转变基础率（民 `0.05` / 经 `0.07` / 军 `0.04` / 情 `0.03`）与 `type_support_delta = 基础率 × 持续 tick 数`。
 - `SideEffectQueue.cs` **[规格]** — **SideEffect, Queue** — 副作用队列，封顶 `15`。
 - `InterventionWindow.cs` / `LongWallStageNodes.cs` / `PreviewIntelLink.cs` / `PreviewProbabilityBand.cs` / `PreviewWindow.cs` / `PreviewTrigger.cs` / `HistoryForeshadowLink.cs` / `ForeshadowVsQuest.cs`（`PlayerChoice { Intervene, NotIntervene }`）**[规格][历史]** — 预兆/预告/干预窗口与伏笔-任务关联等规格模块，多为小型值类型与常量。
 

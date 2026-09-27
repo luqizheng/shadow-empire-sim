@@ -35,7 +35,7 @@ namespace ShadowEmpire.Sim
     /// </para>
     ///
     /// <code>
-    ///   事件落地 ──▶ Message ──▶ 按天投递 ──▶ IAgent.OnPerception
+    ///   事件落地 ──▶ Message ──▶ 按 tick 投递 ──▶ IAgent.OnPerception
     ///                     （相位 1 · 感知）
     ///                                              │
     ///                                              ▼
@@ -82,11 +82,11 @@ namespace ShadowEmpire.Sim
         public MessageBus Bus { get { return _bus; } }
 
         /// <summary>
-        /// 推进到指定天：先让到期计划落地（产生事件 + 消息），再跑双相位 tick。
+        /// 推进到指定 tick：先让到期计划落地（产生事件 + 消息），再跑双相位 tick。
         ///
         /// <para>
         /// 顺序很关键：<see cref="EventEngine.AdvanceTo"/> 落地的事件会立即入投递；
-        /// 若其延迟为 0（亲见 / 同城），同一天的相位 1 就能把它交到主体手上 ——
+        /// 若其延迟为 0（亲见 / 同城），同一 tick 的相位 1 就能把它交到主体手上 ——
         /// 这就是 S-D-01「势力层立刻知道」的机械形态。
         /// </para>
         /// </summary>
@@ -102,7 +102,7 @@ namespace ShadowEmpire.Sim
         ///
         /// <para>
         /// 相位 2 中主体通过 <see cref="EventEngine.SubmitResolution"/> 提交决议，
-        /// 该决议按 ADR-0008 变成计划态；它在未来的某天到期时落地成新事件，
+        /// 该决议按 ADR-0008 变成计划态；它在未来的某个 tick 到期时落地成新事件，
         /// 再经本循环回到相位 1 —— 闭环由此合上。
         /// </para>
         /// </summary>
@@ -121,7 +121,7 @@ namespace ShadowEmpire.Sim
                 var agent = ordered[i].Agent;
                 if (agent == null) continue;
 
-                // 先告知真实绝对天（ITickAwareAgent · 可选），再进入意图相位
+                // 先告知真实绝对 tick（ITickAwareAgent · 可选），再进入意图相位
                 var tickAware = agent as ITickAwareAgent;
                 if (tickAware != null) tickAware.OnTick(tick);
 
