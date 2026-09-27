@@ -6,8 +6,8 @@ namespace ShadowEmpire.Sim
     /// 封圣系数 k 三档枚举（R5-C 计划 §4.1 S-7 · 2026-09-22）。
     ///
     /// <para>
-    /// 三档 k 值映射 §16.5 封圣公式（见 <see cref="ImpactResolver"/> 的暗杀分支）
-    /// 的前置封圣系数，与 §十六 §16.5 公理口径一致：
+    /// 三档 k 值映射 §16.5 封圣公式（封圣参考实现已下沉宿主域层
+    /// <c>Nirvana.Core.Domain</c>）的前置封圣系数，与 §十六 §16.5 公理口径一致：
     /// </para>
     /// <list type="bullet">
     ///   <item><see cref="Low"/>  = 0.3  — 封圣效应弱化（保守场观）</item>
@@ -57,11 +57,10 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// <b>优先级：</b>
     /// 注入的 KConfig.Value 优先于 <see cref="TuningParams.FengShengK"/> fallback。
-    /// 注入路径：<c>SimRuntime → ImpactResolver</c>。
-    /// **⚠️ 2026-09-25 修订留痕**：原写 <c>SimRuntime → WorldTick → ImpactResolver</c>。
+    /// 注入路径：<c>SimRuntime → 判定接缝实现（宿主域层）</c>。
+    /// **⚠️ 2026-09-25 修订留痕**：原写 <c>SimRuntime → WorldTick → 判定接缝实现</c>。
     /// 判定接缝落地后 <c>WorldTick</c> **不再持有 kConfig、也不再构造 resolver**
-    /// （它自身对 k 零消费），故链路少一跳 —— 游戏层在装配
-    /// <c>new ImpactResolver(Tuning, kConfig)</c> 时注入，见
+    /// （它自身对 k 零消费），故链路少一跳 —— 游戏层在装配接缝实现时注入，见
     /// <c>IImpactResolver</c> 头注与 <c>WorldTick</c> 构造注释。
     /// </para>
     /// </summary>

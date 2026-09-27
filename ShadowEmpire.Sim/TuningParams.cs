@@ -4,7 +4,7 @@ namespace ShadowEmpire.Sim
     /// Tuning parameters per ADR-0002 D1.
     ///
     /// G1 stub field status (R-06 dead parameter audit):
-    ///   [LIVE]   - actively consumed by ImpactResolver / other sim paths
+    ///   [LIVE]   - actively consumed by sim paths（含宿主域层求解）
     ///   [DEAD]   - declared but no consumer; G2 either implement or remove
     ///   [PLACEHOLDER·R5] - numeric value pending R5-C calibration
     /// </summary>
@@ -18,14 +18,14 @@ namespace ShadowEmpire.Sim
         public float EthnicCoef_Homogeneous = 1.3f;
         public float EthnicCoef_Pluralist = 1.0f;
 
-        // ---- [LIVE] Resolver limits (consumed by ImpactResolver / WorldTick) ----
+        // ---- [LIVE] Resolver limits (consumed by 判定接缝实现 / WorldTick) ----
         public int MaxImpactsPerNationPerTick = 3;
         public float SameSourceDecay = 0.5f;
         public float StabilityCollapseThreshold = 20.0f;
 
         // ---- [LIVE] §15.3 派系力量模型（R5-C S-1/S-2 · 2026-09-22 port）----
         // R-06 死参数清算：这 5 项原先无消费点，本 port 让它们真正进入求解路径
-        // （FactionPowerModel.PositionWeight / ComputeFactionPower 的民意共振项）。
+        // （引擎侧 FactionPositionWeights.PositionWeight / 宿主域层 ComputeFactionPower 的民意共振项）。
         //
         //   成员影响力_i = 职位权重 × (个人声望 / 100) × 关系网度中心性^(1/2)
         //   民意共振（主战）= +好战度 × PublicOpinionCoef
@@ -45,7 +45,7 @@ namespace ShadowEmpire.Sim
         // §15.4 反应矩阵 · 体制原型调制系数（R5-C S-3 · 2026-09-22 port）
         //
         // 下沉理由（公理 1 / ADR-0002 D1）：这三个原型的调制系数此前**写死在
-        // ImpactResolver.GetAxisModulation 的代码常量里**，是 §六.2 三处镜像
+        // §15.4 参考实现的 GetAxisModulation 代码常量里**，是 §六.2 三处镜像
         // （文档 / node 复算 / C#）里唯一没有 JSON 权威源的一份。本 port 把它们
         // 搬进 tuning JSON。
         //

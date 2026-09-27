@@ -14,7 +14,7 @@ namespace ShadowEmpire.Sim
         ///
         /// <para>
         /// <b>2026-09-25 · 判定权交接（用户拍板「事件是否成功应由游戏层决定」）</b>：
-        /// 原实现内部硬编码 <c>new ImpactResolver(tuning, kConfig)</c>，游戏层换不掉
+        /// 原实现内部硬编码构造具体 resolver，游戏层换不掉
         /// 数值核算与成败判定。现改为**必须注入</b> <see cref="IImpactResolver"/> ——
         /// 引擎不再选实现、不再算成败；不注入 = 编译不过，而非静默退化。
         /// </para>
@@ -23,7 +23,7 @@ namespace ShadowEmpire.Sim
         /// <b>⚠️ R5-C S-7 接线点位移（留痕）</b>：原 <paramref name="kConfig"/> 参数
         /// **只为构造 resolver 而存在**（<see cref="WorldTick"/> 自身对 k 零消费），
         /// 故随本改动移出本类 —— 封圣 k 三档现在的注入点是调用方的
-        /// <c>new ImpactResolver(tuning, kConfig)</c>（见 <c>Nirvana.Server.SimRuntime</c>）。
+        /// 判定接缝实现（见 <c>Nirvana.Server.SimRuntime</c>）。
         /// 漏传 k 的症状与从前一致（k 落在 tuning 单点值上，H30 无法定位 k*），
         /// 只是位置从引擎内挪到了游戏层。
         /// </para>

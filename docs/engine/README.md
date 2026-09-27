@@ -10,7 +10,7 @@
 - 一套**投递与感知层**：事件落地后按渠道、延迟、保真度生成"消息副本"，按 tick 投递到各主体。
 - 一套**自治决策层**：主体只从投递获知世界，基于私有"感知账本"产生意图，走与玩家完全相同的决议管道。
 - 一套**条件系统**：以接口驱动的世界查询 + 路径式适配器 + 布尔组合器。
-- 一套**领域求解规格**：势力力量、传播、涟漪、共振、人物生成、剧本触发等以常量与纯函数形式提供的机制骨架。
+- 一套**接缝与数据形状**：`IImpactResolver` 等把判定权外置给宿主的契约。领域求解实现（势力力量、传播、涟漪、共振、人物生成、剧本触发等）**已随本轮「公共面纯化」迁出引擎**（见 [沿革与命名](#沿革与命名重要) 与 `docs/architecture/adr-0002-*.md`）。
 
 引擎**不认识**任何具体势力名、人名、地名或剧本数值；所有数据与判定策略由调用方注入。
 
@@ -79,11 +79,11 @@ tick.ResolveTick(impacts);
 
 ```
 ShadowEmpire.Sim.sln
-├── ShadowEmpire.Sim/        引擎本体（76 个 .cs，约 1.0 万行）
+├── ShadowEmpire.Sim/        引擎本体（40 个 .cs）
 │   ├── ShadowEmpire.Sim.csproj
 │   ├── ShadowEmpire.Sim.asmdef   Unity 宿主的程序集定义
 │   └── *.cs
-├── ShadowEmpire.Sim.Tests/  引擎测试（20 个测试文件，309 个 [Fact]/[Theory]）
+├── ShadowEmpire.Sim.Tests/  引擎测试（11 个 .cs 文件，含 1 个共用工具；149 个 [Fact]/[Theory]）
 │   ├── ShadowEmpire.Sim.Tests.csproj
 │   └── *.cs
 └── docs/engine/             引擎开发文档（本目录）
@@ -119,6 +119,6 @@ ShadowEmpire.Sim.sln
 
 ## 成熟度现状
 
-- **已闭环并落地测试**：事件三段管道、条件系统、投递/感知闭环、自治决策层、世界史与因果链、确定性随机、人物生成、势力力量/传播/涟漪/共振等规格模块。
-- **参考实现仍在引擎内、但判定权已可被宿主替换**：`ImpactResolver`（见 [seams.md](seams.md#iimpactresolver) 的"未决"说明）。
-- **登记待补（代码内明确标注）**：`ADR-0019` D4 的 `Partial` / `Retargeted` 两条目标撤回出口；`MessageBus` 的部分 D5/D6/D9/D10 能力（幕僚议程门槛、中断配额、事件 TTL、涟漪密度）；`ImpactResolver` 与领域求解文件是否整体下沉宿主层的结构迁移。
+- **已闭环并落地测试**：事件三段管道、条件系统、投递/感知闭环、自治决策层、世界史与因果链、确定性随机、名册/继位。
+- **已收口（ADR-0002）**：`IImpactResolver` 接缝与 `ImpactEvent` / `ImpactResult` 数据形状**留引擎**；其参考实现 `ImpactResolver` 与其余领域求解文件（势力力量、传播、涟漪、共振、人物生成、剧本等）**已整体迁出引擎**，落于 policy 宿主域层 `Nirvana.Core.Domain`（见 [seams.md](seams.md#iimpactresolver) 与 [architecture.md](architecture.md) §5）。
+- **登记待补（代码内明确标注）**：`ADR-0019` D4 的 `Partial` / `Retargeted` 两条目标撤回出口；`MessageBus` 的部分 D5/D6/D9/D10 能力（幕僚议程门槛、中断配额、事件 TTL、涟漪密度）。

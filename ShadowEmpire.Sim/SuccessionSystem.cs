@@ -680,7 +680,7 @@ namespace ShadowEmpire.Sim
             var w = _config.Authority;
 
             float positionWeight = fromCadre && card.Position.HasValue
-                ? FactionPowerModel.PositionWeight(card.Position.Value, _tuning)
+                ? FactionPositionWeights.PositionWeight(card.Position.Value, _tuning)
                 : _config.ActiveBasePosition;
 
             float edgeSum = 0f;

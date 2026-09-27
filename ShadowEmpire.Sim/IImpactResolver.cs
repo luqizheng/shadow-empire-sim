@@ -7,8 +7,7 @@ namespace ShadowEmpire.Sim
     /// <b>为什么存在这条接缝（用户 2026-09-25 拍板）</b>：
     /// 用户裁定「**事件是否成功，应该由实际游戏层决定，因为数值核算应该有真正的
     /// 游戏实现机制决定**」。此前 <see cref="WorldTick"/> 内部是
-    /// <c>_resolver = new ImpactResolver(tuning, kConfig)</c> —— **硬编码构造，
-    /// 游戏层无法替换**，判定权事实上被引擎占住。
+    /// 硬编码构造具体实现 —— **游戏层无法替换**，判定权事实上被引擎占住。
     /// </para>
     ///
     /// <para>
@@ -25,22 +24,17 @@ namespace ShadowEmpire.Sim
     /// <b>纪律</b>：
     /// </para>
     /// <list type="number">
-    ///   <item>引擎侧的编排代码（<see cref="WorldTick"/> 等）**不得 <c>new</c> 任何具体实现**
-    ///         —— 一律由调用方注入。这是本接缝可被 CI grep 检查的形态：
-    ///         <c>rg "new ImpactResolver\(" sim/ShadowEmpire.Sim/WorldTick.cs</c> 必须 0 命中。</item>
+    ///   <item>引擎侧的编排代码（<see cref="WorldTick"/> 等）**不得构造任何具体实现**
+    ///         —— 一律由调用方注入。这是本接缝可被 CI grep 检查的形态。</item>
     ///   <item>引擎**不提供默认实现**：不注入 = 编译不过，而不是静默退化到引擎自己的算法。</item>
-    ///   <item><see cref="ImpactResolver"/> 目前仍留在引擎程序集内，它是
-    ///         <b>引擎内的参考实现</b>（承 ADR-0003 D1.1 现行判据），
-    ///         其下沉到游戏层属**结构迁移批次**（未决 · 见下方"未决"）。</item>
     /// </list>
     ///
     /// <para>
-    /// <b>⚠️ 未决（登记待裁）</b>：<see cref="ImpactResolver"/> 与其余领域求解文件
-    /// （<c>FactionPowerModel</c> / <c>PropagationEngine</c> / <c>ReactionMatrix</c> /
-    /// <c>PersonGenerator</c> 等）是否整体下沉到游戏层。三方口径目前冲突：
-    /// <c>control-manifest §二</c>（引擎 = 纯机制）vs <c>architecture.md §四.3</c>
-    /// （L3 领域求解层在 sim 内）vs <c>ADR-0003 D1.1</c>（判据是"有无专有名"）。
-    /// 本接缝**不改变任一口径**，只把"判定权可换人"这件事在代码上做实。
+    /// <b>✅ 已收口（2026-09-27 · 承 ADR-0002）</b>：本接缝的参考实现与其余领域求解
+    /// 文件已**整体下沉**到宿主域层 <c>Nirvana.Core.Domain</c>
+    /// （落点 <c>policy/sim/Nirvana.Core/Domain/</c>）。收口凭据 =
+    /// <c>aaa/docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md</c>。
+    /// 引擎侧只保留本接缝与 <see cref="ImpactEvent"/> / <see cref="ImpactResult"/> 数据形状。
     /// </para>
     /// </summary>
     public interface IImpactResolver

@@ -313,8 +313,8 @@ namespace ShadowEmpire.Sim
 
             order.Sort((x, y) =>
             {
-                float wx = FactionPowerModel.PositionWeight(cadrePositions[x], tuning);
-                float wy = FactionPowerModel.PositionWeight(cadrePositions[y], tuning);
+                float wx = FactionPositionWeights.PositionWeight(cadrePositions[x], tuning);
+                float wy = FactionPositionWeights.PositionWeight(cadrePositions[y], tuning);
                 if (wx != wy) return wy.CompareTo(wx);   // 权重降序
                 return string.CompareOrdinal(cadreIds[x], cadreIds[y]);   // 同权重 id 升序
             });

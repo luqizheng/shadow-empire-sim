@@ -108,13 +108,13 @@ public class ImpactEvent
 }
 ```
 
-`ImpactResult` 字段（[ImpactResolver.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactResolver.cs#L20-L51)）：`NationName` / `PrevHawk` / `NewHawk` / `PrevDove` / `NewDove` / `PhysicalLoss` / `VacHawkGain` / `VacDoveGain` / `FengSheng` / `FengShengTriggered` / `DeltaHawk` / `DeltaDove` / `PrevTendency` / `NewTendency` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
+`ImpactResult` 字段（[ImpactTypes.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactTypes.cs)）：`NationName` / `PrevHawk` / `NewHawk` / `PrevDove` / `NewDove` / `PhysicalLoss` / `VacHawkGain` / `VacDoveGain` / `FengSheng` / `FengShengTriggered` / `DeltaHawk` / `DeltaDove` / `PrevTendency` / `NewTendency` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
 
 `ImpactType` 现有 10 个枚举值（[Enums.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/Enums.cs#L29-L46)）：`Assassination` / `Defection` / `Coup` / `SovereigntyTransfer` / `FamilyCoup` / `CentralPurge` / `ExternalPressure` / `FakeNews` / `MilitaryManeuver` / `EconomicDependence`。**新增类型 = 新增枚举值 + 宿主的 resolver 分支**，引擎侧不改代码。
 
-> **引擎内的参考实现**：`ImpactResolver`（[ImpactResolver.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactResolver.cs)）。它是"引擎自带的一份参考实现"，**不是默认值**——`WorldTick` 构造不注入就抛错。
+> **参考实现已下沉宿主（✅ 已收口 · ADR-0002）**：`ImpactResolver` 的参考实现与其余领域求解文件（`FactionPowerModel` / `PropagationEngine` / `ReactionMatrix` / `PersonGenerator` 等）**已整体迁出引擎**，落于 policy 宿主域层 `Nirvana.Core.Domain`（`policy/sim/Nirvana.Core/Domain/`；因 policy engine pin 陈旧，迁入源码**暂不接入编译**）。引擎侧**只保留本接缝与 `ImpactEvent` / `ImpactResult` 数据形状**（[ImpactTypes.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ImpactTypes.cs)）；`WorldTick` 构造不注入仍抛错。
 >
-> ⚠️ **未决**：`ImpactResolver` 与其余领域求解文件（`FactionPowerModel` / `PropagationEngine` / `ReactionMatrix` / `PersonGenerator` 等）是否整体下沉到宿主层，三方口径目前冲突（`control-manifest §二` "引擎 = 纯机制" vs `architecture.md §四.3` "L3 领域求解层在 sim 内" vs `ADR-0003 D1.1` "判据是有无专有名"）。本接缝**不改变任一口径**，只把"判定权可换人"在代码上做实。
+> 收口凭据 = `aaa/docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md`（引擎公共面冻结）。此前"三方口径冲突"（`control-manifest §二` "引擎 = 纯机制" vs `architecture.md §四.3` "L3 领域求解层在 sim 内" vs `ADR-0003 D1.1` "判据是有无专有名"）随之收口为「引擎 = 纯机制」；历史决议记录予以保留（见 ADR-0002 §Related）。
 
 ### `ITargetStateProvider`
 
@@ -448,7 +448,7 @@ TuningParams tuning = JsonLoader.LoadTuning(paths.TuningPath);
 var history = new WorldHistory();
 
 // ---- 4. 接缝实现（宿主提供）----
-IImpactResolver      resolver   = /* 宿主的实现，或引擎参考实现 ImpactResolver */;
+IImpactResolver      resolver   = /* 宿主的实现（参考实现已迁至宿主域层 Nirvana.Core.Domain，引擎侧不再提供）*/;
 ITargetStateProvider targetState= /* 宿主：谁死了 / 谁走了 */;
 IMessageRouting      routing    = /* 宿主：渠道由地理与技术条件决定 */;
 IEntityRegistry      entities   = new EntityRegistry();      // 可选
@@ -547,7 +547,7 @@ Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 
 | 项 | 状态 | 位置 |
 |---|---|---|
-| `ImpactResolver` 及领域求解文件是否整体下沉到宿主 | **未决**（三方口径冲突） | [§2.2](#iimpactresolver) |
+| `ImpactResolver` 及领域求解文件是否整体下沉到宿主 | **已收口（ADR-0002）**：参考实现与领域求解文件已迁往宿主域层 `Nirvana.Core.Domain`，引擎只留接缝与数据形状 | [§2.2](#iimpactresolver) |
 | ADR-0019 D4 的 `Partial` / `Retargeted` 出口 | **未实现**（当前只有 Aborted / 继续） | [§2.3](#itargetstateprovider) |
 | 地理距离项 `(1 + distCoef × 距离)` | **未接线**（缺 seed 里的城市实体；距离表本身已存在） | `MessageDelivery.cs` 头注 |
 | `fidelity.<listenerId>` 抽样域 | **未实现**（当前为确定性查表） | [time-and-determinism.md §6](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) |

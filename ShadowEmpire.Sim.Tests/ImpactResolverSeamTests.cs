@@ -184,26 +184,5 @@ namespace ShadowEmpire.Sim.Tests
 
             Assert.Equal("resolver", ex.ParamName);
         }
-
-        // ====================================================================
-        // S5 · 引擎自带的参考实现仍满足契约（可被游戏层换掉，但今天仍可用）
-        // ====================================================================
-
-        [Fact]
-        public void S5_EngineReferenceImplementationStillSatisfiesTheContract()
-        {
-            IImpactResolver reference = new ImpactResolver(new TuningParams());
-            var world = BuildWorld(hawk: 55f, dove: 45f);
-            var tick = new WorldTick(world, new TuningParams(), reference);
-
-            var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
-
-            var r = Assert.Single(results);
-            Assert.Equal("beiming", r.NationName);
-
-            // 参考实现若不可用，KConfig 注入点（R5-C S-7）随之失效 —— 一并守护
-            IImpactResolver withK = new ImpactResolver(new TuningParams(), new KConfig(KBracket.Low, 0.3f));
-            Assert.NotNull(withK);
-        }
     }
 }

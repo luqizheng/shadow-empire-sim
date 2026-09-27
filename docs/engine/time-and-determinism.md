@@ -319,7 +319,7 @@ listener.Agent.OnPerception(new PerceptionEvent { ... });            // ← 后
 | 依赖 `Dictionary` / `HashSet` 枚举序做**有序**处理 | 人工审查（候选必须先 `Sort` 或先按显式键收集） | 破坏 D-4 |
 | `string.Compare`（非 Ordinal）参与排序 | `rg "string\.Compare\(" ShadowEmpire.Sim` 人工审查 | 区域设置漂移 |
 | 投递延迟的解析式（`decay^(t−t_m)` 等） | 人工审查 | ADR-0006 D3：一律查表 |
-| `Math.Pow` 用于**tick/锚点**计算 | `rg "Math\.Pow" ShadowEmpire.Sim` 人工审查 | ADR-0001 D4 禁超越函数（注：`PropagationEngine.DistanceDecay` 的距离衰减是**模块公式**，属允许范围） |
+| `Math.Pow` 用于**tick/锚点**计算 | `rg "Math\.Pow" ShadowEmpire.Sim` 人工审查 | ADR-0001 D4 禁超越函数（注：`PropagationEngine.DistanceDecay` 的距离衰减曾属引擎内允许的**模块公式**；该模块**已迁出引擎**——现属宿主域层 `Nirvana.Core.Domain`，暂不接入编译，见 ADR-0002——故引擎侧不再有此例外） |
 | `new ImpactResolver(` 在编排代码内 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 | 接缝纪律，见 [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) |
 
 ---
@@ -361,6 +361,6 @@ listener.Agent.OnPerception(new PerceptionEvent { ... });            // ← 后
 | `WorldHistory` 的内存增长 | 无裁剪 | append-only 是刻意的；长局的内存策略由宿主决定，引擎不提供 `Clear` |
 | 地理距离项 | **未实现** | ADR-0006 D3 公式第二项 `(1 + distCoef × 距离)` 未接线；缺的是 seed 里的**城市实体**（城名 + 大区），距离表本身已存在 |
 | `fidelity.<listenerId>` 抽样域 | **未实现** | 当前保真度 = 基准 × 档位乘子，为确定性查表，非抽样 |
-| 无界增殖三闸 / 事件 TTL | **未实现** | D9 未落地，当前依赖 `MaxPendingPerFaction = 30` 与密度配额模块（见 [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) G3） |
+| 无界增殖三闸 / 事件 TTL | **未实现** | D9 未落地，当前依赖 `MaxPendingPerFaction = 30`；原密度配额模块已随领域层**迁出引擎**（见 [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) §5 与 ADR-0002） |
 
 > 沿革说明：源码注释中出现的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` / `§十五.x` 等编号，是**外部档案**的引用，多数不在本仓库内。引用它们的注释在本文中都被翻译为**自述机制**；不要假设读者持有那些档案（见 [README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) 的"沿革与命名"）。

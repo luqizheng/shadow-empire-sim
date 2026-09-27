@@ -250,7 +250,7 @@ namespace ShadowEmpire.Sim
             return e;
         }
 
-        /// <summary>取出所有 Primary 目标（供 ImpactResolver 使用）。</summary>
+        /// <summary>取出所有 Primary 目标（供判定接缝实现使用）。</summary>
         public List<TargetRef> PrimaryTargets()
         {
             var list = new List<TargetRef>();

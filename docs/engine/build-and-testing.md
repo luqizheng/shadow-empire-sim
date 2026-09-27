@@ -52,8 +52,8 @@ ShadowEmpire.Sim.sln
 
 | 位置 | 内容 |
 |---|---|
-| `ShadowEmpire.Sim/*.cs` | 引擎全部源码（76 个 `.cs` / 约 1.0 万行） |
-| `ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（22 个 `.cs`，其中 2 个是共用工具） |
+| `ShadowEmpire.Sim/*.cs` | 引擎全部源码（40 个 `.cs`） |
+| `ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（11 个 `.cs`，其中 1 个是共用工具） |
 | `ShadowEmpire.Sim.asmdef` | Unity 宿主的程序集定义（`noEngineReferences: true`） |
 | **宿主侧（本仓库外）** `game/NeoHarbor.Game/*.cs` + `*.json` | 宿主与**游戏数据**（`autonomy.json` / `chiefs.json` 等） |
 
@@ -120,10 +120,12 @@ dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 | 项目 | 测试文件 | `[Fact]`/`[Theory]` 数 |
 |---|---|---|
-| `ShadowEmpire.Sim.Tests` | 22（含 2 个共用工具文件，0 用例） | **309** |
+| `ShadowEmpire.Sim.Tests` | 11（含 1 个共用工具文件，0 用例） | **149** |
 | `NeoHarbor.Game.Tests` | 3 | — |
 
-`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数 ≥ 309**。
+`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数 ≥ 149**。
+
+> **本轮变更**：13 个领域规格测试（`v054_v060_ModuleTests` / `v054_v060_ChainIntegrationTests` / `PropagationEngineTests` / `ScriptLibraryTests` / `SemiColonialIndexTests` / `PersonGeneratorTests` / `D11SandboxScenariosTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `R6_Harness_Test` / `R7_Harness_Test` / `R8_Harness_Test` / `TestRunHarness`）已随「公共面纯化」迁往 `policy/sim/Nirvana.Tests/Domain/`（因 policy engine pin 陈旧**暂不接入编译**）。引擎测试数由 **361**（360 通过 + 1 跳过）降为 **149**（全通过）；下表「覆盖地图」已删去对应领域测试行。
 
 ### 5.2 两套测试的分工（硬纪律）
 
@@ -186,20 +188,15 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 `SameDayOrderingTests.cs` | 同一 tick 到期计划的四级稳定序 + `Tiebreak` 可复现
 `CompositeTargetTests.cs` | 复合目标（一对关系）的表达与撤回对称性
 `TargetRetractionTests.cs` | `RetractionTrigger` 五档 → 自动撤回 / 玩家选择两条路径
-`ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人）
+`ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人；用脚本化 resolver，不依赖已迁出的参考实现）
 `PerceptionDecisionBridgeTests.cs` | 双相位 tick：投递 → 感知 → 决议 的闭环
 `AutonomousDecisionTests.cs` | `AutonomousFactionAgent` 固定优先级、冷却、在途去重、分域流
-`PropagationEngineTests.cs` | 传播率 / 距离衰减 / 密度配额 / 开智度
-`FactionDissensionTests.cs` | 派系分歧触发器、凝聚力、少壮派比例
 `FactionEmergenceTests.cs` | 派系涌现 / 精英动力
-`CanguLeaguePowerModelTests.cs` | 多极列强力量模型、反制概率 clamp
-`PersonGeneratorTests.cs` | 人物生成器（分域流、可复现）
-`ScriptLibraryTests.cs` | 剧本库节点数 / 触发条件 / 玩家决策空间下限
-`D11SandboxScenariosTests.cs` | 沙盒场景（漏报可见 / P1 信息残缺）
-`SemiColonialIndexTests.cs` | 半殖民指数加权与触发阈值
-`v054_v060_ModuleTests.cs` / `v054_v060_ChainIntegrationTests.cs` | 版本化模块规格与链式集成
-`R6_Harness_Test.cs` / `R7_...` / `R8_...` | 跑场约束（批次化验收清单）
-`TestRunHarness.cs` / `TestTargetStates.cs` | 共用工具（0 用例）
+`NpcRosterTests.cs` | Npc 名册与 `FactionPosition` 职位（`FactionPosition.cs`）
+`SuccessionSystemTests.cs` | 继位链（`SuccessionSystem`）
+`TestTargetStates.cs` | 共用工具（替身接缝，0 用例）
+
+> 原领域规格测试行（`PropagationEngineTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `PersonGeneratorTests` / `ScriptLibraryTests` / `D11SandboxScenariosTests` / `SemiColonialIndexTests` / `v054_v060_*` / `R6`–`R8` / `TestRunHarness`）已随领域层**迁出引擎**，见 [§5.1](#51-规模与基线)。
 
 ---
 
@@ -294,22 +291,24 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 ### 7.1 新增一个规格模块（常量 + 纯函数）
 
-引擎的"规格模块"是**静态类 + `const` + 静态纯函数**的形态（如 `PropagationEngine` / `EventDensityCap` / `CanguLeaguePowerModel`）。新增步骤：
+引擎的"规格模块"是**静态类 + `const` + 静态纯函数**的形态（引擎保留面内的静态纯函数模块，如 `ConditionCombinators` / `PathCondition`）。新增步骤：
 
 1. 建 `ShadowEmpire.Sim/<Name>.cs`，`public static class`。
 2. 数值一律 `public const`（或走 `TuningParams` 注入），**不写死在函数体里**。
 3. 函数为**纯函数**：不消耗 PRNG、不改入参、同输入同输出。
 4. 头注按既有模板：**§来源 / 拍板结论 / 关键公式 / `[LIVE]`/`[PLACEHOLDER]` 标注**。
 5. 配一个 `<Name>Tests.cs`（不读文件）。
-6. 在 [architecture.md §3 G](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) 补一行模块简介。
+6. 在 [architecture.md §3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) 对应分层下补一行模块简介。
+
+> **注意**：这些规格模块**只应含机制**。含《暗流涅槃》专有名、领域公式或历史内容的模块**不得**进引擎——本轮已把此类领域求解模块（传播 / 力量 / 涟漪 / 共振 / 人物 / 剧本等）整体迁出，见 [§5.1](#51-规模与基线) 与 `docs/architecture/adr-0002-*.md`。
 
 ### 7.2 新增一个领域求解模块
 
-会消费 `NationState` 或产出 `ImpactResult` 的模块（如 `ImpactResolver` / `FactionPowerModel`）：
+会消费 `NationState` 或产出 `ImpactResult` 的模块：
 
 - 若它对应"一次动作的成败判定"，**优先做成 `IImpactResolver` 的实现放在宿主侧**，而不是加进引擎。
-- 若确需留引擎，必须回答 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 的"未决"问题：它是否含专有名词？是否有 `control-manifest §二` 意义上的"游戏内容"？
-- 引擎侧求解模块**不得**出现具体势力名 / 人名 / 剧本数值。
+- **领域求解层已整体下沉宿主域层**（`Nirvana.Core.Domain`，见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 与 `docs/architecture/adr-0002-*.md`）：新的领域求解应落宿主域层，**不要**再加进引擎。
+- 引擎侧**不得**出现具体势力名 / 人名 / 剧本数值（承 csproj 头注硬约束）。
 
 ### 7.3 新增一个枚举值
 
@@ -321,7 +320,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 | **修改/删除/重排**枚举值 | **破坏性**。JSON 反序列化按名字，但若有按序数存的存档或测试，会静默错位 |
 | **改枚举的数值**（如把 `Direct` 从 0 改成 1） | **禁止** |
 
-**注意 `switch` 的静默降级**：`PropagationEngine.GetTypeWeight` 等的 `default` 返回 `0f`，新增类型不会报错但权重为 0。新增枚举值后**逐一检查消费点**。
+**注意 `switch` 的静默降级**：引擎内部分 `switch` 的 `default` 返回 `0f`（中性权重）而非抛错，新增枚举值不会报错但静默走默认分支。新增枚举值后**逐一检查消费点**。
 
 ### 7.4 新增一个数据驱动项
 
@@ -409,7 +408,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 | **文档** | `docs/engine/` 五册 | 随包发布或托管；确保不含宿主 GDD 内容 |
 | **XML 文档注释** | 已抑制 `CS1591`（`NoWarn`） | 若要生成 API 文档，移除 `NoWarn` 并补齐注释 |
 | **外部档案引用** | 注释中大量 `ADR-xxxx` / `control-manifest` / `§十五.x` | 这些是**外部档案**，多数不在仓库内。发布前要么一并发布，要么把注释里对档案的依赖改为自述（本文档集已按此原则撰写） |
-| **`ImpactResolver` 等含专有语义的类** | 仍在引擎程序集内，属未决 | 见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver)：这是发布前的**最大争议点** |
+| **`ImpactResolver` 等含专有语义的类** | **已迁出**（ADR-0002）：引擎程序集内只留接缝 `IImpactResolver` 与 `ImpactEvent`/`ImpactResult` 数据形状 | 见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 与 `docs/architecture/adr-0002-*.md` |
 | **目标框架** | `net8.0` + `LangVersion=9` | 若受众仅用现代 .NET，可评估放宽；但**先改文档理由再改属性**（承 ADR-0003 D2 纪律） |
 | **版本号 / 打包** | 无 | 加 `Version` / `PackageId` / `GeneratePackageOnBuild` 或走源码发布 |
 | **许可证** | 无 | 需明确 |
@@ -418,7 +417,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 
 ```powershell
 dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration Release
-# 期望：Failed: 0, Passed: >= 309
+# 期望：Failed: 0, Passed: >= 149
 
 # 并且：把宿主数据目录移走后重跑，仍须全绿 —— 见 §5.3
 ```
@@ -430,7 +429,7 @@ dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration
 | 文档 | 内容 |
 |---|---|
 | [README.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
-| [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) | 分层图、依赖铁律、A–H 模块手册、调用关系、陈旧标注 |
+| [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) | 分层图、依赖铁律、A–I 模块手册、调用关系、沿革与陈旧标注 |
 | [time-and-determinism.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) | 单一时间基元 tick、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
 | [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) | 8 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
 | **build-and-testing.md**（本文） | 环境、结构、编译约束、命令、测试体系与判据、二次开发指南、边界检查、发布准备 |
