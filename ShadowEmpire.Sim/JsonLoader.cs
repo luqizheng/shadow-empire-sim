@@ -163,6 +163,7 @@ namespace ShadowEmpire.Sim
                 PosWeight_Leader = (float)GetDouble(t, "posWeightLeader", 3.0),
                 PosWeight_MilitaryLeader = (float)GetDouble(t, "posWeightMilitaryLeader", 2.0),
                 PosWeight_AssociationMember = (float)GetDouble(t, "posWeightAssociationMember", 1.5),
+                PosWeight_Liaison = (float)GetDouble(t, "posWeightLiaison", 1.0),
                 PosWeight_Staff = (float)GetDouble(t, "posWeightStaff", 0.8),
                 PublicOpinionCoef = (float)GetDouble(t, "publicOpinionCoef", 0.4),
 

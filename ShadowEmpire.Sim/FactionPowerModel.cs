@@ -179,8 +179,15 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// §15.3 职位权重表（领袖 3.0 / 军权者 2.0 / 协会要员 1.5 / 幕僚 0.8 · [PLACEHOLDER·R5]）。
+        /// §15.3 职位权重表（领袖 3.0 / 军权者 2.0 / 协会要员 1.5 / 外围联络 1.0 / 幕僚 0.8 ·
+        /// [PLACEHOLDER·R5]）。
         /// 数值由 <see cref="TuningParams"/> 注入（ADR-0002 D1 · R-06 死参数转 LIVE）。
+        ///
+        /// <para>
+        /// <see cref="FactionPosition.Liaison"/>（外围联络 · 1.0）是 2026-09-27 补入的第 5 档：
+        /// #34 R1 的干部层职位表与 #36 F2 的候选池 `authority` 都用到它，此前只存在于设计文档
+        /// （faction-ledger R2 / succession-vacuum F2）。
+        /// </para>
         /// </summary>
         public static float PositionWeight(FactionPosition position, TuningParams tuning)
         {
@@ -190,6 +197,7 @@ namespace ShadowEmpire.Sim
                 FactionPosition.Leader => tuning.PosWeight_Leader,
                 FactionPosition.MilitaryLeader => tuning.PosWeight_MilitaryLeader,
                 FactionPosition.AssociationMember => tuning.PosWeight_AssociationMember,
+                FactionPosition.Liaison => tuning.PosWeight_Liaison,
                 FactionPosition.Staff => tuning.PosWeight_Staff,
                 _ => throw new ArgumentOutOfRangeException(nameof(position)),
             };
@@ -211,20 +219,26 @@ namespace ShadowEmpire.Sim
         }
     }
 
-    /// <summary>§15.3 职位权重档（决策权重的四个档位）。</summary>
+    /// <summary>§15.3 职位权重档（决策权重的五个档位）。</summary>
     public enum FactionPosition
     {
-        /// <summary>领袖（权重 3.0）。</summary>
+        /// <summary>领袖（权重 3.0）。#34 / #36 的「权力位」。</summary>
         Leader = 0,
 
-        /// <summary>军权者（权重 2.0）。</summary>
+        /// <summary>军权者（权重 2.0）。打手头子。</summary>
         MilitaryLeader = 1,
 
-        /// <summary>协会要员（权重 1.5）。</summary>
+        /// <summary>协会要员（权重 1.5）。财务 / 联络。</summary>
         AssociationMember = 2,
 
-        /// <summary>幕僚（权重 0.8）。</summary>
+        /// <summary>幕僚（权重 0.8）。军师。</summary>
         Staff = 3,
+
+        /// <summary>
+        /// 外围联络（权重 1.0）。2026-09-27 补入（#34 R1 干部层职位表 / #36 F2 的
+        /// `position_weight` 表）；追加在末尾，不改变既有成员的值。
+        /// </summary>
+        Liaison = 4,
     }
 
     /// <summary>

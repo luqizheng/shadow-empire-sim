@@ -32,6 +32,7 @@ namespace ShadowEmpire.Sim
         public float PosWeight_Leader = 3.0f;
         public float PosWeight_MilitaryLeader = 2.0f;
         public float PosWeight_AssociationMember = 1.5f;
+        public float PosWeight_Liaison = 1.0f;
         public float PosWeight_Staff = 0.8f;
         public float PublicOpinionCoef = 0.4f;
 
