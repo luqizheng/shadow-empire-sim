@@ -103,8 +103,8 @@ ShadowEmpire.Sim.sln
 | 计划态 | `PendingOccurrence` | 决议的持有可能态；可撤销、可挂起、可被取代 |
 | 已发生事件 | `OccurredEvent` | 落地事实；append-only，不可撤 |
 | 消息 | `Message` | 一条事件抵达**某一个**听众的副本；TArrive/Fidelity 独立 |
-| 主体 | `IAgent` | 决策单元（引擎/势力/集团/NPC 四层） |
-| 感知账本 | `PerceptionLedger` | 主体的私有记忆：记仇/计策模式/威胁 |
+| 主体 | `IAgent` | 决策单元（最小集：`Id / Catalog / RngStream / OnPerception / TickIntent`） |
+| 感知账本 | ~~`PerceptionLedger`~~（已下沉至 policy 项目 [`Nirvana.Core/Domain/PerceptionLedger.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/PerceptionLedger.cs)） | 主体的私有记忆：记仇/计策模式/威胁 |
 | 接缝 | seam | 引擎与宿主之间的接口契约；宿主实现，引擎注入 |
 | 世界史 | `WorldHistory` | append-only 的因果节点 + 投递台账 |
 

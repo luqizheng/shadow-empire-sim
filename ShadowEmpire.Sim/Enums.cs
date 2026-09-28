@@ -72,9 +72,9 @@ namespace ShadowEmpire.Sim
     /// <b>为什么是 5 档而不是裸 int</b>：用户 2026-XX 评审指出现有 int 字段
     /// 在测试里被填成 0 和 5、文档没规定档位，等价于"可调但不可信"。
     /// 收敛到 5 档枚举让引擎对"什么算更优先"有共同语言，
-    /// 也让 <see cref="AutonomousFactionAgent"/> 的固定优先级评估
-    /// （Retaliate &gt; CounterScheme &gt; FormAlliance）能直接说
-    /// 「Critical / High / Medium」，不需要记魔法数字。
+    /// 也让宿主层自治主体（已下沉至 policy 项目
+    /// <c>Nirvana.Core/Domain/AutonomousFactionAgent.cs</c>）的固定优先级评估
+    /// 能直接说「Critical / High / Medium」，不需要记魔法数字。
     /// </para>
     ///
     /// <para>

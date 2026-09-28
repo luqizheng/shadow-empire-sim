@@ -111,7 +111,7 @@ AdvanceTo(tick)
 
 - **① 先于 ②**：`AdvanceTo` 落地的事件会立即入投递；若其延迟为 0，**同一 tick 的相位 1 就能把它送到主体手上**。这正是"势力层立刻知道"（S-D-01）的机械形态。若先跑相位 1，零延迟消息要等下一个 tick。
 - **相位 1 先于相位 2**：主体在本 tick 的决策必须基于本 tick 已送达的全部消息；否则同一 tick 内"知道"与"反应"的先后会取决于遍历顺序。
-- **`OnTick` 先于 `TickIntent`**：`AutonomousFactionAgent` 用 `_nowTick` 做冷却判定与账本衰减，若 `TickIntent` 先跑，它拿到的是上一次的 tick 号（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L114-L117)）。
+- **`OnTick` 先于 `TickIntent`**：自治主体用 `ITickAwareAgent.OnTick(tick)` 把"当前 tick"先告知，再用 `IAgent.TickIntent(tick)` 决策。具体主体实现（`AutonomousFactionAgent`）已迁至 policy 项目 [`Nirvana.Core/Domain/AutonomousFactionAgent.cs`](file:///d:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomousFactionAgent.cs)；sim 引擎侧仅保留 `IAgent` / `ITickAwareAgent` 契约。
 - **每个 `EventEngine` 只装配一个 `PerceptionDecisionLoop`**：构造时会把 `OnEventOccurred += Publish` 挂上；重复装配会重复入队，由 `WorldHistory.RecordMessage` 的重复键检查抛错拦下（[PerceptionDecisionLoop.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/PerceptionDecisionLoop.cs#L60-L66)）。
 
 ### 1.6 检查锚点：间隔内偏移，不是历法日号
@@ -222,7 +222,7 @@ int baseDelay = rng.NextInt(rule.DelayMinTicks, rule.DelayMaxTicks + 1);
 
 | 域名 | 产地 | 用途 | 持久性要求 |
 |---|---|---|---|
-| `agent.<factionId>` | [AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L96) | 自治势力的开火概率抽样 | 构造时创建，随主体存活 |
+| `agent.<factionId>` | [Nirvana.Core/Domain/AutonomousFactionAgent.cs](file:///d:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomousFactionAgent.cs)（2026-XX 迁出） | 自治势力的开火概率抽样 | 构造时创建，随主体存活 |
 | `deliver.<listenerId>` | [MessageBus.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/MessageBus.cs#L223-L232) | 投递延迟抖动 | **必须持久**：字典缓存，首次访问时创建 |
 | `tiebreak.<pendingId>` | [EventEngine.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/EventEngine.cs#L360-L363) | 同一 tick 到期计划的排序键 | 每域只取一次（pendingId 单调不复用） |
 | `world.bootstrap` | 装配层（宿主/生成器） | 世界初始化抽样 | 由装配层持有 |
@@ -266,9 +266,9 @@ return a.EventId.CompareTo(b.EventId);
 
 键 = **`listenerId` 字符串序（`Ordinal`）**（[MessageBus.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/MessageBus.cs#L136-L141)）。`Publish` 的入队迭代也走同一序。
 
-#### ④ 自治主体的候选评估 —— `AutonomousFactionAgent.Evaluate`
+#### ④ 自治主体的候选评估 —— `Nirvana.Core.Domain.AutonomousFactionAgent.Evaluate`
 
-键 = **强度降序 → 对方 id 序 → 计策族序**（[AutonomousFactionAgent.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/AutonomousFactionAgent.cs#L184-L192)）：
+键 = **强度降序 → 对方 id 序 → 计策族序**（[Nirvana.Core.Domain/AutonomousFactionAgent.cs](file:///d:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomousFactionAgent.cs)）：
 
 ```csharp
 candidates.Sort((a, b) => {
@@ -280,9 +280,11 @@ candidates.Sort((a, b) => {
 });
 ```
 
-注释明写"**禁依赖字典枚举序**"——因为候选来自 `PerceptionLedger` 的内部字典，不排序就直接遍历会依赖 `Dictionary` 的枚举顺序。
+注释明写"**禁依赖字典枚举序**"——因为候选来自 `PerceptionLedger` 的内部字典（已迁至 policy 项目），不排序就直接遍历会依赖 `Dictionary` 的枚举顺序。
 
 **排序必须用 `string.CompareOrdinal`，不能用 `string.Compare`（默认 CurrentCulture）**，否则结果随宿主机的区域设置漂移。
+
+> **2026-XX 评审**：本段落的全部机制（候选评估排序 + `CompareOrdinal` 纪律）已随 `AutonomousFactionAgent` / `PerceptionLedger` 迁至 policy 项目。sim 引擎侧不再持有自治主体实现，仅保留 `IAgent` / `ITickAwareAgent` 最小契约；自治主体的具体策略（`Retaliate` / `CounterScheme` / `FormAlliance`）由宿主实现决定。
 
 ### 3.5 append-only 世界史与投影
 

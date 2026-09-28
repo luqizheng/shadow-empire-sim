@@ -3,6 +3,8 @@
 > 本文是 `ShadowEmpire.Sim` 引擎开发文档集的第四册。
 > 阅读顺序：[README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) → **本文** → [测试、构建与二次开发](file:///d:/kudi-project/shadow-empire-sim/docs/engine/build-and-testing.md)。
 
+> **2026-XX 评审**：本册中的 `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` / `KConfig` 已**整体迁出**到 policy 项目 [`Nirvana.Core/Domain/`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/)。本文保留**接缝契约定义**作为历史参考与跨项目沟通的依据；具体实现/数值已不在 sim 引擎内维护。
+
 ---
 
 ## 0. 什么是"接缝"

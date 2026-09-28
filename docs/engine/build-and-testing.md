@@ -120,12 +120,12 @@ dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 | 项目 | 测试文件 | `[Fact]`/`[Theory]` 数 |
 |---|---|---|
-| `ShadowEmpire.Sim.Tests` | 11（含 1 个共用工具文件，0 用例） | **149** |
+| `ShadowEmpire.Sim.Tests` | 7（含 1 个共用工具文件，0 用例） | **41** |
 | `NeoHarbor.Game.Tests` | 3 | — |
 
-`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数 ≥ 149**。
+`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数 ≥ 41**。
 
-> **本轮变更**：13 个领域规格测试（`v054_v060_ModuleTests` / `v054_v060_ChainIntegrationTests` / `PropagationEngineTests` / `ScriptLibraryTests` / `SemiColonialIndexTests` / `PersonGeneratorTests` / `D11SandboxScenariosTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `R6_Harness_Test` / `R7_Harness_Test` / `R8_Harness_Test` / `TestRunHarness`）已随「公共面纯化」迁往 `policy/sim/Nirvana.Tests/Domain/`（因 policy engine pin 陈旧**暂不接入编译**）。引擎测试数由 **361**（360 通过 + 1 跳过）降为 **149**（全通过）；下表「覆盖地图」已删去对应领域测试行。
+> **本轮变更（2026-XX 三轮累计）**：13 个领域规格测试（`v054_v060_ModuleTests` / `v054_v060_ChainIntegrationTests` / `PropagationEngineTests` / `ScriptLibraryTests` / `SemiColonialIndexTests` / `PersonGeneratorTests` / `D11SandboxScenariosTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `R6_Harness_Test` / `R7_Harness_Test` / `R8_Harness_Test` / `TestRunHarness`）已随「公共面纯化」迁往 `policy/sim/Nirvana.Tests/Domain/`。本轮又迁出 `NpcRosterTests` / `SuccessionSystemTests` / `EventEngineScenarioTests` / `FactionEmergenceTests` / `AutonomousDecisionTests` 共 5 批 100+ 个用例（跟随 `FactionRoster` / `NpcCard` / `NationState` / `Stance` / `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` 等迁至 policy 项目）。引擎测试数由 **361**（360 通过 + 1 跳过）经 **149** 降为 **41**（全通过）。
 
 ### 5.2 两套测试的分工（硬纪律）
 
@@ -190,7 +190,7 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 `TargetRetractionTests.cs` | `RetractionTrigger` 五档 → 自动撤回 / 玩家选择两条路径
 `ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人；用脚本化 resolver，不依赖已迁出的参考实现）
 `PerceptionDecisionBridgeTests.cs` | 双相位 tick：投递 → 感知 → 决议 的闭环
-`AutonomousDecisionTests.cs` | `AutonomousFactionAgent` 固定优先级、冷却、在途去重、分域流
+~~`AutonomousDecisionTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/AutonomousDecisionTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/AutonomousDecisionTests.cs) — `AutonomousFactionAgent` 固定优先级、冷却、在途去重、分域流（跟随 `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` 迁出）
 `FactionEmergenceTests.cs` | 派系涌现 / 精英动力
 ~~`NpcRosterTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/NpcRosterTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/NpcRosterTests.cs) — Npc 名册与 `FactionPosition` 职位（跟随 `FactionRoster` / `NpcCard` 等迁出）
 ~~`SuccessionSystemTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/SuccessionSystemTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/SuccessionSystemTests.cs) — 继位链（跟随 `SuccessionSystem.cs` 迁出）
@@ -417,7 +417,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 
 ```powershell
 dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration Release
-# 期望：Failed: 0, Passed: >= 149
+# 期望：Failed: 0, Passed: >= 41
 
 # 并且：把宿主数据目录移走后重跑，仍须全绿 —— 见 §5.3
 ```

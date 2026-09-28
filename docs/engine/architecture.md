@@ -8,11 +8,11 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ J 装配层        WorldTick · SeedLoader · JsonLoader · TuningParams · KConfig│
+│ J 装配层        WorldTick · SeedLoader · JsonLoader · TuningParams        │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ I 宿主接缝      IGameDataPaths · IImpactResolver · ITargetStateProvider …   │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ F 自治决策      AutonomousFactionAgent · AutonomyTuning · IAgent(四层)      │
+│ F 自治决策      （已下沉至 policy 项目，sim 仓仅留 IAgent 契约）            │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ E 投递与感知    MessageBus · MessageDelivery · PerceptionLedger · …Loop     │
 ├──────────────────────────────────────────────────────────────────────────┤
@@ -126,11 +126,13 @@
 ### F 自治决策
 
 - `IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出**到 policy 宿主层 [`Nirvana.Core/AgentContracts.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/AgentContracts.cs)（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；宿主侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
-- `AutonomousFactionAgent.cs` **[核心]** — **StrategicIntent, IResolutionFactory, AutonomousFactionAgent** — 引擎侧通用自治势力主体。`OnPerception` 收投递入队 → `TickIntent` 内 `IngestNewPerceptions`（经 `IPerceptionInterpreter` 解读入账）→ **固定优先级**评估 `Retaliate > CounterScheme > FormAlliance` → 阈值 + 概率 + 冷却 + 在途去重 + `MaxSubmissionsPerTick` 闸门 → `IResolutionFactory.Build(intent)` → `EventEngine.SubmitResolution`。
-  - `FireProbability`：`p = min + (max−min) × clamp((strength−threshold)/saturateAt, 0, 1)`。
-  - 候选稳定序：强度降序 → subject 序 → 计策族序。
-  - **公理保证**：构造参数不含 `WorldState` / `WorldStateReader`——主体物理上无法偷看世界；随机只走 `agent.<factionId>` 域流。`DecisionLog` 为人类可读流水（不参与判定）。
-- `AutonomyTuning.cs` **[核心]** — **StrategyKind, SignalRelation, AutonomyTuning** — 自治数值（全部可由宿主 tuning JSON 反序列化，**阈值/系数/窗口/冷却不得硬编码进判定代码**）。默认值（**全部为 tick 计数**，宿主按自身 tick 密度换算）：`GrudgeDiminishingPerHit=0.7`、`GrudgeHalflifeTicks=180`、`RetaliateThreshold=1.0`、`RetaliateMinProb=0.35`、`RetaliateMaxProb=0.95`、`RetaliateSaturateAt=2.0`、`RetaliateCooldownTicks=30`、`PatternWindowTicks=120`、`CounterSchemeRepeatsRequired=3`、`CounterSchemeMinProb=0.4`、`CounterSchemeMaxProb=0.9`、`CounterSchemeSaturateAt=3.0`、`CounterSchemeCooldownTicks=30`、`ThreatHalflifeTicks=180`、`AllianceAffinityFactor=1.0`、`AllianceThreshold=1.0`、`AllianceMinProb=0.3`、`AllianceMaxProb=0.85`、`AllianceSaturateAt=2.0`、`AllianceCooldownTicks=60`、`MaxSubmissionsPerTick=2`。
+- ~~`AutonomousFactionAgent.cs` / `AutonomyTuning.cs` / `PerceptionLedger.cs` / `KConfig.cs`~~ — **2026-XX 评审已整体迁出到 policy 项目**：
+  - `AutonomousFactionAgent`（含 `StrategicIntent` / `IResolutionFactory` / `StrategyKind`）→ [`Nirvana.Core/Domain/AutonomousFactionAgent.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomousFactionAgent.cs)
+  - `AutonomyTuning`（含 `SignalRelation`）→ [`Nirvana.Core/Domain/AutonomyTuning.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomyTuning.cs)
+  - `PerceptionLedger`（含 `PerceptionSignal` / `IPerceptionInterpreter` / `LedgerCandidate`）→ [`Nirvana.Core/Domain/PerceptionLedger.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/PerceptionLedger.cs)
+  - `KConfig`（封圣系数 k 三档）→ [`Nirvana.Core/Domain/KConfig.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/KConfig.cs)
+  - **理由**：自治主体行为（`Retaliate / CounterScheme / FormAlliance` 三策略 + 阈值 / 概率 / 冷却）、感知账本衰减半衰期、封圣 k 三档都是**游戏内容**，属政策层而非引擎机制。`IAgent` / `ITickAwareAgent` 契约保留在 sim 引擎侧（最小集），自治主体的具体实现是宿主的事。
+  - **回归测试**：`AutonomousDecisionTests.cs`（12 个测试）随代码迁出 → [`Nirvana.Tests/Domain/AutonomousDecisionTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/AutonomousDecisionTests.cs)。
 - `KConfig.cs`（同属装配层，详见 §H）— 封圣系数 k 三档。
 
 ### H 装配层
@@ -147,7 +149,7 @@
   - `Assassination`（警觉 5 档逃脱概率）、`Alienation`（挑拨 Δ 档 / 归因率 / 成本）；
   - 派系分歧、经济半殖民、多极联盟、剧本库、人物生成、传播/会议/VIP/类型转变、副作用队列等批次参数。
   - **孤儿字段说明**：上述「反应矩阵调制」与「派系分歧 / 经济半殖民 / 多极联盟 / 剧本库 / 人物生成 / 传播 / 会议 / VIP / 类型转变 / 副作用队列」等分组的消费者已随领域模块迁出，相关字段（`ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 以及 `Assassination` / `Alienation` 等）在引擎内成为**孤儿字段**；本轮**保留不删**（删会牵动 `JsonLoader` 与两侧 tuning JSON），清理另立项（见 §5 与 ADR-0002）。
-- `KConfig.cs` **[核心]** — **KBracket, KConfig** — 封圣系数 k 三档：Low `0.3` / Mid `0.6` / High `1.0`。`record` 不可变，含 `Frozen`（跨场污染防线）。`FromScenarioIndex(1|2|3)`（**禁止倒序/越界**）、`TryParse(name)`。**in-memory 配置，不参与 JSON 序列化，客户端永不接收**；其原消费者 `ImpactResolver` 已随本轮迁移整体迁出引擎，故本类在引擎内成为**孤儿**（保留不删，见 §5）。
+- ~~`KConfig.cs` **[核心]** — **KBracket, KConfig**~~ — **2026-XX 评审已迁出到 policy 项目** [`Nirvana.Core/Domain/KConfig.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/KConfig.cs)。封圣系数 k 三档（Low `0.3` / Mid `0.6` / High `1.0`）属游戏内容（具体场观配置），其原消费者 `ImpactResolver` 已迁出，sim 仓因此不再持有。
 - `IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
 
 ### I 宿主接缝数据形状（本轮拆分件）
@@ -162,7 +164,7 @@
 - `EventEngine` 依赖 `WorldHistory` + `WorldStateReader`(含 `IEntityRegistry`) + `ConditionEvaluator` + `ITargetStateProvider`。
 - `MessageBus` 依赖 `WorldHistory` + `DeliveryTable`(**来自 `TuningParams.Delivery`**) + `IMessageRouting` + `worldSeed`。
 - `PerceptionDecisionLoop` 是 `EventEngine` 与 `MessageBus` 的**唯一粘合处**（装配 `OnEventOccurred → Publish`）。
-- `AutonomousFactionAgent` 依赖 `EventEngine`（提交决议）+ `IPerceptionInterpreter` + `IResolutionFactory` + `AutonomyTuning`；**不依赖** `WorldState`/`WorldStateReader`。
+- ~~`AutonomousFactionAgent` 依赖 `EventEngine`（提交决议）+ `IPerceptionInterpreter` + `IResolutionFactory` + `AutonomyTuning`；**不依赖** `WorldState`/`WorldStateReader`。~~ — **2026-XX 评审已迁至 policy 项目**（见上）。
 - `WorldTick` 依赖 `WorldState` + `TuningParams` + `IImpactResolver`；**不依赖** `EventEngine`（按 tick 结算与事件管道是两条并行推进轴，由宿主协调）。
 
 ## 5. 沿革与陈旧标注
