@@ -54,12 +54,12 @@ namespace ShadowEmpire.Sim.Tests
             {
                 Calls++;
                 // 引擎只传 ITarget —— 数值读取与变化登记由调用方自己完成。
-                // 真实调用方的 ImpactResolver 通过 _world.GetNation(nation.Id) 拿 nation 实例、
+                // 真实调用方的 ImpactResolver 通过 _world.GetEntity(nation.Id) 拿 nation 实例、
                 // 反射读字段。本测试桩模拟这条路径:
                 string name = nation?.Id ?? "unknown";
                 NationsSeen.Add(name);
 
-                var nationObj = _world.GetNation(name) as TestNationState;
+                var nationObj = _world.GetEntity(name) as TestNationState;
                 float prevBeta = nationObj != null ? nationObj.beta : 0f;
                 float prevGamma = nationObj != null ? nationObj.gamma : 0f;
                 if (nationObj != null)
@@ -69,7 +69,7 @@ namespace ShadowEmpire.Sim.Tests
 
                 return new ImpactResult
                 {
-                    NationName = name,
+                    TargetId = name,
                     // 字段名由本测试桩自定 —— 引擎不提供字段名表（见通用性纪律）
                     Changes = new[]
                     {
@@ -90,7 +90,7 @@ namespace ShadowEmpire.Sim.Tests
         private static WorldState BuildWorld(float hawk, float dove)
         {
             var world = new TestWorldState(seed: 42);
-            world.Nations["beiming"] = new TestNationState
+            world.Entities["beiming"] = new TestNationState
             {
                 Name = "beiming",
                 alpha = 5f,
@@ -111,7 +111,7 @@ namespace ShadowEmpire.Sim.Tests
                 // FactionType.Hawk 已随「公共面纯化」迁出引擎，
                 // sim 引擎侧改为 int（0 = Hawk / 1 = Dove）。
                 TargetFaction = 0,
-                TargetNationId = nationId,
+                TargetId = nationId,
                 Intensity = 100f,
                 Source = EventSource.Player,
             };

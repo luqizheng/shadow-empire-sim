@@ -30,12 +30,7 @@ namespace ShadowEmpire.Sim
         {
             Kind = kind ?? throw new ArgumentNullException(nameof(kind));
         }
-
-        public static Relation Hostile => new Relation("hostile");
-        public static Relation Allied => new Relation("allied");
-        public static Relation Trade => new Relation("trade");
-        public static Relation Neutral => new Relation("neutral");
-
+     
         public bool Equals(Relation other) => other != null && Kind == other.Kind;
         public override bool Equals(object obj) => Equals(obj as Relation);
         public override int GetHashCode() => Kind.GetHashCode();

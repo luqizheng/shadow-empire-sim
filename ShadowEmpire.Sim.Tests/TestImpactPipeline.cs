@@ -89,7 +89,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             return new ImpactEvent
             {
-                TargetNationId = targetId,
+                TargetId = targetId,
                 Intensity = intensity,
                 Type = 6,
                 TickNumber = 0,
@@ -100,7 +100,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             return new ImpactResult
             {
-                NationName = nation,
+                TargetId = nation,
                 // 字段名由替身自定 —— 引擎只按键写事实，不解释键
                 Changes = new[] { new FieldChange("alpha", 50f, 50f + delta) },
                 Verdict = "ok",

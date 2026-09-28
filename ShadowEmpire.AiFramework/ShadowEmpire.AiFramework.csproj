@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>ShadowEmpire.AiFramework</RootNamespace>
+    <AssemblyName>ShadowEmpire.AiFramework</AssemblyName>
+    <Description>ShadowEmpire.AI Framework - 游戏AI决策框架，开箱即用的LLM驱动与行为节点库</Description>
+    <Version>1.0.0</Version>
+    <Authors>ShadowEmpire Team</Authors>
+    <RepositoryUrl>https://github.com/shadow-empire/sim</RepositoryUrl>
+    <PackageTags>game-ai;llm;ollama;gaming</PackageTags>
+    <PackageProjectUrl>https://github.com/shadow-empire/sim</PackageProjectUrl>
+    <License>MIT</License>
+  </PropertyGroup>
+
+  <!-- LLamaSharp 依赖 -->
+  <ItemGroup>
+    <PackageReference Include="LLamaSharp" Version="0.16.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.16.0" />
+  </ItemGroup>
+
+  <!-- 引用引擎（调用方使用引擎的抽象接口） -->
+  <ItemGroup>
+    <ProjectReference Include="..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,6 +1,6 @@
 # 架构与模块手册
 
-本文是 `ShadowEmpire.Sim` 的架构说明与逐模块清单。所有文件均位于 `ShadowEmpire.Sim/`，命名空间统一为 `ShadowEmpire.Sim`。
+本文是 `ShadowEmpire.Sim` 的架构说明与逐模块清单。源文件按职能归档为四大目录：`World/`（世界状态）、`Events/`（事件管道与投递感知）、`Decision/`（决策契约）、`Core/`（基础、装配与接缝），命名空间统一为 `ShadowEmpire.Sim`。
 
 ## 1. 分层总览
 
@@ -62,16 +62,16 @@
 
 ### A 基础设施与确定性
 
-- `SimRNG.cs` **[核心]** — **SimRNG** — 引擎唯一 PRNG。`sfc32` 算法，状态 4×`uint`，由 `(worldSeed, streamName)` 经 FNV-1a 32 位 + `SplitMix32` 派生。提供 `NextFloat(min,max)`、`NextInt(min,max)`（半开区间）、`WeightedRandom<T>(Dictionary<T,float>)`。**分域流**是确定性基石：同一域名的流必须长期持有，不可每次调用重建。
-- `WorldHistory.cs` **[核心]** — **CausalNode, WorldHistory** — append-only 世界史。`RecordEvent(...)` 产出因果节点（Id 单调递增，`CauseIds` 构成因果 DAG）；`FormatCausalChain(nodeId)` 可回放因果链。**投递台账**：`RecordMessage` / `RecordMessageDelivered` / `DueMessages(tick)` / `InFlightMessages(tick)` / `GetDeliveredMessageKeys`。`DueMessages` 排序键 = `(tArrive, listenerId 序数, eventId)`。本类**不得出现 Update/Delete/Clear/Remove**。
-- `Enums.cs` **[核心]** — **EventSource, PriorityLevel** — 全局枚举，**本文件只有这两个**。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger（"事件从哪里来"的机制维度分类，不含任何剧本内容）。`PriorityLevel` = Minimal `20` / Low `40` / Medium `60` / High `80` / Critical `100` 共 5 档离散优先级，数值固定**仅供排序**（高者先落地），调用方不得加减、不得越界；默认档 = `Medium`。本文件**不含** `CentralLocalStructure` / `EthnicComposition` / `FactionType` / `ImpactType` / `PropagationMode` 等历史枚举——相关消费字段已改为 `int` 或随领域模块迁出引擎。
+- `Core/SimRNG.cs` **[核心]** — **SimRNG** — 引擎唯一 PRNG。`sfc32` 算法，状态 4×`uint`，由 `(worldSeed, streamName)` 经 FNV-1a 32 位 + `SplitMix32` 派生。提供 `NextFloat(min,max)`、`NextInt(min,max)`（半开区间）、`WeightedRandom<T>(Dictionary<T,float>)`。**分域流**是确定性基石：同一域名的流必须长期持有，不可每次调用重建。
+- `World/WorldHistory.cs` **[核心]** — **CausalNode, WorldHistory** — append-only 世界史。`RecordEvent(...)` 产出因果节点（Id 单调递增，`CauseIds` 构成因果 DAG）；`FormatCausalChain(nodeId)` 可回放因果链。**投递台账**：`RecordMessage` / `RecordMessageDelivered` / `DueMessages(tick)` / `InFlightMessages(tick)` / `GetDeliveredMessageKeys`。`DueMessages` 排序键 = `(tArrive, listenerId 序数, eventId)`。本类**不得出现 Update/Delete/Clear/Remove**。
+- `Core/Enums.cs` **[核心]** — **EventSource, PriorityLevel** — 全局枚举，**本文件只有这两个**。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger（"事件从哪里来"的机制维度分类，不含任何剧本内容）。`PriorityLevel` = Minimal `20` / Low `40` / Medium `60` / High `80` / Critical `100` 共 5 档离散优先级，数值固定**仅供排序**（高者先落地），调用方不得加减、不得越界；默认档 = `Medium`。本文件**不含** `CentralLocalStructure` / `EthnicComposition` / `FactionType` / `ImpactType` / `PropagationMode` 等历史枚举——相关消费字段已改为 `int` 或随领域模块迁出引擎。
 
 ### B 世界状态与数据模型
 
-- `WorldState.cs` **[核心]** — **WorldState（abstract 基类）** — 世界状态契约。引擎对世界状态的认知收敛到**三个机制维度**：
+- `World/WorldState.cs` **[核心]** — **WorldState（abstract 基类）** — 世界状态契约。引擎对世界状态的认知收敛到**三个机制维度**：
   - `Seed`（只读，确定性根基）
   - `CurrentTick`（可写，WorldTick 推进）
-  - `GetNation(string)`（返回 `object`，引擎不 cast）
+  - `GetEntity(string)`（返回 `object`，引擎不 cast）
 
   **本类不再持有容器职责**：`Nations` 字典、`SimRNG` 属性、构造参数 `rngDomain` 全部删除。调用方继承实现并自己负责容器；引擎只按上列三个机制维度与它打交道。`WorldStateReader` / 影响求解等需要访问字段的代码不再直接读字段——要么走反射协议（**调用方给的字段名** → 调用方类属性名），要么走 `IImpactResolver` 回调。**测试侧的最小实现**：`ShadowEmpire.Sim.Tests/TestWorldState.cs`。
 - ~~`Stance.cs`~~ — **已迁出引擎**。原含 **AxisVector, DominantAxisLabel, StanceBand, EmergentFaction, NpcStance**（立场向量模型，ADR-0012），现随 `NationState` 等势力承载类型整体迁出引擎。引擎内**已无** `AxisVector` / `StanceBand` 等类型。
@@ -82,10 +82,10 @@
 
 分层纪律（硬约束）：`ICondition` 管语义、`WorldContext` 管强类型查询、`PathCondition`/`PathResolver` 是**唯一**认识路径字符串的地方。
 
-- `Conditions.cs` **[核心]** — **ICondition, ConditionStatus, ConditionVerdict, IConditionDetail, WorldContext, EntityField** — `ICondition` 只有 `Id` / `Describe()` / `bool IsMatch(WorldContext)`。`ConditionStatus` 三态：Match / Mismatch / **Unknown（=结构性破坏信号）**。`IConditionDetail`（可选）提供 `EvaluateDetail` 以给出实际值/期望值。`WorldContext` 是条件与世界的**唯一**通道，只暴露强类型方法（`Tick`/`Exists`/`IsAlive`/`IsDissolved`/`NationExists`/`TryGetNationValue` 等），**不得**加 `TryRead(string)`。`TryGetNationValue` 的 `field` 参数是**调用方自定义的字段名**，引擎不提供势力字段名表（`NationField` 已删）。仅保留机制中立的 `EntityField`：`Exists` / `Alive`。
-- `ConditionEvaluator.cs` **[核心]** — **ConditionResult, ConditionTrace, ConditionEvaluator** — 纯函数求值器；纪律：无副作用、**不消耗 PRNG**、短路求值（All 遇 false 停 / Any 遇 true 停）、求值顺序 = 数组序。特殊条件（投票 `VoteReq` / 玩家确认 `PlayerReq`）**先于**普通条件求值。`ConditionResult` 含 `Passed` / `StructurallyBroken` / `FailedConditionId` / `ActualValue` / `ExpectedValue` / 逐条 `Traces`；`ToEvidence()` 转世界史证据。
-- `ConditionCombinators.cs` **[核心]** — **CompositeCondition, AllOf, AnyOf, Not** — 布尔组合器（C# 对象，可嵌套、可单测），替代已废弃的字符串表达式解析（`CustomExpression` 字段保留仅为兼容反序列化，**不参与求值**）。
-- `PathCondition.cs` **[核心]** — **PathCondition, IClonableCondition, PathResolver** — 存量 JSON 条件适配器。`SubjectPath` 语法如 `nations.<id>.<field>`、`entities.<id>.alive`；算子 `Gte/Lte/Eq/Neq/In/NotIn`。坑：`entities.X.exists` 是"曾登记过"（死亡后仍 true），生死判定必须用 `.alive`。
+- `Core/Conditions.cs` **[核心]** — **ICondition, ConditionStatus, ConditionVerdict, IConditionDetail, WorldContext, EntityField** — `ICondition` 只有 `Id` / `Describe()` / `bool IsMatch(WorldContext)`。`ConditionStatus` 三态：Match / Mismatch / **Unknown（=结构性破坏信号）**。`IConditionDetail`（可选）提供 `EvaluateDetail` 以给出实际值/期望值。`WorldContext` 是条件与世界的**唯一**通道，只暴露强类型方法（`Tick`/`Exists`/`IsAlive`/`IsDissolved`/`NationExists`/`TryGetNationValue` 等），**不得**加 `TryRead(string)`。`TryGetNationValue` 的 `field` 参数是**调用方自定义的字段名**，引擎不提供势力字段名表（`NationField` 已删）。仅保留机制中立的 `EntityField`：`Exists` / `Alive`。
+- `Core/ConditionEvaluator.cs` **[核心]** — **ConditionResult, ConditionTrace, ConditionEvaluator** — 纯函数求值器；纪律：无副作用、**不消耗 PRNG**、短路求值（All 遇 false 停 / Any 遇 true 停）、求值顺序 = 数组序。特殊条件（投票 `VoteReq` / 玩家确认 `PlayerReq`）**先于**普通条件求值。`ConditionResult` 含 `Passed` / `StructurallyBroken` / `FailedConditionId` / `ActualValue` / `ExpectedValue` / 逐条 `Traces`；`ToEvidence()` 转世界史证据。
+- `Core/ConditionCombinators.cs` **[核心]** — **CompositeCondition, AllOf, AnyOf, Not** — 布尔组合器（C# 对象，可嵌套、可单测），替代已废弃的字符串表达式解析（`CustomExpression` 字段保留仅为兼容反序列化，**不参与求值**）。
+- `Core/PathCondition.cs` **[核心]** — **PathCondition, IClonableCondition, PathResolver** — 存量 JSON 条件适配器。`SubjectPath` 语法如 `nations.<id>.<field>`、`entities.<id>.alive`；算子 `Gte/Lte/Eq/Neq/In/NotIn`。坑：`entities.X.exists` 是"曾登记过"（死亡后仍 true），生死判定必须用 `.alive`。
 
 ### D 事件管道（引擎核心）
 
@@ -102,11 +102,11 @@
 - 复合目标下沉：调用方要表达"A ↔ B 关系"用两个 ITarget，引擎对每个单独判定（任一失效则整体失效，与旧版对称性一致）
 - ListenerRegistration 改为持 ITarget，listener 与 target 同一接口契约
 
-- `EventSkeleton.cs` **[核心]** — **ConditionMode, ConditionOp, ResolutionStatus, Condition, ConditionSet, ConditionEvidence, EventSkeleton, GeoRef, Resolution, ResolutionOutcome** — 管道的数据形状总集。
+- `Events/EventSkeleton.cs` **[核心]** — **ConditionMode, ConditionOp, ResolutionStatus, Condition, ConditionSet, ConditionEvidence, EventSkeleton, GeoRef, Resolution, ResolutionOutcome** — 管道的数据形状总集。
   - `ResolutionStatus`：**只有三态** Waiting / Triggered / Cancelled（终态 = Triggered / Cancelled；超期与撤销同样记为 `Cancelled`，仅 `ClosedBy` 文案区分）。
-  - 原 `RefKind` / `TargetRole` / `TargetRef` / `RevalidationMode` / `ConfirmationRoute` / `CheckAnchor` / `CheckProgress` / `VoteRequirement` / `PlayerConfirmation` / `ConditionSet.Validate` 已随玩家交互与目标有效性判定一并移出引擎（见 [EventSkeleton.cs](../../ShadowEmpire.Sim/EventSkeleton.cs) 头注）。
-- `PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`Status` / `ClosedBy` / `Evidence` / `SupersededBy`；`IsTerminal` = `Triggered` / `Cancelled`。`OccurredEvent` 提供 `AllTargets()`（引擎不再区分目标角色）。
-- `EventEngine.cs` **[核心]** — **EventEngine** — 管道引擎。
+  - 原 `RefKind` / `TargetRole` / `TargetRef` / `RevalidationMode` / `ConfirmationRoute` / `CheckAnchor` / `CheckProgress` / `VoteRequirement` / `PlayerConfirmation` / `ConditionSet.Validate` 已随玩家交互与目标有效性判定一并移出引擎（见 [EventSkeleton.cs](../Events/EventSkeleton.cs) 头注）。
+- `Events/PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`Status` / `ClosedBy` / `Evidence` / `SupersededBy`；`IsTerminal` = `Triggered` / `Cancelled`。`OccurredEvent` 提供 `AllTargets()`（引擎不再区分目标角色）。
+- `Events/EventEngine.cs` **[核心]** — **EventEngine** — 管道引擎。
   - 构造函数 `EventEngine(world, history, reader)` —— 三参，**不接收目标有效性接缝**。
   - `SubmitResolution(r)`：决议入史；`Outcome!=Passed` 不产出计划态；配额闸门 `MaxPendingPerFaction`（**默认 30 = `[GAME-TUNING-DEFAULT]`**，调用方装配时可自行读入调参并覆盖）；**检查点 1**（决策生成时目标已无效且属自动类 → 不产出计划态）。
   - `AdvanceTo(tick)`：先推进检查点，再按**稳定序**处理到期计划。
@@ -120,7 +120,7 @@
     - `InitiatorClassifier : IInitiatorClassifier`（默认 `DefaultInitiatorClassifier`）—— `ITarget` → `EventSource` 归并（按 ITarget.Id 字符串）
     - 三者均**非必填**；不注入 = 用默认实现。详见 [seams.md §1.3](seams.md#13-引擎侧可选接缝非必填--2026-xx-抽象清理新增)。
   - 2026-XX 全面 ITarget 化：`Initiator` / `Targets` 全部 `ITarget`，引擎只看 `ITarget.Id` —— 见 §1 D 层总览。
-- `WorldStateReader.cs` **[核心]** — **WorldStateReader, IEntityRegistry, EntityRegistry** — `WorldContext` 实现 + 实体注册表。构造为 `new WorldStateReader(WorldState world)`——**不含任何历法参数**（原 `IGameCalendar` 参数已随 ADR-0001 删除）。
+- `World/WorldStateReader.cs` **[核心]** — **WorldStateReader, IEntityRegistry, EntityRegistry** — `WorldContext` 实现 + 实体注册表。构造为 `new WorldStateReader(WorldState world)`——**不含任何历法参数**（原 `IGameCalendar` 参数已随 ADR-0001 删除）。
   - `WorldContext.Tick` 透传 `WorldState.CurrentTick`——"现在"的唯一权威来源。
   - **历法已整体迁出引擎**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含月长、`ToDate`、`ToAbsolute` 等历法方法）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
   - `IEntityRegistry`：`Contains` / `IsAlive` / `IsDissolved` / `MarkDead` / `MarkDissolved`。
@@ -128,18 +128,18 @@
 
 ### E 投递与感知
 
-- `MessageDelivery.cs` **[核心]** — **DeliveryChannel, ListenerTier, Message, DeliveryChannelRule, DeliveryTable, IMessageRouting** — 投递层数据形状（不含调度）。
+- `Events/MessageDelivery.cs` **[核心]** — **DeliveryChannel, ListenerTier, Message, DeliveryChannelRule, DeliveryTable, IMessageRouting** — 投递层数据形状（不含调度）。
   - `ListenerTier` 0–4：Populace / OrdinaryMember / Vip / FactionCore / Spymaster（**渗透度排序**，与事件机密度共用同一 0–4 标尺）。
   - `DeliveryChannel`：Direct / Telegraph / Newspaper / Courier / WordOfMouth（数值在 tuning，不在枚举）。
   - `Message`：`EventId` / `ListenerId` / `TArrive` / `Fidelity` / `Channel` / `TOccur`；`IsInFlightAt(tick)` = `tOccur ≤ tick < tArrive`；去重键 `Key = eventId:listenerId`。
   - `DeliveryTable`：渠道规则 + `SecrecyDelayMul`（机密→延迟乘子）+ `TierFidelityMul`（听众档→保真度乘子）；`Get(channel)` 缺表**抛错**。
   - `IMessageRouting.ChannelFor(ev, listenerId, tier)` 返回 `null` = 该渠道对这条 listener 不可达（本消息不投递）。
-- `MessageBus.cs` **[核心]** — **ListenerRegistration, MessageBus** — 事件总线。`Publish(ev)` 按 `tier ≥ secrecy` + **自涉豁免**（发起者无条件入队）为每个可见 listener 生成消息并入史；`BuildMessage` 用 `deliver.<listenerId>` 域流做延迟抖动，`delay = round(baseDelay × (1 + secrecySlowdown[secrecy]))`，`fidelity = fidelityBase × tierFidelityMul`（clamp `[0,1]`）。`DeliverDue(tick)` **先记账再交付**（至多一次的可复现性）；listener 已注销时**仍记账**以防死循环。`ListenersInStableOrder()` 按 listenerId 序数排序。
-- `PerceptionDecisionLoop.cs` **[核心]** — **PerceptionDecisionResult, PerceptionDecisionLoop** — 感知-决策闭环（ADR-0005 D8 双相位 tick）。构造时把 `EventEngine.OnEventOccurred → MessageBus.Publish`（**唯一传播路径**）。`AdvanceTo(tick)` = `AdvanceTo` + `TickTo`；`TickTo(tick)` 相位 1 = `DeliverDue`（感知），相位 2 = 按稳定序迭代 listener，先 `ITickAwareAgent.OnTick(tick)` 再 `TickIntent(tick)`。**每个 `EventEngine` 只应装配一个本类实例**。
+- `Events/MessageBus.cs` **[核心]** — **ListenerRegistration, MessageBus** — 事件总线。`Publish(ev)` 按 `tier ≥ secrecy` + **自涉豁免**（发起者无条件入队）为每个可见 listener 生成消息并入史；`BuildMessage` 用 `deliver.<listenerId>` 域流做延迟抖动，`delay = round(baseDelay × (1 + secrecySlowdown[secrecy]))`，`fidelity = fidelityBase × tierFidelityMul`（clamp `[0,1]`）。`DeliverDue(tick)` **先记账再交付**（至多一次的可复现性）；listener 已注销时**仍记账**以防死循环。`ListenersInStableOrder()` 按 listenerId 序数排序。
+- `Events/PerceptionDecisionLoop.cs` **[核心]** — **PerceptionDecisionResult, PerceptionDecisionLoop** — 感知-决策闭环（ADR-0005 D8 双相位 tick）。构造时把 `EventEngine.OnEventOccurred → MessageBus.Publish`（**唯一传播路径**）。`AdvanceTo(tick)` = `AdvanceTo` + `TickTo`；`TickTo(tick)` 相位 1 = `DeliverDue`（感知），相位 2 = 按稳定序迭代 listener，先 `ITickAwareAgent.OnTick(tick)` 再 `TickIntent(tick)`。**每个 `EventEngine` 只应装配一个本类实例**。
 
 ### F 自治决策
 
-- `IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出引擎**（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；调用方侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
+- `Decision/IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出引擎**（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；调用方侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
 - ~~`AutonomousFactionAgent.cs` / `AutonomyTuning.cs` / `PerceptionLedger.cs` / `KConfig.cs`~~ — **2026-XX 评审已整体迁出引擎**：
   - `AutonomousFactionAgent`（含 `StrategicIntent` / `IResolutionFactory` / `StrategyKind`）——自治主体的具体实现，不属引擎机制。
   - `AutonomyTuning`（含 `SignalRelation`）——自治策略阈值，属游戏内容。
@@ -150,19 +150,19 @@
 
 ### H 装配层
 
-- `WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`IImpactResolver.ApplyImpact` → 把 `ImpactResult.Changes` 按**调用方给定的键**写进 `WorldHistory`。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
+- `Core/WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`IImpactResolver.ApplyImpact` → 把 `ImpactResult.Changes` 按**调用方给定的键**写进 `WorldHistory`。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
   - **2026-09 通用化**：此处原先硬编码 `hawk` / `dove` / `tendency` / `fengsheng` 四个历史键，取值来自 `ImpactResult` 的具名字段；`nation.Clone()` 快照赋值后未被使用，也一并删除。
-- `SeedLoader.cs` **[核心]** — **SeedLoader**（静态）— 种子加载唯一入口：`Load(int seed, string seedFilePath)`、`Load(int seed, IGameDataPaths paths)`。缺文件**即抛错，不做兜底**（历史上曾有硬编码兜底与默认路径常量，均已删除）。
-- `JsonLoader.cs` **[核心]** — **JsonLoader** — 只提供**通用 JSON 原语**：`Load`（读文件，缺文件抛 `FileNotFoundException`）、`Require` / `GetString` / `GetDouble` / `GetInt` / `GetBool` / `ParseEnum`。引擎**不持有任何游戏 JSON 的结构知识**。`LoadSeed` 保留但调用即抛 `NotImplementedException`（seed 解析已下沉调用方层）。
+- `Core/SeedLoader.cs` **[核心]** — **SeedLoader**（静态）— 种子加载唯一入口：`Load(int seed, string seedFilePath)`、`Load(int seed, IGameDataPaths paths)`。缺文件**即抛错，不做兜底**（历史上曾有硬编码兜底与默认路径常量，均已删除）。
+- `Core/JsonLoader.cs` **[核心]** — **JsonLoader** — 只提供**通用 JSON 原语**：`Load`（读文件，缺文件抛 `FileNotFoundException`）、`Require` / `GetString` / `GetDouble` / `GetInt` / `GetBool` / `ParseEnum`。引擎**不持有任何游戏 JSON 的结构知识**。`LoadSeed` 保留但调用即抛 `NotImplementedException`（seed 解析已下沉调用方层）。
 - ~~`TuningParams.cs`~~ — **2026-09 已整体删除**。原含 **TuningParams**（119 个 public 字段）、**AssassinationTuning**、**AlienationTuning**，字段名编码了具体游戏政治模型（`FengShengK` / `EthnicCoef_*` / `SuccessionVacuumCoef` / `CanguPolicyModifierScale` / `ModWave*` / `Person*` …）。删除依据：**引擎对它的消费数为 0** —— `WorldTick` 曾把它存进 `_tuning` 字段后**再未引用**，而 `JsonLoader.LoadTuning` 真正反序列化的只有 10 个字段。调参属游戏内容，由调用方在自己的 `IImpactResolver` 实现里自行加载。
 - ~~`KConfig.cs` **[核心]** — **KBracket, KConfig**~~ — **2026-XX 评审已整体迁出引擎**。封圣系数 k 三档（Low `0.3` / Mid `0.6` / High `1.0`）属游戏内容（具体场观配置），其原消费者 `ImpactResolver` 已迁出，sim 仓因此不再持有。
-- `IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
+- `Core/IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
 
 ### I 调用方接缝数据形状（本轮拆分件）
 
 > 引擎保留面内的接缝契约与此前混在领域文件中的数据形状。本轮的 48 个迁出文件中有两处**从迁出文件中拆分留用**，见 §5。
 
-- `ImpactTypes.cs` **[核心]** — **ImpactEvent, FieldChange, ImpactResult** — 冲击的**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs`、装配层 `WorldTick` 与 `ImpactPipeline` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
+- `Core/ImpactTypes.cs` **[核心]** — **ImpactEvent, FieldChange, ImpactResult** — 冲击的**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`TargetId` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs`、装配层 `WorldTick` 与 `ImpactPipeline` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
   - **2026-09 通用化**：`ImpactResult` 原有 14 个具名字段（`PrevHawk` / `NewDove` / `VacHawkGain` / `FengSheng` / `PhysicalLoss` / `DeltaHawk` / `PrevTendency` …），已收拢为 `IReadOnlyList<FieldChange>`，**键由调用方定义**；`ImpactPipeline.AppendStateChanges` 同步改为按 `c.Field` 写 `StateChangedFact`。同批清理：`ImpactEvent.Type` 的文档注释里原列着 9 个具体游戏事件名，已删。
 - ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已整体迁出引擎**。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁出引擎，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
 

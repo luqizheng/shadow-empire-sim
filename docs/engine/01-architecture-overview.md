@@ -75,11 +75,11 @@
 
 ## 3. 三大系统的职责切分
 
-| 系统 | 唯一职责 | 不应做的事 |
-|---|---|---|
-| **世界状态系统** `SimWorld` | 持有"发生过什么"和"正在存在什么"，提供只读视图 + 写入通道 | 自己跑决策、自己派发消息、自己消耗 PRNG |
-| **事件 / 消息系统** `EventRouter` · `InFlightQueue` | 让"在途"事件按规则到达目标主体；记录消息即记录事实 | 改变世界状态（除了 `QueueId → 状态投影`）、自身决策 |
-| **决策系统** `IAiDriver` · `BuiltinAiDriver` | 给定主体 + 世界视图 → 决定"做什么 / 不做什么" → 产出 `ResolvedAction` | 偷偷修改世界状态、越过路由直接调其他主体 |
+| 系统                                                | 唯一职责                                                              | 不应做的事                                          |
+| --------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| **世界状态系统** `SimWorld`                         | 持有"发生过什么"和"正在存在什么"，提供只读视图 + 写入通道             | 自己跑决策、自己派发消息、自己消耗 PRNG             |
+| **事件 / 消息系统** `EventRouter` · `InFlightQueue` | 让"在途"事件按规则到达目标主体；记录消息即记录事实                    | 改变世界状态（除了 `QueueId → 状态投影`）、自身决策 |
+| **决策系统** `IAiDriver` · `BuiltinAiDriver`        | 给定主体 + 世界视图 → 决定"做什么 / 不做什么" → 产出 `ResolvedAction` | 偷偷修改世界状态、越过路由直接调其他主体            |
 
 三个系统的耦合点都是 **Sim Loop**（编排循环）。
 
@@ -124,14 +124,14 @@
 [`time-and-determinism.md` §3.3](./time-and-determinism.md)。
 `demos/DemoRig.cs` 选的一种分域如下：
 
-| 流名 (streamName) | 用在哪 |
-|---|---|
-| `"decision-tactical"` | 战术层决策 |
-| `"decision-strategic"` | 战略层决策 |
-| `"perception"` | 感知解释（情报可见性） |
-| `"impact"` | 影响求解（伤害 / 暴击 / 抽卡） |
-| `"routing"` | 事件路由判定 |
-| `"world"` | 世界创建过程性随机 |
+| 流名 (streamName)      | 用在哪                         |
+| ---------------------- | ------------------------------ |
+| `"decision-tactical"`  | 战术层决策                     |
+| `"decision-strategic"` | 战略层决策                     |
+| `"perception"`         | 感知解释（情报可见性）         |
+| `"impact"`             | 影响求解（伤害 / 暴击 / 抽卡） |
+| `"routing"`            | 事件路由判定                   |
+| `"world"`              | 世界创建过程性随机             |
 
 > 主体级流名按 `SimRngWarmer` 的约定是 `agent.<id>.<streamName>`。
 
@@ -155,9 +155,9 @@
 
 引擎内置**两个节奏**的决策循环：
 
-| 层 | 节奏 | 决策者 | 触发条件 |
-|---|---|---|---|
-| **战术层**（Tactical） | 每个 tick | `BuiltinAiDriver`（规则行为节点） | 永远 |
+| 层                      | 节奏                                     | 决策者                                         | 触发条件                |
+| ----------------------- | ---------------------------------------- | ---------------------------------------------- | ----------------------- |
+| **战术层**（Tactical）  | 每个 tick                                | `BuiltinAiDriver`（规则行为节点）              | 永远                    |
 | **战略层**（Strategic） | **每 N tick 一次**（N 由游戏制作者注入） | 调用方实现 `IStrategicScheduler`（内部调 LLM） | 冷却结束 + 触发条件满足 |
 
 > **命名留痕**：引擎里没有 `LlmStrategicDriver` 这个类。引擎侧提供的是
@@ -171,6 +171,7 @@
 详见 [`05-sim-loop.md` §3.5](./05-sim-loop.md)。
 
 > **N 的默认值不写死在引擎里**。示例：
+>
 > - 7 天一次朝会 → `N = ticksPerWeek`
 > - 实时策略 → `N = 30`（30 秒一次）
 > - 回合制 → `N = 1`（每回合）
@@ -232,6 +233,7 @@ SimLoop.StepAsync(ct)          // 无战略层路径：① → ② → ③ → �
 ### 5.2 阶段化排序的硬约束
 
 每个阶段独立稳定排序：
+
 - **同一主体**在同一阶段内只被访问一次
 - **同一事件**在同一阶段内只被处理一次
 - **动作批次**按 `(seq asc, agentId asc, schema 序数)` 处理 —— 不依赖 `Dictionary` 顺序
@@ -256,18 +258,18 @@ SimLoop.StepAsync(ct)          // 无战略层路径：① → ② → ③ → �
 
 以下文件**已存在**于 [`ShadowEmpire.Sim/`](../../ShadowEmpire.Sim/)（不再是"将新建"）：
 
-| 现有文件 | 角色 | 在系统划分中的位置 |
-|---|---|---|
-| `SimWorld.cs` | 世界状态读写 | 系统一 |
-| `EventRouter.cs` / `MessageRouting.cs` / `MessageEnvelope.cs` | 消息系统 | 系统二 |
-| `IAiDriver.cs` / `BehaviorNodes.cs` | 决策注入点 + 内置行为节点 | 系统三 |
-| `ImpactPipeline.cs` | 阶段④ 的动作 → 冲击事件 → 事实流 | 系统一/二之间的桥 |
-| `SimLoop.cs` | 编排循环 + 朝会状态机 | 三系统的耦合点 |
-| `ConditionEvaluator.cs` | 条件求值 | 系统一的"状态查询"工具 |
-| `ConditionCombinators.cs` | AllOf / AnyOf / Not | 系统一条件系统 |
-| `SimRNG.cs` | 唯一 PRNG | 三大系统共享基础设施 |
-| `IGameDataPaths.cs` | 数据路径注入 | 装配入口 |
-| `SeedLoader.cs` | 种子加载 | 装配入口 |
+| 现有文件                                                      | 角色                             | 在系统划分中的位置     |
+| ------------------------------------------------------------- | -------------------------------- | ---------------------- |
+| `SimWorld.cs`                                                 | 世界状态读写                     | 系统一                 |
+| `EventRouter.cs` / `MessageRouting.cs` / `MessageEnvelope.cs` | 消息系统                         | 系统二                 |
+| `IAiDriver.cs` / `BehaviorNodes.cs`                           | 决策注入点 + 内置行为节点        | 系统三                 |
+| `ImpactPipeline.cs`                                           | 阶段④ 的动作 → 冲击事件 → 事实流 | 系统一/二之间的桥      |
+| `SimLoop.cs`                                                  | 编排循环 + 朝会状态机            | 三系统的耦合点         |
+| `ConditionEvaluator.cs`                                       | 条件求值                         | 系统一的"状态查询"工具 |
+| `ConditionCombinators.cs`                                     | AllOf / AnyOf / Not              | 系统一条件系统         |
+| `SimRNG.cs`                                                   | 唯一 PRNG                        | 三大系统共享基础设施   |
+| `IGameDataPaths.cs`                                           | 数据路径注入                     | 装配入口               |
+| `SeedLoader.cs`                                               | 种子加载                         | 装配入口               |
 
 > 决策驱动接口的真实文件名是 **`IAiDriver.cs`**（大写 `A`、小写 `i`）——
 > 没有 `IAIDriver.cs` / `DecisionDriver.cs`。逐文件手册见
@@ -277,17 +279,17 @@ SimLoop.StepAsync(ct)          // 无战略层路径：① → ② → ③ → �
 
 ## 7. ADR 锚点（变更必须更新这里）
 
-| ADR | 主题 |
-|---|---|
-| ADR-0001 | 唯一随机源 (SimRNG / sfc32) |
-| ADR-0002 | 序列化 (JSON + 版本适配) |
-| ADR-0003 | 引擎/游戏解耦、LangVersion=9 |
-| ADR-0008 | 条件系统接口化 (IConditionDetail 三态) |
-| ADR-0009 | 事件 / 消息系统（含"在途属于世界"语义）|
-| ADR-0010 | 决策系统 + LLamaSharp + 双时间尺度 |
-| ADR-0011 | 世界状态系统（append-only 事实流） |
-| ADR-0012 | Sim Loop 阶段化排序 + 朝会机制 |
-| **ADR-0013** (草案) | **主体记忆 = per-agent 世界派生** |
+| ADR                 | 主题                                    |
+| ------------------- | --------------------------------------- |
+| ADR-0001            | 唯一随机源 (SimRNG / sfc32)             |
+| ADR-0002            | 序列化 (JSON + 版本适配)                |
+| ADR-0003            | 引擎/游戏解耦、LangVersion=9            |
+| ADR-0008            | 条件系统接口化 (IConditionDetail 三态)  |
+| ADR-0009            | 事件 / 消息系统（含"在途属于世界"语义） |
+| ADR-0010            | 决策系统 + LLamaSharp + 双时间尺度      |
+| ADR-0011            | 世界状态系统（append-only 事实流）      |
+| ADR-0012            | Sim Loop 阶段化排序 + 朝会机制          |
+| **ADR-0013** (草案) | **主体记忆 = per-agent 世界派生**       |
 
 ---
 

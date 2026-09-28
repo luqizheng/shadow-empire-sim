@@ -173,7 +173,7 @@ namespace ShadowEmpire.Sim.Tests
                 // 2026-XX: 引擎不再接受 ITargetStateProvider / EntityRegistry 参数
                 f.Engine = new EventEngine(f.World, f.History, f.Reader);
 
-                f.World.Nations["beiming"] = new TestNationState
+                f.World.Entities["beiming"] = new TestNationState
                 {
                     Name = "beiming",
                     alpha = 5f,
