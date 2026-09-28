@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "skills": {
+    "architecture-decision": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/architecture-decision/SKILL.md",
+      "computedHash": "ccdad8687ab636b83d1f00408427e0217800a045111f6658046d3b66fcd7cff2"
+    },
+    "balance-check": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/balance-check/SKILL.md",
+      "computedHash": "0e7c6e90ece3327f0c696ccfb1ac8dbbf5c30e339013bf14b668220ab45ff347"
+    },
+    "code-review": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/code-review/SKILL.md",
+      "computedHash": "b7b6a3580fa11166c7c52621831a687b1015b51215bf0f432dc68c968e425101"
+    },
+    "estimate": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/estimate/SKILL.md",
+      "computedHash": "a522ab8bfaca8705b9eb8e3033f6189c5f4751c06eb2bed312ab2463cd9a4a5f"
+    },
+    "perf-profile": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/perf-profile/SKILL.md",
+      "computedHash": "ae682a504838009dd495cc3b8550dc06f7abd082457d7497508b2e30a056db1c"
+    },
+    "project-stage-detect": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/project-stage-detect/SKILL.md",
+      "computedHash": "10c85a907dc01acb2c65567f33bf1dd95c3db395cb9e3424f796a3eca8c49623"
+    },
+    "regression-suite": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/regression-suite/SKILL.md",
+      "computedHash": "686ba38682132914ba9c37be3404b1630e1b266c0b70ae7a2ab3182ec2102fa0"
+    },
+    "reverse-document": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/reverse-document/SKILL.md",
+      "computedHash": "daf8ea0f369ecc8f33672549991eb54e0746ad900322309eaa2b9dae529ffebe"
+    },
+    "scope-check": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/scope-check/SKILL.md",
+      "computedHash": "c3cb00ca9276522727cbc315eada9270312ce86a8fcfa4d327537321d4f784f1"
+    },
+    "tech-debt": {
+      "source": "donchitos/claude-code-game-studios",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/tech-debt/SKILL.md",
+      "computedHash": "376feff67e4147f7fc311569736591c5ef4e2573be90a5c6580c79e6e5c806e8"
+    }
+  }
+}
