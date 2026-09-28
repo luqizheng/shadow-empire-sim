@@ -31,9 +31,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>✅ 已收口（2026-09-27 · 承 ADR-0002）</b>：本接缝的参考实现与其余领域求解
-    /// 文件已**整体下沉**到宿主域层 <c>Nirvana.Core.Domain</c>
-    /// （落点 <c>policy/sim/Nirvana.Core/Domain/</c>）。收口凭据 =
-    /// <c>aaa/docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md</c>。
+    /// 文件已**整体迁出引擎**。收口凭据 = ADR-0002（引擎公共面纯化：只留纯机制）。
     /// 引擎侧只保留本接缝与 <see cref="ImpactEvent"/> / <see cref="ImpactResult"/> 数据形状。
     /// </para>
     /// </summary>
@@ -51,13 +49,14 @@ namespace ShadowEmpire.Sim
         /// <param name="nation">
         /// 承受冲击的势力当前状态（实现方可就地修改）。
         /// <para>
-        /// <b>2026-XX 评审</b>：原签名 <c>NationState</c> 依赖 game-rule 类型，已下沉到
-        /// policy 项目 <c>Nirvana.Core/Domain/NationState.cs</c>。sim 引擎接缝改用
-        /// <c>object</c>，由游戏层实现做类型转换 —— 这是"sim 不持有 game 内容类型"
-        /// 原则下的最小破坏形式。sim 引擎侧不做 cast、不访问任何 game-rule 字段。
+        /// <b>2026-XX 抽象清理</b>：参数从 <c>object</c> 改为 <see cref="ITarget"/>（接口形态）。
+        /// 引擎不再要求宿主做 cast —— <c>ITarget.Id</c> 是引擎唯一访问的契约。
+        /// 宿主若需要 game-rule 字段（<c>NationState</c> / <c>factionHawkPower</c> 等），
+        /// 通过 <see cref="WorldState"/>（abstract 基类，持有 <c>GetNation(string)</c>）
+        /// 按 <see cref="NationField"/> 协议反射读 —— 引擎对此零知识。
         /// </para>
         /// </param>
         /// <param name="impact">本批冲击事件之一。</param>
-        ImpactResult ApplyImpact(object nation, ImpactEvent impact);
+        ImpactResult ApplyImpact(ITarget nation, ImpactEvent impact);
     }
 }

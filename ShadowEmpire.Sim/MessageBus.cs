@@ -16,7 +16,9 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public sealed class ListenerRegistration
     {
-        public string ListenerId { get; set; }
+        /// <summary>机制中立的 listener 标识（<see cref="ITarget"/> · 2026-XX 抽象清理）。</summary>
+        public ITarget Listener { get; set; }
+
         public ListenerTier Tier { get; set; }
 
         /// <summary>该 listener 的决策主体。null = 只登记可见性、不接投递（如纯观察者）。</summary>
@@ -24,9 +26,9 @@ namespace ShadowEmpire.Sim
 
         public ListenerRegistration() { }
 
-        public ListenerRegistration(string listenerId, ListenerTier tier, IAgent agent)
+        public ListenerRegistration(ITarget listener, ListenerTier tier, IAgent agent)
         {
-            ListenerId = listenerId;
+            Listener = listener;
             Tier = tier;
             Agent = agent;
         }
@@ -107,36 +109,37 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 登记一个 listener。同一 id 重复登记 = 调用方 bug，报错不静默覆盖。
+        /// 登记一个 listener（按 ITarget 接口）。
+        /// 同一 id 重复登记 = 调用方 bug，报错不静默覆盖。
         /// </summary>
-        public void Register(string listenerId, ListenerTier tier, IAgent agent)
+        public void Register(ITarget listener, ListenerTier tier, IAgent agent)
         {
-            if (string.IsNullOrEmpty(listenerId))
-                throw new ArgumentException("listenerId 不得为空（ADR-0006 D1）", nameof(listenerId));
-            if (Find(listenerId) != null)
+            if (listener == null || string.IsNullOrEmpty(listener.Id))
+                throw new ArgumentException("listener.Id 不得为空（ADR-0006 D1）", nameof(listener));
+            if (Find(listener.Id) != null)
                 throw new InvalidOperationException(
-                    "重复登记 listener：" + listenerId + "（ADR-0006 D12：一主体一 listener）");
-            _listeners.Add(new ListenerRegistration(listenerId, tier, agent));
+                    "重复登记 listener：" + listener.Id + "（ADR-0006 D12：一主体一 listener）");
+            _listeners.Add(new ListenerRegistration(listener, tier, agent));
         }
 
         public ListenerRegistration Find(string listenerId)
         {
             for (int i = 0; i < _listeners.Count; i++)
             {
-                if (string.Equals(_listeners[i].ListenerId, listenerId, StringComparison.Ordinal))
+                if (string.Equals(_listeners[i].Listener?.Id, listenerId, StringComparison.Ordinal))
                     return _listeners[i];
             }
             return null;
         }
 
         /// <summary>
-        /// 按 listenerId **字符串序**返回登记项 —— 与注册顺序无关（ADR-0006 D8）。
+        /// 按 listener.Id **字符串序**返回登记项 —— 与注册顺序无关（ADR-0006 D8）。
         /// 供双相位 tick 的第 2 相位迭代用（ADR-0005 D8）。
         /// </summary>
         public List<ListenerRegistration> ListenersInStableOrder()
         {
             var list = new List<ListenerRegistration>(_listeners);
-            list.Sort((a, b) => string.CompareOrdinal(a.ListenerId ?? "", b.ListenerId ?? ""));
+            list.Sort((a, b) => string.CompareOrdinal(a.Listener?.Id ?? "", b.Listener?.Id ?? ""));
             return list;
         }
 
@@ -173,13 +176,13 @@ namespace ShadowEmpire.Sim
 
                 // D4 自涉豁免：发起者无条件入队
                 bool selfInvolved = ev.Initiator != null
-                    && string.Equals(ev.Initiator.Id, listener.ListenerId, StringComparison.Ordinal);
+                    && string.Equals(ev.Initiator.Id, listener.Listener?.Id, StringComparison.Ordinal);
 
                 // D4 入队判定
                 if (!selfInvolved && (int)listener.Tier < ev.Secrecy) continue;
 
                 // D3 渠道路由（游戏层策略）——null = 该渠道不可达，本消息不投递
-                DeliveryChannel? channel = _routing.ChannelFor(ev, listener.ListenerId, listener.Tier);
+                DeliveryChannel? channel = _routing.ChannelFor(ev, listener.Listener?.Id, listener.Tier);
                 if (channel == null) continue;
 
                 var msg = BuildMessage(ev, listener, channel.Value);
@@ -193,9 +196,10 @@ namespace ShadowEmpire.Sim
         private Message BuildMessage(OccurredEvent ev, ListenerRegistration listener, DeliveryChannel channel)
         {
             var rule = _table.Get(channel);
+            string listenerId = listener.Listener?.Id;
 
             // 延迟抖动：deliver.<listenerId> 域（NextInt 为半开区间 [min,max)，故上界 +1）
-            SimRNG rng = DeliverStream(listener.ListenerId);
+            SimRNG rng = DeliverStream(listenerId);
             int baseDelay = rng.NextInt(rule.DelayMinTicks, rule.DelayMaxTicks + 1);
 
             // D3：delay = delayBase[渠道] × (1 + secrecySlowdown[secrecy])
@@ -212,7 +216,7 @@ namespace ShadowEmpire.Sim
             return new Message
             {
                 EventId = ev.Id,
-                ListenerId = listener.ListenerId,
+                ListenerId = listenerId,
                 TOccur = ev.TOccur,
                 TArrive = ev.TOccur + delay,
                 Fidelity = fidelity,

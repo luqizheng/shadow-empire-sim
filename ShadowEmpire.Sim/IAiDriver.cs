@@ -5,7 +5,7 @@
 // 关键决策：
 //   * **引擎不绑 LLamaSharp NuGet** —— 保持 README 硬约束 1 (零反向依赖)
 //   * 引擎只暴露接口契约 IAiDriver + LlmCallOptions 数据形状
-//   * 宿主层 (Nirvana.Core / NeoHarbor.Game) 引用 LLamaSharp 并实现具体驱动
+//   * 调用方引用 LLamaSharp 并实现具体驱动
 //   * 引擎侧 LlmDecisionDriver 抽象基类**不引用** LLamaContext,仅定义协议
 //
 // 设计纪律：
@@ -22,8 +22,8 @@ namespace ShadowEmpire.Sim
     /// 战略层 LLM 调用选项（2026-XX · 引擎契约）。
     ///
     /// <para>
-    /// 引擎只声明**数据形状**，不引用任何 vendor SDK。具体实现在宿主层
-    /// （Nirvana.Core / NeoHarbor.Game）注入 —— 它们引用 LLamaSharp NuGet。
+    /// 引擎只声明**数据形状**，不引用任何 vendor SDK。具体实现在调用方
+    /// 注入 —— 由调用方引用 LLamaSharp NuGet。
     /// </para>
     /// </summary>
     public sealed class LlmCallOptions

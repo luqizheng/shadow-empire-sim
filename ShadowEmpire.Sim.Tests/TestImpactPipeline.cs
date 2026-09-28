@@ -1,4 +1,4 @@
-// TestImpactPipeline.cs · ShadowEmpire.Sim.Tests · Impact 结算管线测试
+﻿// TestImpactPipeline.cs · ShadowEmpire.Sim.Tests · Impact 结算管线测试
 //
 // 覆盖 ADR-0012 阶段④ 的不变量：
 //   * 引擎不提供 resolver 默认实现（必须注入）
@@ -21,7 +21,7 @@ namespace ShadowEmpire.Sim.Tests
         public string Id { get; set; }
     }
 
-    internal sealed class StubTargets : ITargetStateProvider
+    internal sealed class StubTargets : ITargetLookup
     {
         private readonly Dictionary<int, ITarget> _map = new Dictionary<int, ITarget>();
 

@@ -1,271 +1,231 @@
 // SameTickOrderingTests.cs · ShadowEmpire.Sim.Tests · xUnit regression suite
 //
-// 同一 tick 顺序随机化 + priority / interruptible 激活（2026-09-25 · 用户「必要的随机」）。
+// 硬约束 6「可复现排序」的回归测试。
 //
-// 对应用户原话：
-//   「假设 甲称帝，张山要去杀它，刚好时在同一天。那么必须是随机的，
-//     可能甲称帝，张山再杀，也可能反过来。如果张山杀人成功，称帝就没有这件事了。」
-//   —— 直接体现为 O5：**两种先后都必须可达**，且"先杀成功 → 称帝不发生"。
+// 背景与**出处留痕**：本文件的上一版随「公共面纯化」批次被一并删除。与同批删除的
+// TargetRetractionTests / CompositeTargetTests 不同，那两个守的机制（目标撤回、复合目标
+// 对称性）已随 RefKind / TargetRole 下沉宿主、EventEngine 构造函数不再接收
+// ITargetStateProvider，删除是合理的；而 EventEngine.ComparePendingStable 至今仍是
+// 活代码（EventEngine.cs:201 定义、:238 使用），删掉它等于让硬约束 6 失去唯一守卫。
 //
-// 同时守护 ADR-0006 D8 的初衷：
-//   ① 同种子逐位可复现（O1）
-//   ② 新增一个计划**不改变已有计划的排序键**（O6）——"tick 级批次洗牌"做不到这一点
+// 本版是 **2026-09-28 按当前 API 重建**的，不是原文件的原样保留 —— 原版引用的
+// RefKind / TargetRole / ITargetStateProvider 均已不在引擎内。重建决策待正式确认：
+// 若「公共面纯化」确实有意连本文件一并删除，应走一次显式决议而非留在工作树里，
+// 免得后来人误以为它一直是引擎测试的一部分。
+//
+// 守护的机制：EventEngine 对同一 tick 到期计划的处理序
+//   ScheduledTick 升序 → Tiebreak 升序 → Id 升序（兜底全序）
+// 其中 Tiebreak 在 PendingOccurrence **创建时**由 (worldSeed, "tiebreak.<pendingId>")
+// 抽出，与推进次数、提交顺序无关。
+//
+// 本文件**不改任何机制**——只断言既有行为在代码里成立。
 
-using System;
 using System.Collections.Generic;
 using Xunit;
 using ShadowEmpire.Sim;
 
 namespace ShadowEmpire.Sim.Tests
 {
+    /// <summary>
+    /// 同 tick 到期计划的稳定序回归（硬约束 6）。
+    /// </summary>
     public class SameTickOrderingTests
     {
         // ====================================================================
-        // 构造工具
+        // 装配辅助
         // ====================================================================
 
-        private sealed class Rig
+        private static EventEngine NewEngine(int seed)
         {
-            public WorldState World { get; private set; }
-            public WorldHistory History { get; private set; }
-            public EventEngine Engine { get; private set; }
-            public Dictionary<string, RetractionTrigger> Triggers { get; private set; }
+            var world = new TestWorldState(seed);
+            var history = new WorldHistory();
+            var reader = new WorldStateReader(world);
+            return new EventEngine(world, history, reader);
+        }
 
-            public static Rig Build(int seed)
+        /// <summary>
+        /// 构造一条无附加条件的决议。引擎侧不重算条件（RevalidationMode 已删除），
+        /// 空 ConditionSet 在提交时直接通过。
+        /// </summary>
+        private static Resolution MakeResolution(string tag, int scheduledTick)
+        {
+            return new Resolution
             {
-                var r = new Rig();
-                r.World = new WorldState(seed: seed);
-                r.History = new WorldHistory();
-                var reader = new WorldStateReader(r.World);
-                r.Triggers = new Dictionary<string, RetractionTrigger>();
-                r.Engine = new EventEngine(
-                    r.World, r.History, reader,
-                    new ScriptedTargetStates(r.Triggers), new EntityRegistry());
-                return r;
-            }
-
-            public PendingOccurrence Submit(
-                int tick, string eventType, string targetId = "npc_target",
-                PriorityLevel priority = PriorityLevel.Medium, bool interruptible = true)
-            {
-                return Engine.SubmitResolution(new Resolution
+                ResolvedTick = 0,
+                ScheduledTick = scheduledTick,
+                Initiator = new TestTarget("a"),
+                Targets = new List<ITarget>(),
+                Conditions = new ConditionSet { Mode = ConditionMode.All },
+                Skeleton = new EventSkeleton
                 {
-                    ResolvedTick = 0,
-                    ScheduledTick = tick,
-                    Initiator = new SubjectRef(RefKind.SimEngine, "seed"),
-                    Targets = new List<TargetRef>
-                    {
-                        new TargetRef(RefKind.Npc, targetId, TargetRole.Primary, 1.0),
-                    },
-                    Conditions = new ConditionSet
-                    {
-                        Mode = ConditionMode.All,
-                        RevalMode = RevalidationMode.None,
-                    },
-                    Skeleton = new EventSkeleton
-                    {
-                        EventType = eventType,
-                        Secrecy = 1,
-                        Level = 3,
-                        Description = eventType,
-                    },
-                    Outcome = ResolutionOutcome.Passed,
-                    Status = ResolutionStatus.Waiting,
-                    Priority = priority,
-                    Interruptible = interruptible,
-                });
-            }
+                    EventType = "Ordering",
+                    Secrecy = 0,
+                    Level = 0,
+                    Description = tag,
+                },
+                Outcome = ResolutionOutcome.Passed,
+                Status = ResolutionStatus.Waiting,
+            };
+        }
 
-            public List<string> ProduceTypes(int tick)
+        private static List<PendingOccurrence> SubmitAll(EventEngine engine, int count, int scheduledTick)
+        {
+            var pendings = new List<PendingOccurrence>();
+            for (int i = 0; i < count; i++)
             {
-                var list = new List<string>();
-                foreach (var e in Engine.AdvanceTo(tick)) list.Add(e.EventType);
-                return list;
+                var p = engine.SubmitResolution(MakeResolution("t" + i, scheduledTick));
+                Assert.NotNull(p);
+                pendings.Add(p);
+            }
+            return pendings;
+        }
+
+        // ====================================================================
+        // ① 稳定序：同一 tick 到期 → 按 Tiebreak 升序处理
+        // ====================================================================
+
+        [Fact]
+        public void 同一tick到期的多条计划_处理序按Tiebreak升序()
+        {
+            var engine = NewEngine(seed: 42);
+            var pendings = SubmitAll(engine, count: 8, scheduledTick: 10);
+
+            // 防呆：Tiebreak 必须真的互不相同，否则本例会退化成"按 Id 升序"而假通过。
+            var distinct = new HashSet<double>();
+            foreach (var p in pendings) distinct.Add(p.Tiebreak);
+            Assert.Equal(pendings.Count, distinct.Count);
+
+            var produced = engine.AdvanceTo(10);
+            Assert.Equal(8, produced.Count);
+
+            // 期望序 = 按 Tiebreak 升序排过的提交序
+            var expected = new List<PendingOccurrence>(pendings);
+            expected.Sort((a, b) => a.Tiebreak.CompareTo(b.Tiebreak));
+
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.Equal(expected[i].FromResolution, produced[i].FromResolution);
             }
         }
 
         // ====================================================================
-        // O1 · 同种子逐位可复现（ADR-0001）
+        // ② Tiebreak 在创建时取定 —— 与推进次数无关
         // ====================================================================
 
         [Fact]
-        public void O1_SameSeed_ProducesIdenticalOrder()
+        public void Tiebreak在创建时取定_推进后不变()
         {
-            var first = Signature(seed: 7);
-            var second = Signature(seed: 7);
+            var engine = NewEngine(seed: 42);
+            var pendings = SubmitAll(engine, count: 4, scheduledTick: 10);
 
-            Assert.Equal(first, second);
-        }
+            var before = new List<double>();
+            foreach (var p in pendings) before.Add(p.Tiebreak);
 
-        private static string Signature(int seed)
-        {
-            var r = Rig.Build(seed);
-            r.Submit(tick: 5, eventType: "Alpha");
-            r.Submit(tick: 5, eventType: "Beta");
-            r.Submit(tick: 5, eventType: "Gamma");
-            return string.Join(">", r.ProduceTypes(tick: 5));
-        }
+            engine.AdvanceTo(5);    // 未到期的一次推进
+            engine.AdvanceTo(10);   // 到期推进
 
-        // ====================================================================
-        // O2 · 随机性真随种子变化（不是"看起来随机"的固定置换）
-        // ====================================================================
-
-        [Fact]
-        public void O2_DifferentSeedsYieldDifferentOrders()
-        {
-            var seen = new HashSet<string>();
-            for (int seed = 1; seed <= 30; seed++)
+            for (int i = 0; i < pendings.Count; i++)
             {
-                seen.Add(Signature(seed));
+                Assert.Equal(before[i], pendings[i].Tiebreak);
             }
-
-            // 30 个种子若只出一种顺序 = 随机化没生效
-            Assert.True(seen.Count > 1,
-                "30 个种子只产出一种顺序，说明同一 tick 排序没有随机化：" + string.Join(" | ", seen));
         }
 
         // ====================================================================
-        // O3 · priority 生效（D8.6.1 首次被消费）
+        // ③ 硬约束 6 的核心：同种子两次装配 → 处理序逐位相同
         // ====================================================================
 
         [Fact]
-        public void O3_HigherPriorityLandsFirst_RegardlessOfIdOrTiebreak()
+        public void 同种子两次装配_同tick处理序逐位相同()
         {
-            var r = Rig.Build(seed: 3);
-            r.Submit(tick: 5, eventType: "Low",  priority: PriorityLevel.Low);
-            r.Submit(tick: 5, eventType: "High", priority: PriorityLevel.Critical);
+            var first = RunOnce(seed: 999, count: 12);
+            var second = RunOnce(seed: 999, count: 12);
 
-            Assert.Equal(new List<string> { "High", "Low" }, r.ProduceTypes(tick: 5));
-        }
-
-        // ====================================================================
-        // O4 · interruptible 生效（D8.6.2 首次被消费）
-        // ====================================================================
-
-        [Fact]
-        public void O4_NonInterruptibleLandsFirst_EvenWhenSubmittedLater()
-        {
-            var r = Rig.Build(seed: 3);
-            r.Submit(tick: 5, eventType: "Yielder", interruptible: true);
-            r.Submit(tick: 5, eventType: "Refuser", interruptible: false);
-
-            // "不让路"者先落地 —— 与 id / tiebreak 无关
-            Assert.Equal(new List<string> { "Refuser", "Yielder" }, r.ProduceTypes(tick: 5));
-        }
-
-        // ====================================================================
-        // O5 · ★ 用户原话：甲称帝 vs 张山暗杀（同一 tick，两种先后都必须可达）
-        // ====================================================================
-
-        [Fact]
-        public void O5_CoronationVsAssassination_BothOrdersReachable()
-        {
-            var outcomes = new HashSet<string>();
-
-            for (int seed = 1; seed <= 40; seed++)
+            Assert.Equal(first.Count, second.Count);
+            for (int i = 0; i < first.Count; i++)
             {
-                outcomes.Add(CoronationVsAssassination(seed));
-            }
-
-            // 用户要的两种结果，缺一不可：
-            //   ① 甲先称帝 → 称帝已成事实，随后被杀
-            //   ② 张山先杀成功 → **称帝不发生**（目标无效）
-            Assert.Contains("Coronation>Assassination", outcomes);
-            Assert.Contains("Assassination", outcomes);
-        }
-
-        [Fact]
-        public void O5b_AssassinationFirst_VoidsTheCoronation_NotTheOtherWayRound()
-        {
-            // 无论哪种先后，「杀成功 → 称帝不发生」这条单向因果必须成立；
-            // 反向不成立（称帝先落地不会让暗杀作废 —— 称帝不是暗杀的目标）
-            for (int seed = 1; seed <= 40; seed++)
-            {
-                string sig = CoronationVsAssassination(seed);
-                Assert.True(
-                    sig == "Coronation>Assassination" || sig == "Assassination",
-                    "非法结果序列：" + sig);
+                Assert.Equal(first[i], second[i]);
             }
         }
 
         /// <summary>
-        /// 返回产出序列签名。两种合法结果：
-        ///   "Assassination"            = 先杀成功 → 称帝被目标门撤回（未发生）
-        ///   "Coronation>Assassination" = 先称帝 → 已成事实，随后被杀
+        /// 跑一遍并返回按稳定序落地的决议 Id 列表。
+        /// 装配不复用实例——复用会掩盖"状态泄漏到下一次运行"的错误。
         /// </summary>
-        private static string CoronationVsAssassination(int seed)
+        private static List<int> RunOnce(int seed, int count)
         {
-            var r = Rig.Build(seed);
+            var engine = NewEngine(seed);
+            var pendings = SubmitAll(engine, count, scheduledTick: 10);
 
-            // 游戏层的事实：暗杀成功 → 甲死（这就是"实际游戏必须返回"的目标状态）
-            r.Engine.OnEventOccurred += ev =>
+            var expected = new List<PendingOccurrence>(pendings);
+            expected.Sort((a, b) => a.Tiebreak.CompareTo(b.Tiebreak));
+
+            var produced = engine.AdvanceTo(10);
+            var fromResolutions = new List<int>();
+            foreach (var e in produced) fromResolutions.Add(e.FromResolution);
+            return fromResolutions;
+        }
+
+        // ====================================================================
+        // ④ Id 兜底：Tiebreak 相同时按 Id 升序，保证全序不塌陷
+        // ====================================================================
+
+        [Fact]
+        public void Tiebreak相同时_按Id升序兜底保证全序()
+        {
+            var engine = NewEngine(seed: 42);
+            var pendings = SubmitAll(engine, count: 6, scheduledTick: 10);
+
+            // 人为制造 Tiebreak 碰撞：全部置 0
+            foreach (var p in pendings) p.Tiebreak = 0d;
+
+            var ids = new List<int>();
+            foreach (var p in pendings) ids.Add(p.Id);
+            ids.Sort();
+
+            var produced = engine.AdvanceTo(10);
+            Assert.Equal(ids.Count, produced.Count);
+            for (int i = 0; i < ids.Count; i++)
             {
-                if (ev.EventType == "Assassination")
-                    r.Triggers["jia"] = RetractionTrigger.TargetDeath;
-            };
-
-            r.Submit(tick: 5, eventType: "Coronation", targetId: "jia");
-            r.Submit(tick: 5, eventType: "Assassination", targetId: "jia");
-
-            return string.Join(">", r.ProduceTypes(tick: 5));
+                Assert.Equal(ids[i], produced[i].FromResolution);
+            }
         }
 
         // ====================================================================
-        // O6 · 新增一个计划**不改变已有计划**的排序键（D8 初衷的守护）
+        // ⑤ 插入序无关：多插一条不同 tick 的计划，不影响同 tick 子集的相对序
         // ====================================================================
 
         [Fact]
-        public void O6_AddingAPlanDoesNotReshuffleTheExistingOnes()
+        public void 插入一条异tick计划_同tick子集相对序不变()
         {
-            var r = Rig.Build(seed: 11);
-            var alpha = r.Submit(tick: 5, eventType: "Alpha");
-            var beta = r.Submit(tick: 5, eventType: "Beta");
+            var baseline = OrderOf(seed: 7, count: 6, scheduledTick: 10, insertOther: false);
 
-            double alphaKey = alpha.Tiebreak;
-            double betaKey = beta.Tiebreak;
-            bool alphaWasFirst = alphaKey < betaKey;
+            var engine = NewEngine(seed: 7);
+            SubmitAll(engine, count: 6, scheduledTick: 10);
+            engine.SubmitResolution(MakeResolution("other", scheduledTick: 3));   // 异 tick
+            var produced = engine.AdvanceTo(10);
 
-            // 同一 tick 再插入一个计划
-            r.Submit(tick: 5, eventType: "Gamma");
+            // 异 tick 者先落地（ScheduledTick 升序），其后的同 tick 子集相对序必须不变
+            Assert.Equal("other", produced[0].Description);
+            var perturbed = new List<int>();
+            for (int i = 1; i < produced.Count; i++) perturbed.Add(produced[i].FromResolution);
 
-            // 已有两个计划的键**一个字节都没变** → 它们的相对先后不变
-            Assert.Equal(alphaKey, alpha.Tiebreak);
-            Assert.Equal(betaKey, beta.Tiebreak);
-            Assert.Equal(alphaWasFirst, alpha.Tiebreak < beta.Tiebreak);
+            Assert.Equal(baseline, perturbed);
         }
 
-        // ====================================================================
-        // O7 · tiebreak 键的取值域与克隆稳定性
-        // ====================================================================
-
-        [Fact]
-        public void O7_TiebreakIsInUnitRangeAndSurvivesClone()
+        private static List<int> OrderOf(int seed, int count, int scheduledTick, bool insertOther)
         {
-            var r = Rig.Build(seed: 5);
-            var p = r.Submit(tick: 5, eventType: "Alpha");
+            var engine = NewEngine(seed);
+            SubmitAll(engine, count, scheduledTick);
+            if (insertOther) engine.SubmitResolution(MakeResolution("other", 3));
 
-            Assert.InRange(p.Tiebreak, 0.0, 1.0);
-            Assert.NotEqual(0.0, p.Tiebreak);                 // 不是恒零（否则随机化形同虚设）
-
-            var clone = p.Clone();
-            Assert.Equal(p.Tiebreak, clone.Tiebreak);         // 克隆不得重掷
-            Assert.Equal(p.Id, clone.Id);
-        }
-
-        // ====================================================================
-        // O8 · 不同到期 tick 仍按 tick 优先（随机化不得越过预定 tick）
-        // ====================================================================
-
-        [Fact]
-        public void O8_ScheduledTickStillDominatesTheRandomTiebreak()
-        {
-            var r = Rig.Build(seed: 9);
-
-            // 先提交晚到期的（id 小），再提交早到期的（id 大）
-            r.Submit(tick: 9, eventType: "Late");
-            r.Submit(tick: 5, eventType: "Early");
-
-            Assert.Equal(new List<string> { "Early", "Late" }, r.ProduceTypes(tick: 9));
+            var produced = engine.AdvanceTo(scheduledTick);
+            var result = new List<int>();
+            foreach (var e in produced)
+            {
+                if (e.Description == "other") continue;
+                result.Add(e.FromResolution);
+            }
+            return result;
         }
     }
 }

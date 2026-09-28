@@ -105,6 +105,11 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 求值条件集。纯函数，可重复调用得到相同结果（同一世界状态下）。
+        ///
+        /// <para>
+        /// <b>2026-XX</b>：删除投票/玩家确认的特殊条件检查（VoteReq / PlayerReq 已从 ConditionSet 删除）。
+        /// 仅求值 <see cref="ConditionSet.Conditions"/>。
+        /// </para>
         /// </summary>
         public ConditionResult Evaluate(ConditionSet set)
         {
@@ -112,39 +117,8 @@ namespace ShadowEmpire.Sim
 
             if (set == null) return result;
 
-            // 无普通条件 + 无特殊条件 = 恒真
             var conditions = set.Conditions ?? new List<ICondition>();
-            if (conditions.Count == 0 && set.VoteReq == null && set.PlayerReq == null)
-            {
-                return result;
-            }
-
-            // 特殊条件先判（投票与玩家确认的代价高于状态读取）
-            if (set.VoteReq != null && set.VoteReq.VoteOnResolve)
-            {
-                var voteOk = _ctx.HasPassedVote(set.VoteReq);
-                if (!voteOk)
-                {
-                    result.Passed = false;
-                    result.FailedConditionId = "__vote__";
-                    result.ExpectedValue = ">= " + set.VoteReq.PassingThreshold + " / " + set.VoteReq.TotalVotes;
-                    result.ActualValue = "投票未通过";
-                    return result;
-                }
-            }
-
-            if (set.PlayerReq != null)
-            {
-                var confirmed = _ctx.HasPlayerConfirmation(set.PlayerReq);
-                if (!confirmed)
-                {
-                    result.Passed = false;
-                    result.FailedConditionId = "__player_confirm__";
-                    result.ExpectedValue = "玩家确认";
-                    result.ActualValue = confirmed ? "已确认" : "未确认";
-                    return result;
-                }
-            }
+            if (conditions.Count == 0) return result;
 
             switch (set.Mode)
             {

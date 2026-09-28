@@ -77,7 +77,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 战略层触发节奏（每 N tick 一次）。由游戏制作者注入 —— 不写死。
-        /// 例：暮城棋局 = ticksPerDay * 7
+        /// 例：回合制 = ticksPerDay * 7
         /// </summary>
         int StrategicIntervalTicks { get; }
     }

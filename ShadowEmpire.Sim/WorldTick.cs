@@ -23,8 +23,8 @@ namespace ShadowEmpire.Sim
         /// <para>
         /// <b>⚠️ R5-C S-7 接线点位移（留痕）</b>：原 <paramref name="kConfig"/> 参数
         /// **只为构造 resolver 而存在**（<see cref="WorldTick"/> 自身对 k 零消费），
-        /// 故随本改动移出本类 —— 封圣 k 三档现在的注入点是调用方的
-        /// 判定接缝实现（见 <c>Nirvana.Server.SimRuntime</c>）。
+        /// 故随本改动移出本类 —— 封圣 k 三档现在的注入点在调用方的
+        /// 判定接缝实现里。
         /// 漏传 k 的症状与从前一致（k 落在 tuning 单点值上，H30 无法定位 k*），
         /// 只是位置从引擎内挪到了游戏层。
         /// </para>
@@ -75,11 +75,14 @@ namespace ShadowEmpire.Sim
                 var nation = _world.GetNation(GetNationNameFromImpact(impact));
                 if (nation == null) continue;
 
-                // 2026-XX 评审：原 nation.Clone() + snapshot.FactionHawkPower 等都依赖
+                // 2026-XX 抽象清理：原 nation.Clone() + snapshot.FactionHawkPower 等都依赖
                 // game-rule 类型 NationState。sim 引擎改用 ICloneable 协议 + 让
                 // ImpactResult 自带的 PrevHawk/NewHawk 字段承担"数值变化入史"职责。
+                //
+                // 2026-XX 进一步：resolver.ApplyImpact 第一参数改为 ITarget —— 引擎不再
+                // 接受 object。NationAdapter 把宿主对象包成 ITarget(只取 Id)。
                 var snapshot = nation is ICloneable clonable ? clonable.Clone() : nation;
-                var result = _resolver.ApplyImpact(nation, impact);
+                var result = _resolver.ApplyImpact(TargetAdapter.AsTarget(nation), impact);
                 results.Add(result);
 
                 var stateChanges = new Dictionary<string, string>

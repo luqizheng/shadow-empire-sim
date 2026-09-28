@@ -183,14 +183,6 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public abstract bool TryGetNationValue(string nationId, string field, out double value);
 
-        // ---- 特殊条件源（投票 / 玩家确认）----
-
-        /// <summary>投票是否已通过（承 §15.10.3 的 7 票制）。</summary>
-        public abstract bool HasPassedVote(VoteRequirement req);
-
-        /// <summary>玩家是否已确认。</summary>
-        public abstract bool HasPlayerConfirmation(PlayerConfirmation req);
-
         // ---- 便利封装（基于上面的抽象方法，非抽象）----
 
         /// <summary>势力 + 数值门槛的常用断言。</summary>

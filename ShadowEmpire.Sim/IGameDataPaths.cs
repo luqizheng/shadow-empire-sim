@@ -14,14 +14,14 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>解耦后的规则：</b>引擎不持有任何路径常量，也不做任何文件系统探测。
-    /// 路径由游戏层（Nirvana.Core / Nirvana.Server / Nirvana.Cli）解析后传入。
+    /// 路径由调用方解析后传入。
     /// 引擎只负责：拿到一个路径 → 读 → 解析 → 返回对象。
     /// </para>
     ///
     /// <para>
     /// <b>判据（可 CI 检查）：</b>引擎的 <c>.cs / .csproj</c> 中不得出现
-    /// <c>using</c> 任何 <c>Nirvana.*</c> 命名空间、不得 <c>ProjectReference</c>
-    /// 任何游戏项目、不得硬编码 <c>data/</c> 路径或具体势力名。
+    /// <c>using</c> 任何外部命名空间、不得 <c>ProjectReference</c>
+    /// 任何外部项目、不得硬编码 <c>data/</c> 路径或具体势力名。
     /// 注释中提及迁移来源不违反本判据（仅作为沿革留存）。
     /// </para>
     /// </summary>

@@ -91,8 +91,8 @@ namespace ShadowEmpire.Sim
         // ====================================================================
         // Seed loader（replaces hardcoded three-nation data in SeedLoader.cs）
         //
-        // 2026-XX 评审：本方法的实现已**整体下沉到 policy 项目**
-        // （落点 `Nirvana.Core/Domain/GameSeedLoader.cs` 一类，由宿主决定），
+        // 2026-XX 评审：本方法的实现已**整体迁出引擎**
+        // （落点由调用方决定），
         // 因为 seed JSON 解析需要的 `NationState` / `NpcStance` / `AxisVector`
         // 全是 game-rule 类型，sim 引擎不再持有。本方法作为 sim 仓 API 接缝
         // 保留，调用时抛 NotImplementedException —— 调用方应改走宿主侧实现。

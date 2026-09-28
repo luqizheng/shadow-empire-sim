@@ -1,4 +1,4 @@
-// ImpactPipeline.cs · ShadowEmpire.Sim · Impact 阶段桥接层
+﻿// ImpactPipeline.cs · ShadowEmpire.Sim · Impact 阶段桥接层
 //
 // 设计来源：docs/engine/05-sim-loop.md §2 阶段④ / ADR-0012 D1
 //
@@ -45,14 +45,29 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>
-    /// 承受冲击的目标提供者（接缝）。
+    /// 主体 id → <see cref="ITarget"/> 的解析接缝。
     ///
     /// <para>
     /// <see cref="IImpactResolver.ApplyImpact"/> 要 <see cref="ITarget"/>，
     /// 而动作里只有 <c>int AgentId</c>。int → ITarget 的映射由宿主决定。
     /// </para>
+    ///
+    /// <para>
+    /// <b>命名留痕（2026-XX · HEAD 清洁性修正）</b>：本接口初版名为
+    /// <c>ITargetLookup</c>，与引擎既有契约
+    /// <c>ITargetLookup</c>（<c>TargetRetraction.cs</c>，撤回判定，
+    /// <c>RetractionTrigger EvaluateTarget(TargetRef)</c>）<b>重名</b>。
+    /// 两者语义正交：
+    /// </para>
+    /// <list type="bullet">
+    ///   <item>既有 <c>ITargetLookup</c> —— <b>目标是否失效</b>（要不要撤回）</item>
+    ///   <item>本接口 <c>ITargetLookup</c> —— <b>对象怎么拿到</b>（int → ITarget 解析）</item>
+    /// </list>
+    /// <para>
+    /// 重名导致干净 HEAD 上 <c>CS0101</c> 编译失败，故改名。
+    /// </para>
     /// </summary>
-    public interface ITargetStateProvider
+    public interface ITargetLookup
     {
         /// <summary>按 id 取目标；不存在返回 <c>null</c>（动作将标失败）。</summary>
         ITarget Get(int agentId);
@@ -77,13 +92,13 @@ namespace ShadowEmpire.Sim
         private readonly SimWorld _world;
         private readonly IActionTranslator _translator;
         private readonly IImpactResolver _resolver;
-        private readonly ITargetStateProvider _targets;
+        private readonly ITargetLookup _targets;
 
         public ImpactPipeline(
             SimWorld world,
             IActionTranslator translator,
             IImpactResolver resolver,
-            ITargetStateProvider targets)
+            ITargetLookup targets)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
             _translator = translator ?? throw new ArgumentNullException(nameof(translator));

@@ -80,12 +80,12 @@ namespace ShadowEmpire.Sim.Tests
                 {
                     ResolvedTick = nowTick,
                     ScheduledTick = nowTick + _replyDelayTicks,
-                    Initiator = new SubjectRef(RefKind.Faction, ListenerIdFor(Id)),
-                    Targets = new List<TargetRef>(),
+                    Initiator = new TestTarget(ListenerIdFor(Id)),
+                    Targets = new List<ITarget>(),
                     Conditions = new ConditionSet
                     {
                         Mode = ConditionMode.All,
-                        RevalMode = RevalidationMode.None,
+                        // 2026-XX: RevalidationMode 已删除 (引擎不重算条件)
                     },
                     Skeleton = new EventSkeleton
                     {
@@ -101,7 +101,7 @@ namespace ShadowEmpire.Sim.Tests
                 // 因果链：指向源事件在世界史里的节点（ADR-0004 D1 / ADR-0008 D1）
                 if (sourceEvent != null && sourceEvent.HistoryNodeId >= 0)
                 {
-                    r.CauseIds.Add(sourceEvent.HistoryNodeId);
+                    r.Causes.Add(sourceEvent.HistoryNodeId);
                 }
 
                 Submitted.Add(r);
@@ -147,7 +147,7 @@ namespace ShadowEmpire.Sim.Tests
 
         private sealed class Fixture
         {
-            public WorldState World { get; private set; }
+            public TestWorldState World { get; private set; }
             public WorldHistory History { get; private set; }
             public WorldStateReader Reader { get; private set; }
             public EventEngine Engine { get; private set; }
@@ -167,20 +167,19 @@ namespace ShadowEmpire.Sim.Tests
                 int seed = 42)
             {
                 var f = new Fixture();
-                f.World = new WorldState(seed: seed);
+                f.World = new TestWorldState(seed: seed);
                 f.History = new WorldHistory();
                 f.Reader = new WorldStateReader(f.World);
-                f.Engine = new EventEngine(
-                    f.World, f.History, f.Reader,
-                    new AlwaysValidTargets(), new EntityRegistry());
+                // 2026-XX: 引擎不再接受 ITargetStateProvider / EntityRegistry 参数
+                f.Engine = new EventEngine(f.World, f.History, f.Reader);
 
-                f.World.Nations["beiming"] = new NationState
+                f.World.Nations["beiming"] = new TestNationState
                 {
                     Name = "beiming",
-                    MinPopSensitivity = 5f,
-                    FactionHawkPower = 55f,
-                    FactionDovePower = 45f,
-                    Stability = 60f,
+                    minPopSensitivity = 5f,
+                    factionHawkPower = 55f,
+                    factionDovePower = 45f,
+                    stability = 60f,
                 };
 
                 f.Table = TestTable(directDelayMin, directDelayMax);
@@ -194,13 +193,13 @@ namespace ShadowEmpire.Sim.Tests
                 int replyDelayTicks = 0)
             {
                 var agent = new TestAgent(agentId, Engine, replyDelayTicks);
-                Bus.Register(listenerId, tier, agent);
+                Bus.Register(new TestTarget(listenerId), tier, agent);
                 return agent;
             }
 
             /// <summary>任意 id 的本源事件（总线测试直接构造，不走 EventEngine）。</summary>
             public static OccurredEvent MakeEvent(
-                int id, int tOccur, int secrecy, SubjectRef initiator = null)
+                int id, int tOccur, int secrecy, ITarget initiator = null)
             {
                 return new OccurredEvent
                 {
@@ -212,7 +211,7 @@ namespace ShadowEmpire.Sim.Tests
                     Description = "测试事件 #" + id,
                     Initiator = initiator,
                     Causes = new List<int>(),
-                    Targets = new List<TargetRef>(),
+                    Targets = new List<ITarget>(),
                 };
             }
         }
@@ -280,7 +279,7 @@ namespace ShadowEmpire.Sim.Tests
             // 机密 3，但 beta 是发起者 -> 自涉豁免（D4）
             var ev = Fixture.MakeEvent(
                 id: 102, tOccur: 0, secrecy: 3,
-                initiator: new SubjectRef(RefKind.Faction, "beta"));
+                initiator: new TestTarget("beta"));
             var messages = f.Bus.Publish(ev);
 
             Assert.Single(messages);
@@ -391,11 +390,11 @@ namespace ShadowEmpire.Sim.Tests
             f.Table.Add(new DeliveryChannelRule(DeliveryChannel.Newspaper, 3, 3, 0.8));
 
             var slow = new MessageBus(f.History, f.Table, new FixedRouting(DeliveryChannel.Newspaper), 42);
-            slow.Register("alpha", ListenerTier.Spymaster, null);
+            slow.Register(new TestTarget("alpha"), ListenerTier.Spymaster, null);
             var mSlow = slow.Publish(Fixture.MakeEvent(id: 401, tOccur: 0, secrecy: 1));
 
             var fast = new MessageBus(f.History, f.Table, new FixedRouting(DeliveryChannel.Direct), 42);
-            fast.Register("alpha", ListenerTier.Spymaster, null);
+            fast.Register(new TestTarget("alpha"), ListenerTier.Spymaster, null);
             var mFast = fast.Publish(Fixture.MakeEvent(id: 402, tOccur: 0, secrecy: 1));
 
             Assert.Equal(3, mSlow[0].TArrive);
@@ -485,12 +484,12 @@ namespace ShadowEmpire.Sim.Tests
             {
                 ResolvedTick = 0,
                 ScheduledTick = 0,
-                Initiator = new SubjectRef(RefKind.SimEngine, "seed"),
-                Targets = new List<TargetRef>(),
+                Initiator = new TestTarget("seed"),
+                Targets = new List<ITarget>(),
                 Conditions = new ConditionSet
                 {
                     Mode = ConditionMode.All,
-                    RevalMode = RevalidationMode.None,
+                    // 2026-XX: RevalidationMode 已删除 (引擎不重算条件)
                 },
                 Skeleton = new EventSkeleton
                 {
@@ -517,7 +516,7 @@ namespace ShadowEmpire.Sim.Tests
 
             // ---------- ④ 后半：主体决策 → 产出新决议（相位 2 内已提交）----------
             var reply = Assert.Single(agent.Submitted);
-            Assert.Contains(ev1.HistoryNodeId, reply.CauseIds);
+            Assert.Contains(ev1.HistoryNodeId, reply.Causes);
 
             // ---------- ⑤：新决议到期 → 新事件落地，因果链连通 ----------
             int replyTick = 3;
@@ -532,7 +531,7 @@ namespace ShadowEmpire.Sim.Tests
             var pendingReply = f.Engine.GetPending(reply.Id);
             Assert.NotNull(pendingReply);
             Assert.Equal(ResolutionStatus.Triggered, pendingReply.Status);
-            Assert.Equal(Reversibility.Irreversible, pendingReply.Reversibility);
+            // 2026-XX: Reversibility 字段删除 —— 引擎不再区分"是否可撤回"
             Assert.True(pendingReply.HistoryNodeId >= 0);
 
             // 两条事件 + 决议记录 + 投递节点全部留痕（公理 5）

@@ -1,8 +1,8 @@
 // TestWorldState.cs · ShadowEmpire.Sim.Tests · WorldState 测试实现。
 //
 // 2026-XX 抽象清理：引擎侧 WorldState 改为 abstract 基类（仅含 Seed / CurrentTick /
-// GetNation 三个契约成员）。本类提供测试夹具用的最小实现，模拟宿主层
-// WorldState（如 Nirvana.Server.SimRuntime 构造的 GameWorldState）。
+// GetNation 三个契约成员）。本类提供测试夹具用的最小实现，模拟调用方的
+// WorldState 实现。
 //
 // 重点：
 //   * 不在引擎内 —— 这正是抽象清理后引擎应有的状态

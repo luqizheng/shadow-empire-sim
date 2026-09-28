@@ -264,6 +264,10 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public interface IMessageRouting
     {
+        /// <summary>
+        /// listenerId 是 <see cref="ITarget.Id"/> 的快照（机制中立字符串）—— 路由策略
+        /// 基于 string namespace 是因投递表 / 地理 / 技术条件仍是字符串关联。
+        /// </summary>
         DeliveryChannel? ChannelFor(OccurredEvent ev, string listenerId, ListenerTier tier);
     }
 }

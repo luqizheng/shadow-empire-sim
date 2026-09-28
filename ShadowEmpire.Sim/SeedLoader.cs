@@ -13,11 +13,11 @@ namespace ShadowEmpire.Sim
     /// </para>
     /// <list type="bullet">
     ///   <item>路径常量使引擎知道了游戏仓库的目录结构；</item>
-    ///   <item>硬编码三国使引擎携带了《暗流涅槃》的具体设定。</item>
+    ///   <item>硬编码三国使引擎携带了某个具体游戏的设定。</item>
     /// </list>
     /// <para>
-    /// 修订后：路径必须由调用方（游戏层）传入；兜底数据已迁至
-    /// <c>Nirvana.Core</c> 的游戏数据侧。引擎只读路径、不猜路径、不持有游戏数值。
+    /// 修订后：路径必须由调用方（游戏层）传入；兜底数据留在引擎之外。
+    /// 引擎只读路径、不猜路径、不持有游戏数值。
     /// </para>
     ///
     /// <para>
@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim
     /// <list type="bullet">
     ///   <item><c>DefaultSeedPath</c> → 删除。调用方传路径。</item>
     ///   <item><c>LoadThreeNations()</c>（无参 / 带 seed 的原重载）→ 删除，避免引擎隐含默认路径。</item>
-    ///   <item><c>LoadThreeNationsHardcoded()</c> → 迁至 <c>Nirvana.Core.GameSeedLoader</c>。</item>
+    ///   <item><c>LoadThreeNationsHardcoded()</c> → 迁出引擎。</item>
     /// </list>
     /// </para>
     /// </summary>

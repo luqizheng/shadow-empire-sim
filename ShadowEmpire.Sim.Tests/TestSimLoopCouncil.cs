@@ -1,4 +1,4 @@
-// TestSimLoopCouncil.cs · ShadowEmpire.Sim.Tests · 编排循环与朝会状态机测试
+﻿// TestSimLoopCouncil.cs · ShadowEmpire.Sim.Tests · 编排循环与朝会状态机测试
 //
 // 覆盖 docs/engine/05-sim-loop.md §3.6 的不变量：
 //   * 朝会开始 tick 不变、view 冻结、AI 战略同步启动

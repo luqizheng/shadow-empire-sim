@@ -1,8 +1,8 @@
 // TestNationState.cs · ShadowEmpire.Sim.Tests · 引擎测试侧 NationState 测试桩。
 //
-// 2026-XX 抽象清理：引擎侧 NationState 已被删除（它是游戏内容类型，应由宿主层
-// 提供 —— 见 policy/sim/Nirvana.Core/Domain/NationState.cs）。引擎测试需要
-// 一份"长得像宿主 NationState"的对象，用于：
+// 2026-XX 抽象清理：引擎侧 NationState 已被删除（它是游戏内容类型，应由调用方
+// 提供）。引擎测试需要
+// 一份"长得像调用方 NationState"的对象，用于：
 //   * WorldState.Nations 的占位（首部字典的 value 类型是 object）
 //   * 验证 WorldStateReader 的反射读字段契约（PathCondition / 条件求值）
 //   * ScriptedResolver 强转演示 IImpactResolver.ApplyImpact 的 object 接缝

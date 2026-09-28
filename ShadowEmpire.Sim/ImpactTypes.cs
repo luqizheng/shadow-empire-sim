@@ -6,8 +6,33 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public class ImpactEvent
     {
-        public ImpactType Type { get; set; }
-        public FactionType TargetFaction { get; set; }
+        /// <summary>
+        /// 冲击类型（接缝协议字段）。
+        ///
+        /// <para>
+        /// <b>2026-XX 评审</b>：原本字段类型为 <c>ImpactType</c>（9 档事件分类），
+        /// 该枚举已随「公共面纯化」迁出引擎（属游戏内容）。
+        /// sim 引擎侧不再持有，字段类型改为 <c>int</c>（枚举序数值）：
+        /// <c>0 = Assassination / 1 = Defection / 2 = Coup / 3 = SovereigntyTransfer /
+        /// 4 = FamilyCoup / 5 = CentralPurge / 6 = ExternalPressure / 7 = FakeNews /
+        /// 8 = MilitaryManeuver / 9 = EconomicDependence</c>。具体语义由游戏侧定义。
+        /// </para>
+        /// </summary>
+        public int Type { get; set; }
+
+        /// <summary>
+        /// 目标派系倾向标签（接缝协议字段）。
+        ///
+        /// <para>
+        /// <b>2026-XX 评审</b>：原本字段类型为 <c>FactionType</c>（鹰/鸽 2 档），
+        /// 该枚举已随「公共面纯化」迁出引擎（属游戏内容）。
+        /// sim 引擎侧不再持有，字段类型改为 <c>int</c>（枚举序数值）：
+        /// <c>0 = Hawk</c> / <c>1 = Dove</c>，由 policy 端实现做类型转换。
+        /// sim 引擎本身不消费此字段（仅数据形状持有）。
+        /// </para>
+        /// </summary>
+        public int TargetFaction { get; set; }
+
         public string TargetNationId { get; set; } = "";   // [R-01] was: parsed from Description
         public float Intensity { get; set; } = 100f;
         public EventSource Source { get; set; } = EventSource.Player;
@@ -32,7 +57,16 @@ namespace ShadowEmpire.Sim
         public float PrevTendency { get; set; }
         public float NewTendency { get; set; }
         public string Verdict { get; set; }
-        public ImpactType Type { get; set; }              // [Phase 3] echo back which reaction ran
+
+        /// <summary>
+        /// 冲击类型回写（接缝协议字段）。
+        ///
+        /// <para>
+        /// <b>2026-XX 评审</b>：原本为 <c>ImpactType</c>，现改为 <c>int</c>
+        /// （与 <see cref="ImpactEvent.Type"/> 同款接缝改造）。
+        /// </para>
+        /// </summary>
+        public int Type { get; set; }              // [Phase 3] echo back which reaction ran
 
         /// <summary>
         /// §15.4 体制原型（"联席型"/"枢轴型"/"浪潮型" · R5-C S-3）。

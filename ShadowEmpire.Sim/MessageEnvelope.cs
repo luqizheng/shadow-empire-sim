@@ -21,7 +21,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// 引擎不解析载荷内容 —— 只持有 (Schema, ContentId, SizeBytes)。
-    /// 宿主层（Nirvana.Core / NeoHarbor.Game）负责 ContentId → JSON 字节 的查表。
+    /// 由调用方负责 ContentId → JSON 字节 的查表。
     /// </para>
     /// </summary>
     public readonly struct PayloadRef : IEquatable<PayloadRef>

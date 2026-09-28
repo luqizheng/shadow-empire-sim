@@ -49,7 +49,7 @@ namespace ShadowEmpire.Sim
     /// 战略层节奏接缝(ADR-0012 D5)—— **由游戏制作者注入，引擎不写死**。
     ///
     /// <example>
-    /// 暮城棋局：StrategicIntervalTicks = ticksPerDay * 7，战略 tick 必挂起开朝会。
+    /// 回合制：StrategicIntervalTicks = ticksPerDay * 7，战略 tick 必挂起开朝会。
     /// 实时策略：StrategicIntervalTicks = 30。
     /// 回合制：  StrategicIntervalTicks = 1。
     /// </example>
