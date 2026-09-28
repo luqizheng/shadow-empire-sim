@@ -102,9 +102,9 @@ public interface IImpactResolver
 
 - **调用方负责**：数值怎么算、`ImpactResult.Verdict` / `Outcome` / `Prototype` 怎么定、以及**是否就地修改 `nation`**。
 - **`nation` 是 `ITarget` 不是 `NationState`**：引擎已不再持有势力承载类型（已随「公共面纯化」迁出引擎，2026-09）；调用方若需具体字段自行向下转型。
-- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveTick` 在调用**前**做一次 `ICloneable.Clone()` 快照（调用方对象不支持则跳过），并把六项变化写进史节点（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs#L71-L96)）。
-- **diff 不靠快照算**：历史节点里的新旧值直接取自 `ImpactResult` 自带的 `Prev*` / `New*` 字段；快照只用于回滚保护。
-- **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示；引擎不使用它做定位。真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs#L108-L116)）——新代码一律填 `TargetNationId`。
+- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveTick` 调用 resolver，再把 `ImpactResult.Changes` 摊成历史行（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs)）。
+- **diff 不靠快照算**：历史节点里的新旧值取自 `ImpactResult.Changes`（调用方给的 `FieldChange.Before/After`）；未提供 `Text` 时引擎按 `"前 -> 后"` 格式化。**键由调用方定义**，引擎不产生任何预设词汇。
+- **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示，并作为事实路径的 `势力名.` 前缀；真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**——新代码一律填 `TargetNationId`。
 
 数据形状：
 
@@ -123,7 +123,22 @@ public class ImpactEvent
 
 `Type` 与 `TargetFaction` 都是 **`int`**，不是枚举：原本的 `ImpactType` / `FactionType` 枚举属游戏内容，已随「公共面纯化」迁出引擎（2026-09），引擎侧只保留接缝协议字段本身（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs#L9-L35)）。**引擎只搬运这个整数，不解释它的含义**——具体数值语义由 resolver 实现的接缝方负责。
 
-`ImpactResult` 字段（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）：`NationName` / `PrevHawk` / `NewHawk` / `PrevDove` / `NewDove` / `PhysicalLoss` / `VacHawkGain` / `VacDoveGain` / `FengSheng` / `FengShengTriggered` / `DeltaHawk` / `DeltaDove` / `PrevTendency` / `NewTendency` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
+`ImpactResult` 字段（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）：`NationName` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
+
+> **2026-09 · 通用化**：原类持有 14 个具名字段（`PrevHawk` / `NewDove` / `VacHawkGain` / `FengSheng` / `PhysicalLoss` / `DeltaHawk` / `PrevTendency` …），编码的是某一款游戏的"鹰/鸽二元党派 + 封圣 + 继位空位"模型；`WorldTick` 与 `ImpactPipeline` 更把这些名字**硬编码成世界史事实键**。现改为 `IReadOnlyList<FieldChange>`：
+
+```csharp
+public struct FieldChange
+{
+    public string Field { get; set; }   // 调用方自定义的字段名，引擎不解释
+    public float  Before { get; set; }
+    public float  After  { get; set; }   // 写进世界史的就是这个
+    public string Text   { get; set; }   // 可选；null 时引擎按 "前 -> 后" 格式化
+    public bool   Changed => Before != After;   // 未变化则不写事实
+}
+```
+
+`Changes` 的键**完全由调用方定义**：引擎只负责"按键写 `StateChangedFact` + 按键写历史行"。`Verdict` 是引擎唯一真正需要知道的概念（动作成败的理由，进 `ActionResolvedFact.Reason`）；`Prototype` / `Outcome` 是纯字符串标签，为空则不写行。
 
 **`ImpactType` 枚举已不在引擎内**：[Enums.cs](../../ShadowEmpire.Sim/Enums.cs) 共 56 行，只含两个枚举——`EventSource`（4 档）与 `PriorityLevel`（5 档）——**不含 `ImpactType`**。因此新增一种影响类型 = 由接缝方约定一个新的 `int` 取值 + 在 resolver 实现里加分支，**引擎侧不改代码**。
 

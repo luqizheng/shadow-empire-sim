@@ -150,7 +150,8 @@
 
 ### H 装配层
 
-- `WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`nation.Clone()` 取快照 → `IImpactResolver.ApplyImpact` → 记入 `WorldHistory`（记录 hawk/dove/tendency/fengsheng/prototype/outcome 变化）。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
+- `WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`IImpactResolver.ApplyImpact` → 把 `ImpactResult.Changes` 按**调用方给定的键**写进 `WorldHistory`。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
+  - **2026-09 通用化**：此处原先硬编码 `hawk` / `dove` / `tendency` / `fengsheng` 四个历史键，取值来自 `ImpactResult` 的具名字段；`nation.Clone()` 快照赋值后未被使用，也一并删除。
 - `SeedLoader.cs` **[核心]** — **SeedLoader**（静态）— 种子加载唯一入口：`Load(int seed, string seedFilePath)`、`Load(int seed, IGameDataPaths paths)`。缺文件**即抛错，不做兜底**（历史上曾有硬编码兜底与默认路径常量，均已删除）。
 - `JsonLoader.cs` **[核心]** — **JsonLoader** — 只提供**通用 JSON 原语**：`Load`（读文件，缺文件抛 `FileNotFoundException`）、`Require` / `GetString` / `GetDouble` / `GetInt` / `GetBool` / `ParseEnum`。引擎**不持有任何游戏 JSON 的结构知识**。`LoadSeed` 保留但调用即抛 `NotImplementedException`（seed 解析已下沉调用方层）。
 - ~~`TuningParams.cs`~~ — **2026-09 已整体删除**。原含 **TuningParams**（119 个 public 字段）、**AssassinationTuning**、**AlienationTuning**，字段名编码了具体游戏政治模型（`FengShengK` / `EthnicCoef_*` / `SuccessionVacuumCoef` / `CanguPolicyModifierScale` / `ModWave*` / `Person*` …）。删除依据：**引擎对它的消费数为 0** —— `WorldTick` 曾把它存进 `_tuning` 字段后**再未引用**，而 `JsonLoader.LoadTuning` 真正反序列化的只有 10 个字段。调参属游戏内容，由调用方在自己的 `IImpactResolver` 实现里自行加载。
@@ -161,7 +162,8 @@
 
 > 引擎保留面内的接缝契约与此前混在领域文件中的数据形状。本轮的 48 个迁出文件中有两处**从迁出文件中拆分留用**，见 §5。
 
-- `ImpactTypes.cs` **[核心]** — **ImpactEvent, ImpactResult** — 从 `ImpactResolver.cs` 拆出的冲击**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / 六项变化 / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs` 与装配层 `WorldTick` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
+- `ImpactTypes.cs` **[核心]** — **ImpactEvent, FieldChange, ImpactResult** — 冲击的**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs`、装配层 `WorldTick` 与 `ImpactPipeline` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
+  - **2026-09 通用化**：`ImpactResult` 原有 14 个具名字段（`PrevHawk` / `NewDove` / `VacHawkGain` / `FengSheng` / `PhysicalLoss` / `DeltaHawk` / `PrevTendency` …），已收拢为 `IReadOnlyList<FieldChange>`，**键由调用方定义**；`ImpactPipeline.AppendStateChanges` 同步改为按 `c.Field` 写 `StateChangedFact`。同批清理：`ImpactEvent.Type` 的文档注释里原列着 9 个具体游戏事件名，已删。
 - ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已整体迁出引擎**。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁出引擎，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
 
 ## 4. 模块间调用关系（要点）

@@ -126,7 +126,8 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 > - 接缝：`ITargetStateProvider`（引擎不评估目标是否有效）、`IResolutionFactory`、
 >   `IPerceptionInterpreter`（现为 `IPerceptionViewCache`）
 > - 数据模型：`TuningParams`（119 字段、引擎消费 0，连带 `IGameDataPaths.TuningPath` 与
->   `JsonLoader.LoadTuning` 一起删除）、`NationField`（势力字段名常量表 —— 字段名现由调用方自定）
+>   `JsonLoader.LoadTuning` 一起删除）、`NationField`（势力字段名常量表 —— 字段名现由调用方自定）、
+>   `ImpactResult` 的 14 个具名字段（现为 `IReadOnlyList<FieldChange>`，键由调用方定义）
 
 完整逐文件手册见 [docs/engine/architecture.md](docs/engine/architecture.md) §3。
 
@@ -209,6 +210,8 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 | 数值调参不在引擎 | 调用方在自己的 `IImpactResolver` 里加载并使用 | `TuningParams` —— 119 个 `FengShengK` / `EthnicCoef_*` / `CanguPolicyModifierScale` |
 | 路径由调用方给 | `IGameDataPaths` 只留 `SeedPath` | `TuningPath` —— 引擎从不读 |
 | 引擎只暴露**通用原语** | `JsonLoader.GetDouble / GetInt / Require / ParseEnum` | `JsonLoader.LoadTuning` —— 引擎持有调参 JSON 的结构知识 |
+| 变化以**调用方命名的键**承载 | `ImpactResult.Changes = new[] { new FieldChange("我的字段", before, after) }` | `ImpactResult.PrevHawk / NewHawk / FengSheng …` —— 引擎把某一游戏的字段名写进世界史事实键 |
+| 标签是**不透明字符串** | `Verdict` / `Outcome` / `Prototype` 只是 `string`，取值域由调用方定 | 引擎侧枚举 + 文档注释里列出 9 个具体游戏事件名 |
 
 **判据**：换一个政治模型完全不同的游戏接入，**引擎应零改动**。
 新增任何 public 字段/类型前，先问：这个名字换一个游戏还成立吗？
