@@ -99,11 +99,8 @@ namespace ShadowEmpire.Sim
         public string FactionId { get { return _factionId; } }
 
         public int Id { get { return _id; } }
-        public AgentLayer Layer { get { return AgentLayer.Faction; } }
         public BehaviorCatalog Catalog { get; private set; }
         public SimRNG RngStream { get; private set; }
-        public float FactionHawkInfluence { get; set; }
-        public float FactionDoveInfluence { get; set; }
 
         /// <summary>已提交决议（观察口 · 含被引擎配额拒绝的提交尝试）。</summary>
         public List<Resolution> Submitted { get; } = new List<Resolution>();

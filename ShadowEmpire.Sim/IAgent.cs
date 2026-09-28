@@ -1,49 +1,54 @@
-using System.Collections.Generic;
-
 namespace ShadowEmpire.Sim
 {
     /// <summary>
-    /// ADR-0005 v0.38.1 + v0.38.3 approved: 4-layer IAgent hierarchy.
-    /// G1 Phase 3 stub: interface definitions + sim engine triggers.
-    /// Implementations deferred to Phase 3 第 10 项.
-    /// </summary>
-    public enum AgentLayer
-    {
-        SimEngine,
-        Faction,
-        Group,
-        Npc
-    }
-
-    /// <summary>
-    /// Behavior stub (ADR-0005 D5: BehaviorCatalog 上限 = 69, 三层各 23).
-    /// G2: enrich with payload, preconditions, side-effects.
-    /// </summary>
-    public class Behavior
-    {
-        public string Id { get; set; }
-        public string Name { get; set; }
-        public AgentLayer Layer { get; set; }
-        public string Description { get; set; }
-    }
-
-    /// <summary>
-    /// Common interface for all 4 agent layers.
+    /// 主体契约（2026-XX 重构版 · ADR-0005 v0.38.x 简化）。
+    ///
+    /// <para>
+    /// 历史：本类曾是 4 层主体契约（SimEngine / Faction / Group / Npc），
+    /// 由 <see cref="AgentLayer"/> 枚举 + <see cref="IFactionAgent"/> /
+    /// <see cref="IGroupAgent"/> / <see cref="INpcAgent"/> 三个子接口组成。
+    /// 这些层化与子接口的"宣战 / 投票 / 暗杀"等方法
+    /// **属游戏层（policy / game）的领域语义**，引擎不再预设。
+    /// </para>
+    ///
+    /// <para>
+    /// <b>2026-XX 评审后的最小集</b>：本接口只声明"引擎感知主体所需的最小面"
+    /// —— <c>Id</c> 标识、<c>Catalog</c> 行为目录、<c>RngStream</c> 域流、
+    /// <c>OnPerception</c> 感知入口、<c>TickIntent</c> 意图入口。
+    /// 主体是什么"层"、要不要走 hawk/dove 调性、是否要管 VIP NPC、关系、
+    /// 私人议程 —— 全部由宿主实现自行决定。
+    /// </para>
+    ///
+    /// <para>
+    /// <b>纪律</b>（承 agents/constraints.md §四.5 #8）：主体感知
+    /// <b>只能</b>来自 <see cref="MessageBus"/> 的投递，
+    /// <see cref="PerceptionEvent.Message"/> 为 null 表示"非投递来源的内部触发"。
+    /// </para>
     /// </summary>
     public interface IAgent
     {
+        /// <summary>主体 id（在所属注册表内唯一）。</summary>
         int Id { get; }
-        AgentLayer Layer { get; }
+
+        /// <summary>行为目录（宿主侧实现）。引擎只观察 <c>Count</c>，不消费具体条目。</summary>
         BehaviorCatalog Catalog { get; }
+
+        /// <summary>
+        /// 主体专享的 RNG 域流（分域流，承 ADR-0001 D2）。
+        /// 构造时由宿主用 <c>"agent.&lt;listenerId&gt;"</c> 命名，
+        /// 同 seed → 同序列 → 同 seed 可复现。
+        /// </summary>
         SimRNG RngStream { get; }
+
+        /// <summary>感知入口（相位 1 · 投递到达时调用）。</summary>
         void OnPerception(PerceptionEvent evt);
+
+        /// <summary>意图入口（相位 2 · tick 推进时调用）。</summary>
         void TickIntent(int tick);
-        float FactionHawkInfluence { get; set; }
-        float FactionDoveInfluence { get; set; }
     }
 
     /// <summary>
-    /// 可选的「tick 感知」主体（2026-09-27 自治决策层新增）。
+    /// 可选的「tick 感知」主体。
     ///
     /// <para>
     /// 实现本接口后，<see cref="PerceptionDecisionLoop"/>
@@ -56,42 +61,18 @@ namespace ShadowEmpire.Sim
         void OnTick(int tick);
     }
 
-    public interface IFactionAgent : IAgent
-    {
-        string FactionId { get; }
-        IEnumerable<IGroupAgent> SubGroups { get; }
-        void DeclareWar(string targetFactionId);
-        void MakePeace(string targetFactionId);
-        void FormAlliance(string targetFactionId);
-    }
-
-    public interface IGroupAgent : IAgent
-    {
-        string GroupId { get; }
-        string ParentFactionId { get; }
-        IEnumerable<INpcAgent> Members { get; }
-        int Vote(Proposal p);
-        void ReplaceVipNpc(VipNpc oldVip);
-        void GenerateNewVipNpc(VipNpcPosition pos);
-    }
-
-    public interface INpcAgent : IAgent
-    {
-        string NpcId { get; }
-        string Name { get; }
-        VipNpc VipNpc { get; }
-        Alertness Alertness { get; }
-        RelationshipSet Relationships { get; }
-        PersonalAgenda Agenda { get; }
-        void OnPurgeAttempt(PurgeAttempt ctx);
-    }
-
+    /// <summary>
+    /// 行为目录（2026-XX 简化）。
+    ///
+    /// <para>
+    /// 引擎侧只观察条目数量，不消费条目内容（具体条目属宿主实现）。
+    /// 上限常量（旧版 23×3 = 69）已随 <see cref="AgentLayer"/> 删除而一并去除。
+    /// </para>
+    /// </summary>
     public class BehaviorCatalog
     {
-        public const int MaxPerLayer = 23;
-        public const int MaxTotal = 69;
         public int Count { get; private set; }
-        public void Add(Behavior b) { Count++; }
+        public void Add() { Count++; }
     }
 
     /// <summary>
@@ -119,58 +100,5 @@ namespace ShadowEmpire.Sim
 
         /// <summary>本次投递副本（eventId / tArrive / fidelity / channel）。null = 非投递来源。</summary>
         public Message Message { get; set; }
-    }
-
-    public class Proposal
-    {
-        public string Id { get; set; }
-        public string Description { get; set; }
-    }
-
-    public class VipNpc
-    {
-        public string Id { get; set; }
-        public string Name { get; set; }
-        public int BreakProgress { get; set; }
-        public float Consensus { get; set; }
-    }
-
-    public enum VipNpcPosition { Chairman, CoreStaff, Deputy, Advisor }
-
-    public class Alertness
-    {
-        public float Value { get; set; }
-    }
-
-    public class RelationshipSet
-    {
-        private readonly List<Relationship> _rels = new();
-        public IReadOnlyList<Relationship> Relationships => _rels;
-        public void Add(Relationship r) => _rels.Add(r);
-    }
-
-    public class Relationship
-    {
-        public string SourceNpcId { get; set; }
-        public string TargetNpcId { get; set; }
-        public RelationshipType Type { get; set; }
-        public int Degree { get; set; }
-    }
-
-    public enum RelationshipType { Spouse, Comrade, Enemy, PoliticalOpponent, Mentor, Friend, Neutral }
-
-    public class PersonalAgenda
-    {
-        public float FaithConflict { get; set; }
-        public float AmbitionConflict { get; set; }
-        public float ExternalTemptation { get; set; }
-        public float MoralAwakening { get; set; }
-        public float TreatmentDissatisfaction { get; set; }
-    }
-
-    public class PurgeAttempt
-    {
-        public string TargetNpcId { get; set; }
-        public int ExecutorGroupId { get; set; }
     }
 }

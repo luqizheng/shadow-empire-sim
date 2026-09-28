@@ -56,11 +56,8 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             public int Id { get; private set; }
-            public AgentLayer Layer { get { return AgentLayer.Faction; } }
             public BehaviorCatalog Catalog { get; private set; }
             public SimRNG RngStream { get; private set; }
-            public float FactionHawkInfluence { get; set; }
-            public float FactionDoveInfluence { get; set; }
 
             public void OnPerception(PerceptionEvent evt)
             {
@@ -99,7 +96,6 @@ namespace ShadowEmpire.Sim.Tests
                     },
                     Outcome = ResolutionOutcome.Passed,
                     Status = ResolutionStatus.Waiting,
-                    OriginLayer = AgentLayer.Faction,
                 };
 
                 // 因果链：指向源事件在世界史里的节点（ADR-0004 D1 / ADR-0008 D1）
@@ -505,7 +501,6 @@ namespace ShadowEmpire.Sim.Tests
                 },
                 Outcome = ResolutionOutcome.Passed,
                 Status = ResolutionStatus.Waiting,
-                OriginLayer = AgentLayer.SimEngine,
             };
             f.Engine.SubmitResolution(seedResolution);
 

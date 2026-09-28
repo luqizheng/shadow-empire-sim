@@ -48,8 +48,16 @@ namespace ShadowEmpire.Sim
         /// 以及是否就地修改 <paramref name="nation"/> 的字段。
         /// </para>
         /// </summary>
-        /// <param name="nation">承受冲击的势力当前状态（实现方可就地修改）。</param>
+        /// <param name="nation">
+        /// 承受冲击的势力当前状态（实现方可就地修改）。
+        /// <para>
+        /// <b>2026-XX 评审</b>：原签名 <c>NationState</c> 依赖 game-rule 类型，已下沉到
+        /// policy 项目 <c>Nirvana.Core/Domain/NationState.cs</c>。sim 引擎接缝改用
+        /// <c>object</c>，由游戏层实现做类型转换 —— 这是"sim 不持有 game 内容类型"
+        /// 原则下的最小破坏形式。sim 引擎侧不做 cast、不访问任何 game-rule 字段。
+        /// </para>
+        /// </param>
         /// <param name="impact">本批冲击事件之一。</param>
-        ImpactResult ApplyImpact(NationState nation, ImpactEvent impact);
+        ImpactResult ApplyImpact(object nation, ImpactEvent impact);
     }
 }

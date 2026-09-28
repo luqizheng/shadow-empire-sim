@@ -89,49 +89,30 @@ namespace ShadowEmpire.Sim
         }
 
         // ====================================================================
-        // Seed loader (replaces hardcoded three-nation data in SeedLoader.cs)
+        // Seed loader（replaces hardcoded three-nation data in SeedLoader.cs）
+        //
+        // 2026-XX 评审：本方法的实现已**整体下沉到 policy 项目**
+        // （落点 `Nirvana.Core/Domain/GameSeedLoader.cs` 一类，由宿主决定），
+        // 因为 seed JSON 解析需要的 `NationState` / `NpcStance` / `AxisVector`
+        // 全是 game-rule 类型，sim 引擎不再持有。本方法作为 sim 仓 API 接缝
+        // 保留，调用时抛 NotImplementedException —— 调用方应改走宿主侧实现。
         // ====================================================================
 
+        /// <summary>
+        /// 从 seed JSON 载入世界状态。
+        ///
+        /// <para>
+        /// <b>2026-XX 评审</b>：seed 解析已下沉到宿主层（policy 项目），本方法
+        /// 作为 sim 仓 API 接缝保留，调用时抛 <see cref="NotImplementedException"/>。
+        /// 调用方（游戏层）应改走宿主侧的 <c>GameSeedLoader</c> 实现。
+        /// </para>
+        /// </summary>
         public static WorldState LoadSeed(string path, int seed)
         {
-            using var doc = Load(path);
-            var root = doc.RootElement;
-
-            // Schema version (warn but dont fail for unknown versions).
-            var version = GetString(root, "schemaVersion", "unknown");
-            // G1 stub: accept any 0.x.y version. G2 strict validation comes later.
-
-            if (!root.TryGetProperty("nations", out var nationsElem) ||
-                nationsElem.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("Seed JSON missing 'nations' object");
-
-            var world = new WorldState(seed: seed, rngDomain: "world.bootstrap");
-            foreach (var nationProp in nationsElem.EnumerateObject())
-            {
-                var n = nationProp.Value;
-                var state = new NationState
-                {
-                    Name = GetString(n, "name", nationProp.Name),
-                    // ADR-0012 v0.55: PoliticalSystem removed; classification comes from npcs[].stance.
-                    Structure = ParseEnum<CentralLocalStructure>(GetString(n, "structure", "Unitary")),
-                    Ethnicity = ParseEnum<EthnicComposition>(GetString(n, "ethnicity", "Pluralist")),
-                    MinPopSensitivity = (float)GetDouble(n, "minPopSensitivity", 50.0),
-                    // control-manifest §九 #4：JSON 字段不得写待办占位哨兵字符串。
-                    // 未命名领袖 = null（结构化空值），不是哨兵字符串。
-                    Leader = GetString(n, "leader", null),
-                    // ADR-0012 D2.1: parse npcs[] (v0.55+ primary).
-                    Npcs = ParseNpcs(n),
-                    FactionHawkPower = (float)GetDouble(n, "factionHawkPower", 50.0),
-                    FactionDovePower = (float)GetDouble(n, "factionDovePower", 50.0),
-                    PublicWarSupport = (float)GetDouble(n, "publicWarSupport", 50.0),
-                    FearLevel = (float)GetDouble(n, "fearLevel", 50.0),
-                    Stability = (float)GetDouble(n, "stability", 50.0),
-                    VacHawkSide = (float)GetDouble(n, "vacHawkSide", 0.0),
-                    VacDoveSide = (float)GetDouble(n, "vacDoveSide", 0.0),
-                };
-                world.Nations[state.Name] = state;
-            }
-            return world;
+            throw new NotImplementedException(
+                "JsonLoader.LoadSeed 已下沉到宿主层（policy 项目 Nirvana.Core/Domain/）。"
+                + " sim 引擎不再持有 seed 解析所需的 NationState / NpcStance / AxisVector。"
+                + " 请改用宿主侧 GameSeedLoader 载入 seed JSON（path=" + path + "）。");
         }
 
         // ====================================================================
@@ -159,13 +140,10 @@ namespace ShadowEmpire.Sim
                 SameSourceDecay = (float)GetDouble(t, "sameSourceDecay", 0.5),
                 StabilityCollapseThreshold = (float)GetDouble(t, "stabilityCollapseThreshold", 20.0),
 
-                // ---- §15.3 派系力量模型（R5-C S-1/S-2 · R-06 死参数转 LIVE）----
-                PosWeight_Leader = (float)GetDouble(t, "posWeightLeader", 3.0),
-                PosWeight_MilitaryLeader = (float)GetDouble(t, "posWeightMilitaryLeader", 2.0),
-                PosWeight_AssociationMember = (float)GetDouble(t, "posWeightAssociationMember", 1.5),
-                PosWeight_Liaison = (float)GetDouble(t, "posWeightLiaison", 1.0),
-                PosWeight_Staff = (float)GetDouble(t, "posWeightStaff", 0.8),
-                PublicOpinionCoef = (float)GetDouble(t, "publicOpinionCoef", 0.4),
+                // ---- §15.3 派系力量模型字段（2026-XX 评审：已迁至 policy 端，FactionPositionWeights 自带常量）----
+                // 原 PosWeight_Leader / MilitaryLeader / AssociationMember / Liaison / Staff /
+                // PublicOpinionCoef 字段已从 TuningParams 移除；JSON 反序列化此处跳过这些键
+                // （继续保留也不报错，只是无人再读）。
 
                 // ---- §15.4 反应矩阵 · 体制原型调制（R5-C S-3）----
                 ModWaveLossMul = (float)GetDouble(t, "modWaveLossMul", 1.0),
@@ -302,90 +280,6 @@ namespace ShadowEmpire.Sim
             if (Enum.TryParse<T>(s, out var v)) return v;
             throw new InvalidDataException(
                 $"Unknown {typeof(T).Name} value: '{s}'");
-        }
-
-        /// <summary>
-        /// ADR-0012 D2.1: parse npcs[] from seed JSON. v0.55+ primary source.
-        /// Returns empty list if npcs is absent (legacy compat) or empty.
-        /// </summary>
-        private static List<NpcStance> ParseNpcs(JsonElement nation)
-        {
-            var list = new List<NpcStance>();
-            if (!nation.TryGetProperty("npcs", out var arr) || arr.ValueKind != JsonValueKind.Array)
-                return list;
-            int index = 0;
-            foreach (var n in arr.EnumerateArray())
-            {
-                var stance = ParseAxisVector(n);
-                if (stance == null) { index++; continue; }
-                string rawId = GetString(n, "npcId", "");
-                var id = Guid.TryParse(rawId, out var parsed) ? parsed : DeriveNpcId(rawId, index);
-                list.Add(new NpcStance
-                {
-                    NpcId = id,
-                    Stance = stance.Value,
-                    Influence = (float)GetDouble(n, "influence", 1.0),
-                });
-                index++;
-            }
-            return list;
-        }
-
-        /// <summary>
-        /// ADR-0001 D1 确定性修复（2026-09-22 · R5-C W1-W2）：
-        /// 原实现 `Guid.TryParse(...) ? g : Guid.NewGuid()` 让**同一个 seed 每次加载
-        /// 得到不同的 NPC id**——违反确定性可复现（同一 seed 必须同一世界），
-        /// 也让任何"记录 NPC id 再回放"的跑场数据失去意义。
-        ///
-        /// <para>
-        /// 修订后：字符串 id（如 "beiming-warhawk-1"）按 FNV-1a 派生 16 字节 Guid，
-        /// 与 <see cref="SimRNG"/> 同族哈希、同平台字节序（BitConverter），
-        /// 同输入 ⇒ 同输出。空 id 用序号兜底，仍然确定。
-        /// </para>
-        /// </summary>
-        private static Guid DeriveNpcId(string rawId, int index)
-        {
-            string basis = string.IsNullOrEmpty(rawId) ? ("npc#" + index) : rawId;
-            var bytes = new byte[16];
-            for (int i = 0; i < 4; i++)
-            {
-                uint h = Fnv1a32(basis + "#" + i);
-                var part = BitConverter.GetBytes(h);
-                part.CopyTo(bytes, i * 4);
-            }
-            return new Guid(bytes);
-        }
-
-        private static uint Fnv1a32(string s)
-        {
-            const uint FNV_OFFSET = 2166136261u;
-            const uint FNV_PRIME = 16777619u;
-            uint h = FNV_OFFSET;
-            var nameBytes = System.Text.Encoding.UTF8.GetBytes(s);
-            for (int i = 0; i < nameBytes.Length; i++)
-            {
-                h ^= nameBytes[i];
-                h *= FNV_PRIME;
-            }
-            return h;
-        }
-
-        /// <summary>
-        /// ADR-0012 D1: parse 5-axis vector from JSON object.
-        /// Returns null if the stance property is missing or malformed.
-        /// </summary>
-        private static AxisVector? ParseAxisVector(JsonElement parent)
-        {
-            if (!parent.TryGetProperty("stance", out var s) || s.ValueKind != JsonValueKind.Object)
-                return null;
-            return new AxisVector
-            {
-                ExternalPressure = (float)GetDouble(s, "externalPressure", 0.0),
-                LandBase = (float)GetDouble(s, "landBase", 0.0),
-                CentralLocal = (float)GetDouble(s, "centralLocal", 0.0),
-                Industrialization = (float)GetDouble(s, "industrialization", 0.0),
-                Organization = (float)GetDouble(s, "organization", 0.0),
-            };
         }
     }
 }

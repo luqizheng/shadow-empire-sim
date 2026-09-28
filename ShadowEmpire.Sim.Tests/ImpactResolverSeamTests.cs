@@ -48,22 +48,23 @@ namespace ShadowEmpire.Sim.Tests
                 _hawkDelta = hawkDelta;
             }
 
-            public ImpactResult ApplyImpact(NationState nation, ImpactEvent impact)
+            public ImpactResult ApplyImpact(object nation, ImpactEvent impact)
             {
                 Calls++;
-                NationsSeen.Add(nation.Name);
+                var state = (NationState)nation;
+                NationsSeen.Add(state.Name);
 
-                float prevHawk = nation.FactionHawkPower;
-                float prevDove = nation.FactionDovePower;
-                nation.FactionHawkPower = prevHawk + _hawkDelta;
+                float prevHawk = state.FactionHawkPower;
+                float prevDove = state.FactionDovePower;
+                state.FactionHawkPower = prevHawk + _hawkDelta;
 
                 return new ImpactResult
                 {
-                    NationName = nation.Name,
+                    NationName = state.Name,
                     PrevHawk = prevHawk,
-                    NewHawk = nation.FactionHawkPower,
+                    NewHawk = state.FactionHawkPower,
                     PrevDove = prevDove,
-                    NewDove = nation.FactionDovePower,
+                    NewDove = state.FactionDovePower,
                     DeltaHawk = _hawkDelta,
                     DeltaDove = 0f,
                     Verdict = _verdict,

@@ -26,7 +26,7 @@ namespace ShadowEmpire.Sim
         Npc,
         City,
 
-        /// <summary>系统引擎触发的世界自治事件（承 AgentLayer.SimEngine）。</summary>
+        /// <summary>系统引擎触发的世界自治事件（引擎侧触发，无具体发起主体）。</summary>
         SimEngine,
 
         /// <summary>玩家（守夜使）。</summary>
@@ -730,14 +730,23 @@ namespace ShadowEmpire.Sim
         /// <summary>当前状态。</summary>
         public ResolutionStatus Status { get; set; } = ResolutionStatus.Waiting;
 
-        /// <summary>决策层级（ADR-0008 D8.6）。决定因果链跨层方向。</summary>
-        public AgentLayer OriginLayer { get; set; }
-
         /// <summary>决议时的机密度快照（ADR-0008 D8.7）。</summary>
         public int SecrecyAtResolution { get; set; }
 
-        /// <summary>优先级（ADR-0008 D8.1）。闸门满时决定谁被挤掉。</summary>
-        public int Priority { get; set; }
+        /// <summary>
+        /// 优先级（ADR-0008 D8.1）。
+        /// <para>
+        /// 5 档离散枚举（见 <see cref="PriorityLevel"/>）：
+        /// Critical / High / Medium / Low / Minimal。
+        /// <b>不允许跨档插值</b>，引擎在 <see cref="EventEngine.SubmitResolution"/>
+        /// 入口处做范围守卫。默认 = <see cref="PriorityLevel.Medium"/>。
+        /// </para>
+        /// <para>
+        /// 用途：① 闸门满时谁被挤掉（ADR-0008 D8.1 原句）；
+        /// ② 同 tick 排序键第 2 级（<see cref="EventEngine.ComparePendingStable"/>）。
+        /// </para>
+        /// </summary>
+        public PriorityLevel Priority { get; set; } = PriorityLevel.Medium;
 
         /// <summary>可否被更高优先级事件中断（ADR-0008 D8.2）。</summary>
         public bool Interruptible { get; set; } = true;
@@ -779,7 +788,6 @@ namespace ShadowEmpire.Sim
                 Skeleton = Skeleton == null ? null : Skeleton.Clone(),
                 Outcome = Outcome,
                 Status = Status,
-                OriginLayer = OriginLayer,
                 SecrecyAtResolution = SecrecyAtResolution,
                 Priority = Priority,
                 Interruptible = Interruptible,

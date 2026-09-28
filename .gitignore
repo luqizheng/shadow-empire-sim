@@ -4,3 +4,6 @@ obj/
 *.user
 *.suo
 .vs/
+
+# 本地 agent 配置（不属于共享引擎仓）
+.reasonix/

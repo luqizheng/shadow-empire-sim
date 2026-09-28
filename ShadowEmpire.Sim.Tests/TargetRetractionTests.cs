@@ -98,7 +98,6 @@ namespace ShadowEmpire.Sim.Tests
                 },
                 Outcome = ResolutionOutcome.Passed,
                 Status = ResolutionStatus.Waiting,
-                OriginLayer = AgentLayer.SimEngine,
             };
         }
 
@@ -309,11 +308,8 @@ namespace ShadowEmpire.Sim.Tests
             }
 
             public int Id { get { return 1; } }
-            public AgentLayer Layer { get { return AgentLayer.Faction; } }
             public BehaviorCatalog Catalog { get; private set; }
             public SimRNG RngStream { get; private set; }
-            public float FactionHawkInfluence { get; set; }
-            public float FactionDoveInfluence { get; set; }
 
             public void OnPerception(PerceptionEvent evt) { Perceived.Add(evt); }
             public void TickIntent(int tick) { }

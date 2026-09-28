@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 
 namespace ShadowEmpire.Sim
 {
@@ -114,28 +115,37 @@ namespace ShadowEmpire.Sim
             return TryReadNationField(nation, field, out value);
         }
 
-        private static bool TryReadNationField(NationState n, string field, out double value)
+        /// <summary>
+        /// 读取势力的指定字段值。
+        ///
+        /// <para>
+        /// <b>2026-XX 评审</b>：原本硬编码读 sim 仓的 <c>NationState</c> 字段。
+        /// 现在改为 <b>反射读取</b> —— <paramref name="n"/> 是 <c>object</c>
+        /// （policy 端 <c>NationState</c> 实例），<c>NationField</c> 的字符串值
+        /// 映射到目标类的同名 public 属性或字段（大小写敏感、精确匹配）。
+        /// 这让 sim 引擎不持有 game-rule 类型（<c>NationState</c>）。
+        /// </para>
+        /// </summary>
+        private static bool TryReadNationField(object n, string field, out double value)
         {
-            switch (field)
+            value = 0.0;
+            if (n == null || string.IsNullOrEmpty(field)) return false;
+
+            // 属性优先（policy 端 NationState 的字段是 public 属性）
+            var prop = n.GetType().GetProperty(field, BindingFlags.Public | BindingFlags.Instance);
+            if (prop != null && (prop.PropertyType == typeof(float) || prop.PropertyType == typeof(double) || prop.PropertyType == typeof(int)))
             {
-                case NationField.FactionHawkPower: value = n.FactionHawkPower; return true;
-                case NationField.FactionDovePower: value = n.FactionDovePower; return true;
-                case NationField.MinPopSensitivity: value = n.MinPopSensitivity; return true;
-                case NationField.PublicWarSupport: value = n.PublicWarSupport; return true;
-                case NationField.FearLevel: value = n.FearLevel; return true;
-                case NationField.Stability: value = n.Stability; return true;
-                case NationField.VacHawkSide: value = n.VacHawkSide; return true;
-                case NationField.VacDoveSide: value = n.VacDoveSide; return true;
-                case NationField.TotalForces: value = n.TotalForces; return true;
-                case NationField.SupplyBurden: value = n.SupplyBurden; return true;
-                case NationField.Debt: value = n.Debt; return true;
-                case NationField.ThreatPerception: value = n.ThreatPerception; return true;
-                case NationField.PlayerCredibility: value = n.PlayerCredibility; return true;
-                case NationField.DecisionTendency: value = n.DecisionTendency; return true;
-                default:
-                    value = 0.0;
-                    return false;
+                value = Convert.ToDouble(prop.GetValue(n), CultureInfo.InvariantCulture);
+                return true;
             }
+            // 字段兜底（少数类型可能用 public 字段）
+            var fi = n.GetType().GetField(field, BindingFlags.Public | BindingFlags.Instance);
+            if (fi != null && (fi.FieldType == typeof(float) || fi.FieldType == typeof(double) || fi.FieldType == typeof(int)))
+            {
+                value = Convert.ToDouble(fi.GetValue(n), CultureInfo.InvariantCulture);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>

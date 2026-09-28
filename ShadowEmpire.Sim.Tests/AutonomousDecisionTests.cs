@@ -90,7 +90,6 @@ namespace ShadowEmpire.Sim.Tests
                     },
                     Outcome = ResolutionOutcome.Passed,
                     Status = ResolutionStatus.Waiting,
-                    OriginLayer = AgentLayer.Faction,
                 };
             }
         }
@@ -172,7 +171,6 @@ namespace ShadowEmpire.Sim.Tests
                     },
                     Outcome = ResolutionOutcome.Passed,
                     Status = ResolutionStatus.Waiting,
-                    OriginLayer = AgentLayer.Faction,
                 };
                 Engine.SubmitResolution(r);
 

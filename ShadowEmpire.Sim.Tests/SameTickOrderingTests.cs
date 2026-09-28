@@ -46,7 +46,7 @@ namespace ShadowEmpire.Sim.Tests
 
             public PendingOccurrence Submit(
                 int tick, string eventType, string targetId = "npc_target",
-                int priority = 0, bool interruptible = true)
+                PriorityLevel priority = PriorityLevel.Medium, bool interruptible = true)
             {
                 return Engine.SubmitResolution(new Resolution
                 {
@@ -71,7 +71,6 @@ namespace ShadowEmpire.Sim.Tests
                     },
                     Outcome = ResolutionOutcome.Passed,
                     Status = ResolutionStatus.Waiting,
-                    OriginLayer = AgentLayer.SimEngine,
                     Priority = priority,
                     Interruptible = interruptible,
                 });
@@ -133,8 +132,8 @@ namespace ShadowEmpire.Sim.Tests
         public void O3_HigherPriorityLandsFirst_RegardlessOfIdOrTiebreak()
         {
             var r = Rig.Build(seed: 3);
-            r.Submit(tick: 5, eventType: "Low", priority: 0);
-            r.Submit(tick: 5, eventType: "High", priority: 5);
+            r.Submit(tick: 5, eventType: "Low",  priority: PriorityLevel.Low);
+            r.Submit(tick: 5, eventType: "High", priority: PriorityLevel.Critical);
 
             Assert.Equal(new List<string> { "High", "Low" }, r.ProduceTypes(tick: 5));
         }

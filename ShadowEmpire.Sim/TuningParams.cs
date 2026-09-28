@@ -23,18 +23,11 @@ namespace ShadowEmpire.Sim
         public float SameSourceDecay = 0.5f;
         public float StabilityCollapseThreshold = 20.0f;
 
-        // ---- [LIVE] §15.3 派系力量模型（R5-C S-1/S-2 · 2026-09-22 port）----
-        // R-06 死参数清算：这 5 项原先无消费点，本 port 让它们真正进入求解路径
-        // （引擎侧 FactionPositionWeights.PositionWeight / 宿主域层 ComputeFactionPower 的民意共振项）。
-        //
-        //   成员影响力_i = 职位权重 × (个人声望 / 100) × 关系网度中心性^(1/2)
-        //   民意共振（主战）= +好战度 × PublicOpinionCoef
-        public float PosWeight_Leader = 3.0f;
-        public float PosWeight_MilitaryLeader = 2.0f;
-        public float PosWeight_AssociationMember = 1.5f;
-        public float PosWeight_Liaison = 1.0f;
-        public float PosWeight_Staff = 0.8f;
-        public float PublicOpinionCoef = 0.4f;
+        // ---- [DEAD] 2026-XX · §15.3 派系力量模型已迁出到宿主域层（FactionPositionWeights + PosWeight_* 字段整体下沉）----
+        //   原 R5-C S-1/S-2 内容（成员影响力_i / 民意共振 / PosWeight_* 5 字段 / PublicOpinionCoef）
+        //   已与 FactionPosition.cs / FactionRoster.cs / SuccessionSystem.cs 等一起迁至
+        //   policy 项目 Nirvana.Core/Domain/（承"游戏实际内容属于 policy 项目"评审裁定）。
+        //   保留此注释为留痕；若宿主侧后续需要更细的 w2 调制，请重写本段。
 
         // ---- [LIVE] §15.3 决策倾向 → w2 调制（R5-C S-2）----
         //   w2_国家 = w2_基础 × (1 + 决策倾向 × W2_Modulation)

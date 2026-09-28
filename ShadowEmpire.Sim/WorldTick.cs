@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace ShadowEmpire.Sim
@@ -74,15 +75,18 @@ namespace ShadowEmpire.Sim
                 var nation = _world.GetNation(GetNationNameFromImpact(impact));
                 if (nation == null) continue;
 
-                var snapshot = nation.Clone();
+                // 2026-XX 评审：原 nation.Clone() + snapshot.FactionHawkPower 等都依赖
+                // game-rule 类型 NationState。sim 引擎改用 ICloneable 协议 + 让
+                // ImpactResult 自带的 PrevHawk/NewHawk 字段承担"数值变化入史"职责。
+                var snapshot = nation is ICloneable clonable ? clonable.Clone() : nation;
                 var result = _resolver.ApplyImpact(nation, impact);
                 results.Add(result);
 
                 var stateChanges = new Dictionary<string, string>
                 {
-                    { "hawk", $"{snapshot.FactionHawkPower:F1} -> {nation.FactionHawkPower:F1}" },
-                    { "dove", $"{snapshot.FactionDovePower:F1} -> {nation.FactionDovePower:F1}" },
-                    { "tendency", $"{snapshot.DecisionTendency:F3} -> {nation.DecisionTendency:F3}" },
+                    { "hawk", $"{result.PrevHawk:F1} -> {result.NewHawk:F1}" },
+                    { "dove", $"{result.PrevDove:F1} -> {result.NewDove:F1}" },
+                    { "tendency", $"{result.PrevTendency:F3} -> {result.NewTendency:F3}" },
                     { "fengsheng", $"{result.FengSheng:F1} (triggered={result.FengShengTriggered})" },
                     { "prototype", result.Prototype },
                     { "outcome", result.Outcome },

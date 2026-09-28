@@ -192,8 +192,8 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 `PerceptionDecisionBridgeTests.cs` | 双相位 tick：投递 → 感知 → 决议 的闭环
 `AutonomousDecisionTests.cs` | `AutonomousFactionAgent` 固定优先级、冷却、在途去重、分域流
 `FactionEmergenceTests.cs` | 派系涌现 / 精英动力
-`NpcRosterTests.cs` | Npc 名册与 `FactionPosition` 职位（`FactionPosition.cs`）
-`SuccessionSystemTests.cs` | 继位链（`SuccessionSystem`）
+~~`NpcRosterTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/NpcRosterTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/NpcRosterTests.cs) — Npc 名册与 `FactionPosition` 职位（跟随 `FactionRoster` / `NpcCard` 等迁出）
+~~`SuccessionSystemTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/SuccessionSystemTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/SuccessionSystemTests.cs) — 继位链（跟随 `SuccessionSystem.cs` 迁出）
 `TestTargetStates.cs` | 共用工具（替身接缝，0 用例）
 
 > 原领域规格测试行（`PropagationEngineTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `PersonGeneratorTests` / `ScriptLibraryTests` / `D11SandboxScenariosTests` / `SemiColonialIndexTests` / `v054_v060_*` / `R6`–`R8` / `TestRunHarness`）已随领域层**迁出引擎**，见 [§5.1](#51-规模与基线)。
@@ -312,7 +312,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 ### 7.3 新增一个枚举值
 
-引擎侧枚举（`ImpactType` / `RetractionTrigger` / `DeliveryChannel` / `StrategyKind` / `AgentLayer` …）都是**对外契约**：
+引擎侧枚举（`ImpactType` / `RetractionTrigger` / `DeliveryChannel` / `StrategyKind` / `PriorityLevel` / `EventSource` …）都是**对外契约**：
 
 | 动作 | 影响面 |
 |---|---|

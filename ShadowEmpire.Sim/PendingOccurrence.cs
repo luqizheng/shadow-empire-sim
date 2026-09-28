@@ -45,14 +45,14 @@ namespace ShadowEmpire.Sim
         /// <summary>事件骨架（快照）。</summary>
         public EventSkeleton Skeleton { get; set; }
 
-        /// <summary>决策层级。</summary>
-        public AgentLayer OriginLayer { get; set; }
-
         /// <summary>决议 tick（保留"决策→发生"间隔的证据）。</summary>
         public int ResolvedTick { get; set; }
 
-        /// <summary>优先级。</summary>
-        public int Priority { get; set; }
+        /// <summary>
+        /// 优先级（<see cref="Resolution.Priority"/> 的快照，类型同）。
+        /// 5 档离散枚举；排序键第 2 级。
+        /// </summary>
+        public PriorityLevel Priority { get; set; } = PriorityLevel.Medium;
 
         /// <summary>可否被中断。</summary>
         public bool Interruptible { get; set; } = true;
@@ -122,7 +122,6 @@ namespace ShadowEmpire.Sim
                 Progress = Progress == null ? null : Progress.Clone(),
                 Initiator = Initiator == null ? null : Initiator.Clone(),
                 Skeleton = Skeleton == null ? null : Skeleton.Clone(),
-                OriginLayer = OriginLayer,
                 ResolvedTick = ResolvedTick,
                 Priority = Priority,
                 Interruptible = Interruptible,
@@ -212,9 +211,6 @@ namespace ShadowEmpire.Sim
         /// <summary>描述（展示用）。</summary>
         public string Description { get; set; }
 
-        /// <summary>决策层级。</summary>
-        public AgentLayer OriginLayer { get; set; }
-
         /// <summary>写入世界史的节点 id。</summary>
         public int HistoryNodeId { get; set; } = -1;
 
@@ -236,7 +232,6 @@ namespace ShadowEmpire.Sim
                 ResolvedTick = ResolvedTick,
                 EventType = EventType,
                 Description = Description,
-                OriginLayer = OriginLayer,
                 HistoryNodeId = HistoryNodeId,
                 Targets = new List<TargetRef>(),
             };

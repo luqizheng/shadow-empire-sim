@@ -235,7 +235,6 @@ namespace ShadowEmpire.Sim
                 Progress = r.Progress == null ? null : r.Progress.Clone(),
                 Initiator = r.Initiator == null ? null : r.Initiator.Clone(),
                 Skeleton = r.Skeleton == null ? null : r.Skeleton.Clone(),
-                OriginLayer = r.OriginLayer,
                 ResolvedTick = r.ResolvedTick,
                 Priority = r.Priority,
                 Interruptible = r.Interruptible,
@@ -335,7 +334,7 @@ namespace ShadowEmpire.Sim
                 return a.ScheduledTick.CompareTo(b.ScheduledTick);
 
             if (a.Priority != b.Priority)
-                return b.Priority.CompareTo(a.Priority);          // 高优先级在前
+                return ((int)b.Priority).CompareTo((int)a.Priority);    // 高优先级在前（5 档离散枚举，Critical=100 最大）
 
             if (a.Interruptible != b.Interruptible)
                 return a.Interruptible ? 1 : -1;                  // 不可打断者在前
@@ -644,7 +643,6 @@ namespace ShadowEmpire.Sim
                 Progress = null,                               // 不继承进度（v0.2 裁定）
                 Initiator = p.Initiator == null ? null : p.Initiator.Clone(),
                 Skeleton = p.Skeleton == null ? null : p.Skeleton.Clone(),
-                OriginLayer = p.OriginLayer,
                 ResolvedTick = tick,
                 Priority = p.Priority,
                 Interruptible = p.Interruptible,
@@ -687,14 +685,13 @@ namespace ShadowEmpire.Sim
                 Geo = p.Skeleton != null && p.Skeleton.Geo != null ? p.Skeleton.Geo.Clone() : null,
                 Secrecy = p.Skeleton != null ? p.Skeleton.Secrecy : 0,
                 Level = p.Skeleton != null ? p.Skeleton.Level : 0,
-                Source = SourceFromLayer(p.OriginLayer),
+                Source = SourceFromInitiator(p.Initiator),
                 Causes = new List<int>(p.CauseIds ?? new List<int>()),
                 Initiator = p.Initiator == null ? null : p.Initiator.Clone(),
                 FromResolution = p.FromResolution,
                 ResolvedTick = p.ResolvedTick,
                 EventType = p.Skeleton != null ? p.Skeleton.EventType : "Unknown",
                 Description = p.Skeleton != null ? p.Skeleton.Description : null,
-                OriginLayer = p.OriginLayer,
                 Targets = new List<TargetRef>(),
             };
             if (p.Targets != null)
@@ -855,18 +852,27 @@ namespace ShadowEmpire.Sim
             return n;
         }
 
-        private static EventSource SourceFromLayer(AgentLayer layer)
+        /// <summary>
+        /// 由发起主体类型决定事件源（2026-XX 评审 · 替代 <c>SourceFromLayer</c>）。
+        ///
+        /// <para>
+        /// <b>规则</b>：<c>Initiator.Kind == Player</c> → <see cref="EventSource.Player"/>；
+        /// 其余所有 <see cref="SubjectRef"/>（Faction / Group / Npc / City 等）
+        /// 一律归 <see cref="EventSource.WorldAutonomy"/>。
+        /// null 发起主体（系统引擎触发）→ <see cref="EventSource.SimEngineTrigger"/>。
+        /// </para>
+        ///
+        /// <para>
+        /// 历史：本函数原形是 <c>SourceFromLayer(AgentLayer)</c>，把 4 层枚举
+        /// 归并成 4 档 EventSource。删除 <see cref="AgentLayer"/> 之后归并维度
+        /// 收窄为"是不是玩家发起"，语义更明确。
+        /// </para>
+        /// </summary>
+        private static EventSource SourceFromInitiator(SubjectRef initiator)
         {
-            switch (layer)
-            {
-                case AgentLayer.SimEngine: return EventSource.SimEngineTrigger;
-                case AgentLayer.Faction:
-                case AgentLayer.Group:
-                case AgentLayer.Npc:
-                    return EventSource.WorldAutonomy;
-                default:
-                    return EventSource.ThirdParty;
-            }
+            if (initiator == null) return EventSource.SimEngineTrigger;
+            if (initiator.Kind == RefKind.Player) return EventSource.Player;
+            return EventSource.WorldAutonomy;
         }
 
         private static string DescribeResolution(Resolution r)
