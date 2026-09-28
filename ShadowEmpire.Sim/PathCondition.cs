@@ -13,7 +13,7 @@ namespace ShadowEmpire.Sim
     //   * 只有 PathResolver + PathCondition 认识
     //
     // 存在理由：sim/data/ 里的 seed / 剧本、以及既有场景测试，
-    //   都以 "nations.<id>.<field>" 字符串形式写条件。
+    //   都以 "entities.<id>.<field>" 字符串形式写条件。
     //   把它们全部改成代码构造不现实，且未来的数据驱动剧本仍需要。
     //
     // 反设计警告：
@@ -36,7 +36,7 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// 世界状态路径。语法：
         ///   "tick"
-        ///   "nations.&lt;nationId&gt;.&lt;fieldName&gt;"
+        ///   "entities.&lt;entityId&gt;.&lt;fieldName&gt;"
         ///   "entities.&lt;entityId&gt;.exists" / "entities.&lt;entityId&gt;.alive"
         ///
         /// 具体势力名与人物 id 由游戏层提供，引擎不内置任何具体标识符。
@@ -170,7 +170,7 @@ namespace ShadowEmpire.Sim
     /// <summary>
     /// 路径解析器（2026-09-21 新增）。
     ///
-    /// **全代码库唯一**认识 "nations.x.y" 这种路径语法的地方。
+    /// **全代码库唯一**认识 "entities.x.y" 这种路径语法的地方。
     /// 职责 = 把路径字符串翻译成 WorldContext 的强类型查询调用。
     ///
     /// 分层意义：路径知识集中一处，将来若要改路径语法或加路径别名，
@@ -202,10 +202,10 @@ namespace ShadowEmpire.Sim
                 }
             }
 
-            // nations.<nationId>.<field>
-            if (parts.Length == 3 && parts[0] == "nations")
+            // entities.<entityId>.<field>
+            if (parts.Length == 3 && parts[0] == "entities")
             {
-                return ctx.TryGetNationValue(parts[1], parts[2], out value);
+                return ctx.TryGetEntityValue(parts[1], parts[2], out value);
             }
 
             // entities.<entityId>.exists / .alive

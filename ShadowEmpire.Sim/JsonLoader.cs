@@ -88,7 +88,7 @@ namespace ShadowEmpire.Sim
         }
 
         // ====================================================================
-        // Seed loader（replaces hardcoded three-nation data in SeedLoader.cs）
+        // Seed loader（replaces hardcoded multi-entity data in SeedLoader.cs）
         //
         // 2026-XX 评审：本方法的实现已**整体迁出引擎**
         // （落点由调用方决定），

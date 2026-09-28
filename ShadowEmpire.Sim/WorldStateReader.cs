@@ -50,44 +50,44 @@ namespace ShadowEmpire.Sim
             return registry != null && registry.IsDissolved(entityId);
         }
 
-        // ---- WorldContext · 势力 ----
+        // ---- WorldContext · 实体 ----
 
-        public override bool NationExists(string nationId)
+        public override bool EntityExists(string entityId)
         {
-            return !string.IsNullOrEmpty(nationId) && _world.GetNation(nationId) != null;
+            return !string.IsNullOrEmpty(entityId) && _world.GetEntity(entityId) != null;
         }
 
-        public override bool TryGetNationValue(string nationId, string field, out double value)
+        public override bool TryGetEntityValue(string entityId, string field, out double value)
         {
             value = 0.0;
 
-            var nation = _world.GetNation(nationId);
-            if (nation == null) return false;   // 势力不存在 = 结构性破坏
+            var entity = _world.GetEntity(entityId);
+            if (entity == null) return false;   // 实体不存在 = 结构性破坏
 
-            return TryReadNationField(nation, field, out value);
+            return TryReadEntityField(entity, field, out value);
         }
 
         /// <summary>
-        /// 读取势力的指定字段值（反射机制中立）。
-        /// <paramref name="n"/> 是 <c>object</c>（调用方的势力状态实例），
+        /// 读取实体的指定字段值（反射机制中立）。
+        /// <paramref name="e"/> 是 <c>object</c>（调用方的实体状态实例），
         /// <paramref name="field"/> 字符串映射到目标类的同名 public 属性或字段。
         /// 字段名由调用方定义，引擎不提供字段名表。
         /// </summary>
-        private static bool TryReadNationField(object n, string field, out double value)
+        private static bool TryReadEntityField(object e, string field, out double value)
         {
             value = 0.0;
-            if (n == null || string.IsNullOrEmpty(field)) return false;
+            if (e == null || string.IsNullOrEmpty(field)) return false;
 
-            var prop = n.GetType().GetProperty(field, BindingFlags.Public | BindingFlags.Instance);
+            var prop = e.GetType().GetProperty(field, BindingFlags.Public | BindingFlags.Instance);
             if (prop != null && (prop.PropertyType == typeof(float) || prop.PropertyType == typeof(double) || prop.PropertyType == typeof(int)))
             {
-                value = Convert.ToDouble(prop.GetValue(n), CultureInfo.InvariantCulture);
+                value = Convert.ToDouble(prop.GetValue(e), CultureInfo.InvariantCulture);
                 return true;
             }
-            var fi = n.GetType().GetField(field, BindingFlags.Public | BindingFlags.Instance);
+            var fi = e.GetType().GetField(field, BindingFlags.Public | BindingFlags.Instance);
             if (fi != null && (fi.FieldType == typeof(float) || fi.FieldType == typeof(double) || fi.FieldType == typeof(int)))
             {
-                value = Convert.ToDouble(fi.GetValue(n), CultureInfo.InvariantCulture);
+                value = Convert.ToDouble(fi.GetValue(e), CultureInfo.InvariantCulture);
                 return true;
             }
             return false;

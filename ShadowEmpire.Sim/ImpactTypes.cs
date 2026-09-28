@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace ShadowEmpire.Sim
 {
     /// <summary>
-    /// Phase 3 stub (R-01): explicit target nation (was parsed from Description string).
+    /// Phase 3 stub (R-01): explicit target entity (was parsed from Description string).
     /// Phase 3 stub: Source is still recorded but not differentiated (planned for later).
     /// </summary>
     public class ImpactEvent
@@ -38,7 +38,7 @@ namespace ShadowEmpire.Sim
         /// </summary>
         public int TargetFaction { get; set; }
 
-        public string TargetNationId { get; set; } = "";   // [R-01] was: parsed from Description
+        public string TargetId { get; set; } = "";   // [R-01] was: parsed from Description
         public float Intensity { get; set; } = 100f;
         public EventSource Source { get; set; } = EventSource.Player;
         public int TickNumber { get; set; }
@@ -50,7 +50,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>字段名由调用方自定</b>：<see cref="Field"/> 只是调用方状态对象上的
-    /// 一个属性名。引擎把它拼成 <c>势力名.字段名</c> 的事实路径写进世界史，
+    /// 一个属性名。引擎把它拼成 <c>实体Id.字段名</c> 的事实路径写进世界史，
     /// 但**不解释、不校验、不分支**——换一套词汇引擎照跑。
     /// </para>
     ///
@@ -110,7 +110,7 @@ namespace ShadowEmpire.Sim
     public class ImpactResult
     {
         /// <summary>承受本次冲击的主体 id（仅用作事实路径前缀，引擎不解释其含义）。</summary>
-        public string NationName { get; set; }
+        public string TargetId { get; set; }
 
         /// <summary>
         /// 本次冲击造成的字段变化。键由调用方定义；未变化（<c>Before == After</c>）

@@ -5,7 +5,7 @@
 // 命名留痕（2026-XX）：
 //   本类型最初命名为 `WorldContext`,但引擎**已有** `WorldContext`
 //   (Conditions.cs) —— 那是条件求值的**查询契约**抽象基类(Tick / Exists /
-//   IsAlive / TryGetNationValue …),`WorldStateReader` 继承它。
+//   IsAlive / TryGetEntityValue …),`WorldStateReader` 继承它。
 //   两者语义不同(查询契约 vs 事实流),故本类型改名 `SimWorld`,
 //   **不覆盖**既有契约,避免破坏 ConditionEvaluator 与 WorldStateReader。
 //

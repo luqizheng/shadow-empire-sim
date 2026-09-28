@@ -5,7 +5,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>为什么是 abstract</b>：引擎对世界状态的认知应该收敛到**三个机制契约**——
-    /// 种子（决定性根基）、当前 tick（时间基元）、取势力（返回调用方对象）。
+    /// 种子（决定性根基）、当前 tick（时间基元）、取实体（返回调用方对象）。
     /// </para>
     ///
     /// <list type="bullet">
@@ -15,27 +15,27 @@ namespace ShadowEmpire.Sim
     ///   <item><b><see cref="CurrentTick"/></b> —— 绝对 tick 计数。<c>WorldTick</c>
     ///         在 <c>ResolveTick(advanceTick: true)</c> 中 +1；其他代码读不写。
     ///         引擎不感知其物理时长（公理 5 / ADR-0001）。</item>
-    ///   <item><b><see cref="GetNation(string)"/></b> —— 取势力的弱类型入口。
+    ///   <item><b><see cref="GetEntity(string)"/></b> —— 取实体的弱类型入口。
     ///         返回 <c>object</c>：引擎不 cast，由 <see cref="WorldStateReader"/>
-    ///         按调用方给的字段名反射读取势力状态字段。</item>
+    ///         按调用方给的字段名反射读取实体状态字段。</item>
     /// </list>
     ///
     /// <para>
     /// <b>引擎不关心的事</b>（由调用方实现自己管）：
     /// </para>
     /// <list type="bullet">
-    ///   <item>Nations 字典的具体类型（<c>Dictionary&lt;string, object&gt;</c> /
+    ///   <item>Entities 字典的具体类型（<c>Dictionary&lt;string, object&gt;</c> /
     ///         <c>ImmutableDictionary</c> / 数据库连接 / 网络缓存 ……）</item>
     ///   <item>SimRNG 的持有与域注册（引擎按需自建 <c>new SimRNG(seed, "...")</c>）</item>
     ///   <item>历史快照 / 序列化 / 复制策略</item>
-    ///   <item>任何游戏内容字段（如"三国""民国""朝代"——属 policy 端设定）</item>
+    ///   <item>任何游戏内容字段（如"势力""派系""阵营"——属 policy 端设定）</item>
     /// </list>
     ///
     /// <para>
     /// <b>迁移留痕</b>：本类 2026-XX 评审前为具体类（含 <c>Nations</c> 字典 +
     /// <c>RNG</c> 属性 + 构造参数 <c>seed=42</c> + <c>rngDomain</c>）。那些字段
     /// 全部为容器/便利属性，引擎实际只用了 <c>Seed</c> / <c>CurrentTick</c> /
-    /// <c>GetNation</c> 三件事 —— 故收口为 abstract 强制调用方实现。
+    /// <c>GetEntity</c> 三件事 —— 故收口为 abstract 强制调用方实现。
     /// </para>
     /// </summary>
     public abstract class WorldState
@@ -60,18 +60,18 @@ namespace ShadowEmpire.Sim
         public abstract int CurrentTick { get; set; }
 
         /// <summary>
-        /// 取指定 id 的势力对象。
+        /// 取指定 id 的实体对象。
         ///
         /// <para>
         /// 返回 <c>object</c>：引擎不 cast，由 <see cref="WorldStateReader"/>
-        /// 按**调用方给的字段名**反射读取势力状态对象的字段。
+        /// 按**调用方给的字段名**反射读取实体状态对象的字段。
         /// </para>
         ///
         /// <para>
-        /// 势力不存在 = 返回 <c>null</c>（<see cref="WorldStateReader"/> 把它判为
-        /// 结构性破坏 —— <c>TryGetNationValue</c> 返回 false）。
+        /// 实体不存在 = 返回 <c>null</c>（<see cref="WorldStateReader"/> 把它判为
+        /// 结构性破坏 —— <c>TryGetEntityValue</c> 返回 false）。
         /// </para>
         /// </summary>
-        public abstract object GetNation(string nationId);
+        public abstract object GetEntity(string entityId);
     }
 }

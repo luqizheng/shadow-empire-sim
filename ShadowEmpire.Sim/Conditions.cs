@@ -171,35 +171,35 @@ namespace ShadowEmpire.Sim
         /// <summary>实体是否已解散。</summary>
         public abstract bool IsDissolved(string entityId);
 
-        // ---- 势力 ----
+        // ---- 实体值查询 ----
 
-        /// <summary>势力是否存在。</summary>
-        public abstract bool NationExists(string nationId);
+        /// <summary>实体是否存在。</summary>
+        public abstract bool EntityExists(string entityId);
 
         /// <summary>
-        /// 读取势力的一个数值字段。
-        /// 返回 false = 势力或字段不存在（无法判定 → 结构性破坏信号）。
+        /// 读取实体的一个数值字段。
+        /// 返回 false = 实体或字段不存在（无法判定 → 结构性破坏信号）。
         /// <paramref name="field"/> 是**调用方自定义的字段名**，引擎不提供字段名表：
         /// <see cref="WorldStateReader"/> 按名字反射调用方状态对象的同名 public 属性，
         /// 引擎对具体字段名零知识。
         /// </summary>
-        public abstract bool TryGetNationValue(string nationId, string field, out double value);
+        public abstract bool TryGetEntityValue(string entityId, string field, out double value);
 
         // ---- 便利封装（基于上面的抽象方法，非抽象）----
 
-        /// <summary>势力 + 数值门槛的常用断言。</summary>
-        public bool NationValueAtLeast(string nationId, string field, double threshold)
+        /// <summary>实体 + 数值门槛的常用断言。</summary>
+        public bool EntityValueAtLeast(string entityId, string field, double threshold)
         {
             double v;
-            if (!TryGetNationValue(nationId, field, out v)) return false;
+            if (!TryGetEntityValue(entityId, field, out v)) return false;
             return v >= threshold;
         }
 
-        /// <summary>势力 + 数值门槛的常用断言（小于等于）。</summary>
-        public bool NationValueAtMost(string nationId, string field, double threshold)
+        /// <summary>实体 + 数值门槛的常用断言（小于等于）。</summary>
+        public bool EntityValueAtMost(string entityId, string field, double threshold)
         {
             double v;
-            if (!TryGetNationValue(nationId, field, out v)) return false;
+            if (!TryGetEntityValue(entityId, field, out v)) return false;
             return v <= threshold;
         }
     }

@@ -43,11 +43,11 @@ namespace ShadowEmpire.Sim
         /// <para>
         /// 实现方（游戏层）负责：数值怎么算、<see cref="ImpactResult.Verdict"/> /
         /// <see cref="ImpactResult.Outcome"/> / <see cref="ImpactResult.Prototype"/> 怎么定、
-        /// 以及是否就地修改 <paramref name="nation"/> 的字段。
+        /// 以及是否就地修改 <paramref name="target"/> 的字段。
         /// </para>
         /// </summary>
-        /// <param name="nation">
-        /// 承受冲击的势力当前状态（实现方可就地修改）。
+        /// <param name="target">
+        /// 承受冲击的实体当前状态（实现方可就地修改）。
         /// <para>
         /// <b>2026-XX 抽象清理</b>：参数从 <c>object</c> 改为 <see cref="ITarget"/>（接口形态）。
         /// 引擎不再要求调用方做 cast —— <c>ITarget.Id</c> 是引擎唯一访问的契约。
@@ -57,6 +57,6 @@ namespace ShadowEmpire.Sim
         /// </para>
         /// </param>
         /// <param name="impact">本批冲击事件之一。</param>
-        ImpactResult ApplyImpact(ITarget nation, ImpactEvent impact);
+        ImpactResult ApplyImpact(ITarget target, ImpactEvent impact);
     }
 }

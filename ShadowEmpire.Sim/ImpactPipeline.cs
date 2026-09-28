@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim
     /// <b>为什么需要它</b>：<see cref="ResolvedAction.Payload"/> 是
     /// <b>引擎不解析</b> 的字符串载荷（硬约束：引擎不认游戏概念）。
     /// 但 <see cref="IImpactResolver"/> 要的是 <see cref="ImpactEvent"/>。
-    /// 中间的翻译是**游戏知识**（"declare_war" 该变成哪个 TargetNationId + 什么 Intensity），
+    /// 中间的翻译是**游戏知识**（"declare_war" 该变成哪个 TargetId + 什么 Intensity），
     /// 所以必须由调用方提供。
     /// </para>
     ///
@@ -175,7 +175,7 @@ namespace ShadowEmpire.Sim
                 }
 
                 // --- 2. 解析目标 ---
-                var targetId = impact.TargetNationId;
+                var targetId = impact.TargetId;
                 var target = ResolveTarget(targetId, impact);
                 if (target == null)
                 {
@@ -225,13 +225,13 @@ namespace ShadowEmpire.Sim
 
         // ------------------------------------------------------------------
 
-        private ITarget ResolveTarget(string targetNationId, ImpactEvent impact)
+        private ITarget ResolveTarget(string targetId, ImpactEvent impact)
         {
-            if (string.IsNullOrEmpty(targetNationId)) return null;
+            if (string.IsNullOrEmpty(targetId)) return null;
 
             // 按 AgentId 解析（ImpactPipeline 的快路径）
             int agentId;
-            if (int.TryParse(targetNationId, System.Globalization.NumberStyles.Integer,
+            if (int.TryParse(targetId, System.Globalization.NumberStyles.Integer,
                     System.Globalization.CultureInfo.InvariantCulture, out agentId))
                 return _targets.Get(agentId);
 
@@ -269,7 +269,7 @@ namespace ShadowEmpire.Sim
             foreach (var c in result.Changes)
             {
                 if (!c.Changed) continue;
-                AppendState(at, cause, FieldPath(result.NationName, c.Field), c.After);
+                AppendState(at, cause, FieldPath(result.TargetId, c.Field), c.After);
             }
         }
 
@@ -291,9 +291,9 @@ namespace ShadowEmpire.Sim
                 new PayloadRef("f32.v1", bits, 4)));
         }
 
-        private static string FieldPath(string nationName, string field)
+        private static string FieldPath(string targetId, string field)
         {
-            return "nations." + (nationName ?? "") + "." + field;
+            return "entities." + (targetId ?? "") + "." + field;
         }
 
         private ActionResolvedFact FindFact(FactId id)

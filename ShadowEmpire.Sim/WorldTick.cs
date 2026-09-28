@@ -67,13 +67,14 @@ namespace ShadowEmpire.Sim
             foreach (var impact in impacts)
             {
                 impact.TickNumber = tick;
-                var nation = _world.GetNation(GetNationNameFromImpact(impact));
-                if (nation == null) continue;
+                var targetId = impact.TargetId;
+                var entity = _world.GetEntity(targetId);
+                if (entity == null) continue;
 
                 // 引擎不解释调用方的状态对象，也不持有快照副本语义：
                 // 结算前后的数值由调用方在 ImpactResult.Changes 里给出。
                 // resolver.ApplyImpact 第一参数是 ITarget —— 引擎只读 Id。
-                var result = _resolver.ApplyImpact(TargetAdapter.AsTarget(nation), impact);
+                var result = _resolver.ApplyImpact(TargetAdapter.AsTarget(entity), impact);
                 results.Add(result);
 
                 _history.RecordEvent(
@@ -119,16 +120,6 @@ namespace ShadowEmpire.Sim
             if (!string.IsNullOrEmpty(r.Outcome))   map["outcome"]   = r.Outcome;
 
             return map;
-        }
-
-        private string GetNationNameFromImpact(ImpactEvent impact)
-        {
-            // R-01 fix: prefer explicit TargetNationId field; fall back to Description parse.
-            if (!string.IsNullOrEmpty(impact.TargetNationId)) return impact.TargetNationId;
-            if (impact.Description == null) return null;
-            var parts = impact.Description.Split('@');
-            if (parts.Length < 2) return null;
-            return parts[1].Trim();
         }
     }
 }
