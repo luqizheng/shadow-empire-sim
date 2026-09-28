@@ -10,17 +10,17 @@
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ J 装配层        WorldTick · SeedLoader · JsonLoader · TuningParams        │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ I 宿主接缝      IGameDataPaths · IImpactResolver · ITargetStateProvider …   │
+│ I 调用方接缝      IGameDataPaths · IImpactResolver · IMessageRouting …        │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ F 自治决策      （已下沉至 policy 项目，sim 仓仅留 IAgent 契约）            │
+│ F 自治决策      （已整体迁出引擎，sim 仓仅留 IAgent 契约）                  │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ E 投递与感知    MessageBus · MessageDelivery · PerceptionLedger · …Loop     │
+│ E 投递与感知    MessageBus · MessageDelivery · …Loop                        │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ D 事件管道      EventEngine · EventSkeleton · PendingOccurrence            │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ C 条件系统      ICondition/WorldContext · ConditionEvaluator · 组合器 · 路径 │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ B 世界状态      WorldState/NationState · Stance                            │
+│ B 世界状态      WorldState · SimWorld · WorldFact · RelationKey                 │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ A 基础          SimRNG · WorldHistory · Enums                              │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -38,7 +38,7 @@
                            MessageBus.Publish ─▶ Message（每听众一条）
                                           │  按 tick DeliverDue（稳定序）
                                           ▼
-                        IAgent.OnPerception ─▶ PerceptionLedger ─▶ TickIntent
+                        IAgent.OnPerception ─▶ TickIntent
                                           │
                                           ▼
                               新的 Resolution（闭环，走同一管道）
@@ -48,10 +48,10 @@
 
 | 铁律 | 判据 |
 | --- | --- |
-| 零反向依赖 | 引擎 `.csproj` 无任何 `ProjectReference`；源码无 `using NeoHarbor.*`（历史上亦无 `Nirvana.*`） |
+| 零反向依赖 | 引擎 `.csproj` 无任何 `ProjectReference`；源码不 `using` 任何上层应用命名空间 |
 | 不携带游戏内容 | 无势力名 / 人名 / 地名 / 剧本数值；无默认数据路径常量 |
 | 唯一随机源 | 源码不得出现 `new Random(`；随机一律经 `SimRNG` |
-| 判定权外置 | `IImpactResolver` / `ITargetStateProvider` / `IMessageRouting` / `IPerceptionInterpreter` / `IResolutionFactory` 必须注入 |
+| 判定权外置 | `IImpactResolver` / `IMessageRouting` / `IRoutePlanner` / `ITargetLookup` / `IStrategicScheduler` 必须注入 |
 | 不做静默兜底 | 缺表 / 重复登记 / 重复入队 / 越界参数一律抛错 |
 
 `WorldTick` 曾经内部 `new ImpactResolver(tuning, kConfig)`——该硬编码已被移除，现在构造参数**必须**注入 `IImpactResolver`；不注入即编译不过（见 [seams.md](seams.md#iimpactresolver)）。
@@ -64,13 +64,19 @@
 
 - `SimRNG.cs` **[核心]** — **SimRNG** — 引擎唯一 PRNG。`sfc32` 算法，状态 4×`uint`，由 `(worldSeed, streamName)` 经 FNV-1a 32 位 + `SplitMix32` 派生。提供 `NextFloat(min,max)`、`NextInt(min,max)`（半开区间）、`WeightedRandom<T>(Dictionary<T,float>)`。**分域流**是确定性基石：同一域名的流必须长期持有，不可每次调用重建。
 - `WorldHistory.cs` **[核心]** — **CausalNode, WorldHistory** — append-only 世界史。`RecordEvent(...)` 产出因果节点（Id 单调递增，`CauseIds` 构成因果 DAG）；`FormatCausalChain(nodeId)` 可回放因果链。**投递台账**：`RecordMessage` / `RecordMessageDelivered` / `DueMessages(tick)` / `InFlightMessages(tick)` / `GetDeliveredMessageKeys`。`DueMessages` 排序键 = `(tArrive, listenerId 序数, eventId)`。本类**不得出现 Update/Delete/Clear/Remove**。
-- `Enums.cs` **[核心]** — **CentralLocalStructure, EthnicComposition, FactionType, ImpactType, EventSource, PropagationMode** — 全局枚举。`ImpactType` 10 类（含 `EconomicDependence`）。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger。其中 `PropagationMode` 在其消费者 `PropagationEngine` 迁出后成为**孤儿枚举**（保留不删，见 §5）。
+- `Enums.cs` **[核心]** — **EventSource, PriorityLevel** — 全局枚举，**本文件只有这两个**。`EventSource` = Player / ThirdParty / WorldAutonomy / SimEngineTrigger（"事件从哪里来"的机制维度分类，不含任何剧本内容）。`PriorityLevel` = Minimal `20` / Low `40` / Medium `60` / High `80` / Critical `100` 共 5 档离散优先级，数值固定**仅供排序**（高者先落地），调用方不得加减、不得越界；默认档 = `Medium`。本文件**不含** `CentralLocalStructure` / `EthnicComposition` / `FactionType` / `ImpactType` / `PropagationMode` 等历史枚举——相关消费字段已改为 `int` 或随领域模块迁出引擎。
 
 ### B 世界状态与数据模型
 
-- `NationState.cs` **[核心]** — **NationState, WorldState** — 势力状态与世界状态。`WorldState` 持有 `CurrentTick`、`Nations`（字典）、`RNG`、只读 `Seed`；`NationState` 含主战/主和力量、稳定度、恐惧、债务、外交关系、以及 `Npcs`（`NpcStance` 列表，**唯一主存**）。`MedianStance` / `DominantLabelKind` 由 `Npcs` **按需派生**（属性，不落盘）。`Clone()` 深拷贝引用类型字段。
-- `Stance.cs` **[核心]** — **AxisVector, DominantAxisLabel, StanceBand, EmergentFaction, NpcStance** — 立场向量模型（ADR-0012）。`AxisVector` 为 `IEquatable` 值类型；`DominantAxisLabel.Kind` = Balanced / ExternalDominated / LandDominated / CentralDominated / IndustrialDominated / OrganizationDominated；`StanceBand.Band` = Ally / Rival / Foe / Nemesis。**已删除**旧的 `PoliticalSystem` 主存字段（主分类迁至 `AxisVector`）。
-- 原 B 层内的**领域规格模块**（结构/利益向量、派系与集团姿态、阶层分层、城市开智度、经济乘子与政治强度、半殖民指数、社会基底、精英-大众互动、反精英曲线等）已随本轮「公共面纯化」**整体迁出引擎**（见 §5 与 ADR-0002）。引擎内 B 层只保留上列的 `NationState.cs` / `Stance.cs`。
+- `WorldState.cs` **[核心]** — **WorldState（abstract 基类）** — 世界状态契约。引擎对世界状态的认知收敛到**三个机制维度**：
+  - `Seed`（只读，确定性根基）
+  - `CurrentTick`（可写，WorldTick 推进）
+  - `GetNation(string)`（返回 `object`，引擎不 cast）
+
+  **本类不再持有容器职责**：`Nations` 字典、`SimRNG` 属性、构造参数 `rngDomain` 全部删除。调用方继承实现并自己负责容器；引擎只按上列三个机制维度与它打交道。`WorldStateReader` / 影响求解等需要访问字段的代码不再直接读字段——要么走反射协议（`NationField` 常量 → 调用方类属性名），要么走 `IImpactResolver` 回调。**测试侧的最小实现**：`ShadowEmpire.Sim.Tests/TestWorldState.cs`。
+- ~~`Stance.cs`~~ — **已迁出引擎**。原含 **AxisVector, DominantAxisLabel, StanceBand, EmergentFaction, NpcStance**（立场向量模型，ADR-0012），现随 `NationState` 等势力承载类型整体迁出引擎。引擎内**已无** `AxisVector` / `StanceBand` 等类型，引擎测试的 `TestNationState.cs` 是与之字段名对齐的测试桩。
+- 原 B 层内的**领域规格模块**（结构/利益向量、派系与集团姿态、阶层分层、城市开智度、经济乘子与政治强度、半殖民指数、社会基底、精英-大众互动、反精英曲线等）已随本轮「公共面纯化」**整体迁出引擎**（见 §5 与 ADR-0002）。引擎内 B 层只保留 `WorldState.cs`；`NationState` 与所有"势力承载类型"均由调用方层提供。
+- **测试侧的测试桩**：`ShadowEmpire.Sim.Tests/TestNationState.cs`——字段名严格对齐引擎 `NationField` 常量值，模拟调用方的最小形态。它是测试夹具的一部分，**不进仓、不接缝**——它是反射协议字段名契约的"测试制品"。
 
 ### C 条件系统
 
@@ -85,26 +91,39 @@
 
 三段管道：`Resolution`（决议）→ `PendingOccurrence`（计划态，可撤销）→ `OccurredEvent`（已发生，append-only）。
 
-- `EventSkeleton.cs` **[核心]** — **RefKind, TargetRole, ConditionMode, ConditionOp, RevalidationMode, ConfirmationRoute, ResolutionStatus, CheckOutcome, SubjectRef, TargetRef, Condition, ConditionSet, VoteRequirement, PlayerConfirmation, CheckAnchor, CheckProgress, CheckRecord, EventSkeleton, GeoRef, Resolution, …** — 管道的数据形状总集。
-  - `TargetRef` 支持**复合目标**（`SecondaryId`/`SecondaryKind`，二元关系，`IsComposite`）；`TargetRole` = Primary / Secondary / Beneficiary / **Bystander**（只投递、不受直接效果）。
-  - `ResolutionStatus`：Waiting / Triggered / Cancelled / Expired / Superseded（`InterruptedLegacy` 仅存供追溯，**引擎不产出**）。
-  - `ConditionSet.Validate()` 拒绝 `RevalMode==Reconfirm` 与 `PlayerReq!=null` 共存（否则 Reconfirm 被静默绕过）。
-  - `CheckAnchor` 记录**间隔内偏移**（`AnchorOffset = 绝对 tick % IntervalTicks`，-1 = 未锚定；无历法语义）、`IntervalTicks` 默认 30。
-  - `RevalidationMode`：None（到期直接执行）/ Recheck（重查条件）/ Reconfirm（挂起重征意见，仅用于政治不可逆动作）。
-- `PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`AwaitingPlayerConfirmation`、`RetractionTrigger`、`IsTerminal`（Triggered/Cancelled/Expired/Superseded）。`OccurredEvent` 提供 `PrimaryTargets()` / `Bystanders()` / `EffectTargets()`。
+**2026-XX 抽象清理（最深层）**：引擎不再持有任何具体引用类型 ——
+- 删除 `TargetRef`（含 Kind/Id/Role/Weight/SecondaryId/Kind/IsComposite）
+- 删除 `TargetRole` 枚举（Primary/Secondary/Beneficiary/Bystander）
+- 删除 `SubjectRef`（发起人专用）
+- 删除 `RefKind` 枚举（Faction/Group/Npc/City/SimEngine/Player）
+- 统一为 `ITarget { string Id }` —— Resolution.Initiator / Resolution.Targets / PendingOccurrence.Targets / OccurredEvent.Targets / ListenerRegistration.Listener 全部用此接口
+- RefKind / TargetRole / Weight / Bystander / 复合目标 全部迁出引擎（引擎不再区分目标角色）
+- **ITarget 接口化的意义**：npc / 集团 / 国家 / 城市 在引擎视角下**就是同一物** —— 都是"可被引用、可被判定、可被投递、可被影响"的实体。游戏层语义（如"哪一方是主要目标"）由调用方在 ITarget 上加属性。
+- 复合目标下沉：调用方要表达"A ↔ B 关系"用两个 ITarget，引擎对每个单独判定（任一失效则整体失效，与旧版对称性一致）
+- ListenerRegistration 改为持 ITarget，listener 与 target 同一接口契约
+
+- `EventSkeleton.cs` **[核心]** — **ConditionMode, ConditionOp, ResolutionStatus, Condition, ConditionSet, ConditionEvidence, EventSkeleton, GeoRef, Resolution, ResolutionOutcome** — 管道的数据形状总集。
+  - `ResolutionStatus`：**只有三态** Waiting / Triggered / Cancelled（终态 = Triggered / Cancelled；超期与撤销同样记为 `Cancelled`，仅 `ClosedBy` 文案区分）。
+  - 原 `RefKind` / `TargetRole` / `TargetRef` / `RevalidationMode` / `ConfirmationRoute` / `CheckAnchor` / `CheckProgress` / `VoteRequirement` / `PlayerConfirmation` / `ConditionSet.Validate` 已随玩家交互与目标有效性判定一并移出引擎（见 [EventSkeleton.cs](../../ShadowEmpire.Sim/EventSkeleton.cs) 头注）。
+- `PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`Status` / `ClosedBy` / `Evidence` / `SupersededBy`；`IsTerminal` = `Triggered` / `Cancelled`。`OccurredEvent` 提供 `AllTargets()`（引擎不再区分目标角色）。
 - `EventEngine.cs` **[核心]** — **EventEngine** — 管道引擎。
-  - `SubmitResolution(r)`：决议入史；`Outcome!=Passed` 不产出计划态；配额闸门 `MaxPendingPerFaction`（默认 30）；**检查点 1**（决策生成时目标已无效且属自动类 → 不产出计划态）。
-  - `AdvanceTo(tick)`：先 `AdvanceChecks`（检查点推进），再按**稳定序**处理到期计划。复检间隔由宿主注入的 `CheckIntervalTicks`（默认 30）决定。
-  - 同一 tick 处理序（四级键）：`ScheduledTick` 升序 → `Priority` 降序 → 不可打断者在前 → `Tiebreak` 升序 → `Id` 升序。
-  - `ProcessDue`：**目标门先于条件重算**；分支 A 落地 / B 结构性破坏撤销 / B' 条件不满足撤销 / C 二次确认（挂起）。
-  - 回调：`OnEventOccurred`（落地）、`OnNotOccurred`（**未发生**，中立三参数）、`OnPlayerConfirmationRequested`、`OnVoteReconfirmRequested`。
-  - `ResolvePlayerConfirmation(pendingId, approved, tick)` 是外部结算入口；二次确认撤回**不产生政治成本**。
-  - 全部状态变迁写入 `WorldHistory`（**含"未发生"留痕**）。
+  - 构造函数 `EventEngine(world, history, reader)` —— 三参，**不接收目标有效性接缝**。
+  - `SubmitResolution(r)`：决议入史；`Outcome!=Passed` 不产出计划态；配额闸门 `MaxPendingPerFaction`（**默认 30 = `[GAME-TUNING-DEFAULT]`**，调用方装配时应从 `TuningParams` 覆盖）；**检查点 1**（决策生成时目标已无效且属自动类 → 不产出计划态）。
+  - `AdvanceTo(tick)`：先推进检查点，再按**稳定序**处理到期计划。
+  - 同一 tick 处理序（**三键稳定序**，`EventEngine.ComparePendingStable`）：`ScheduledTick` 升序 → `Tiebreak` 升序 → `Id` 升序（兜底保证全序）。
+  - **目标门先于条件重算**；分支 A 落地 / B 结构性破坏撤销 / B' 条件不满足撤销。
+  - 回调：公开回调目前只剩 `OnEventOccurred`（落地时触发，被 `PerceptionDecisionLoop` 接到 `MessageBus.Publish`）。原 `OnNotOccurred` / `OnPlayerConfirmationRequested` / `OnVoteReconfirmRequested` / `ResolvePlayerConfirmation` 已随玩家交互移出引擎。
+  - 全部状态变迁写入 `WorldHistory`。
+  - **可选接缝**（2026-XX 抽象清理）：
+    - `Formatter : IEventFormatter`（默认 `DefaultEventFormatter`）—— 决议/事件/进度的字符串与字典形状
+    - `Classifier : IEventClassifier`（默认 `DefaultEventClassifier`）—— 6 个语义 key → 落盘字符串
+    - `InitiatorClassifier : IInitiatorClassifier`（默认 `DefaultInitiatorClassifier`）—— `ITarget` → `EventSource` 归并（按 ITarget.Id 字符串）
+    - 三者均**非必填**；不注入 = 用默认实现。详见 [seams.md §1.3](seams.md#13-引擎侧可选接缝非必填--2026-xx-抽象清理新增)。
+  - 2026-XX 全面 ITarget 化：`Initiator` / `Targets` 全部 `ITarget`，引擎只看 `ITarget.Id` —— 见 §1 D 层总览。
 - `WorldStateReader.cs` **[核心]** — **WorldStateReader, IEntityRegistry, EntityRegistry** — `WorldContext` 实现 + 实体注册表。构造为 `new WorldStateReader(WorldState world)`——**不含任何历法参数**（原 `IGameCalendar` 参数已随 ADR-0001 删除）。
   - `WorldContext.Tick` 透传 `WorldState.CurrentTick`——"现在"的唯一权威来源。
-  - **历法已整体下沉宿主层**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含月长、`ToDate`、`ToAbsolute` 等历法方法）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
+  - **历法已整体迁出引擎**（ADR-0001）：引擎曾持有的 `IGameCalendar` / `SimpleGameCalendar`（含月长、`ToDate`、`ToAbsolute` 等历法方法）**已从引擎整块删除**；引擎不再持有历法、`day` 或月长。
   - `IEntityRegistry`：`Contains` / `IsAlive` / `IsDissolved` / `MarkDead` / `MarkDissolved`。
-- `TargetRetraction.cs` **[核心]** — **RetractionTrigger, ITargetStateProvider, RetractionPolicy, TargetRetraction** — 目标撤回（ADR-0019）。5 类触发：None / TargetDeath / TargetExpelled / TargetFled / TargetDisappeared / PrerequisiteInvalid。自动类（Death/Disappeared/PrerequisiteInvalid）直接撤回；玩家选择类（Expelled/Fled）挂起等玩家。撤回作用面**只含 `TargetRole.Primary`**；复合目标**任一方失效即失效**（对称性由 `RetractionPolicy.Evaluate` 保证，provider 只需回答"单个主体是否有效"）。
 - 事件配额闸门：引擎侧只保留 `MaxPendingPerFaction`（`EventEngine` 属性，默认 30，见上）；原独立的密度/主副事件/涟漪配额规格模块（`EventDensityCap` / `MainEventCap` / `SideEventCap` / `RippleFrequencyCap` / `EventFifoOverflow`）已随本轮迁移**整体迁出引擎**（见 §5 与 ADR-0002）。
 
 ### E 投递与感知
@@ -116,24 +135,18 @@
   - `DeliveryTable`：渠道规则 + `SecrecyDelayMul`（机密→延迟乘子）+ `TierFidelityMul`（听众档→保真度乘子）；`Get(channel)` 缺表**抛错**。
   - `IMessageRouting.ChannelFor(ev, listenerId, tier)` 返回 `null` = 该渠道对这条 listener 不可达（本消息不投递）。
 - `MessageBus.cs` **[核心]** — **ListenerRegistration, MessageBus** — 事件总线。`Publish(ev)` 按 `tier ≥ secrecy` + **自涉豁免**（发起者无条件入队）为每个可见 listener 生成消息并入史；`BuildMessage` 用 `deliver.<listenerId>` 域流做延迟抖动，`delay = round(baseDelay × (1 + secrecySlowdown[secrecy]))`，`fidelity = fidelityBase × tierFidelityMul`（clamp `[0,1]`）。`DeliverDue(tick)` **先记账再交付**（至多一次的可复现性）；listener 已注销时**仍记账**以防死循环。`ListenersInStableOrder()` 按 listenerId 序数排序。
-- `PerceptionLedger.cs` **[核心]** — **PerceptionSignal, IPerceptionInterpreter, LedgerCandidate, PerceptionLedger** — 自治体私有记忆。
-  - 三类账：`_grudges`（仇分）、`_patterns`（同族计策重复）、`_threatToMe` / `_threatToOther`（威胁）。
-  - `Apply(signal, tuning, nowTick)` 纯函数式累积；衰减用半衰期 `Math.Pow(0.5, Δticks/halflifeTicks)`；同方多次伤害按 `GrudgeDiminishingPerHit^count` **边际递减**。
-  - 候选查询：`GrudgeCandidates` / `PatternCandidates`（窗口内去旧）/ `AllianceCandidates`（倾向 = `Σ min(我受威胁, 对方受威胁) × AllianceAffinityFactor`）。
-  - `IPerceptionInterpreter.Interpret(OccurredEvent, selfId)` 由宿主实现——引擎不认识事件类型字符串，也不知道什么算"伤害"。
 - `PerceptionDecisionLoop.cs` **[核心]** — **PerceptionDecisionResult, PerceptionDecisionLoop** — 感知-决策闭环（ADR-0005 D8 双相位 tick）。构造时把 `EventEngine.OnEventOccurred → MessageBus.Publish`（**唯一传播路径**）。`AdvanceTo(tick)` = `AdvanceTo` + `TickTo`；`TickTo(tick)` 相位 1 = `DeliverDue`（感知），相位 2 = 按稳定序迭代 listener，先 `ITickAwareAgent.OnTick(tick)` 再 `TickIntent(tick)`。**每个 `EventEngine` 只应装配一个本类实例**。
 
 ### F 自治决策
 
-- `IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出**到 policy 宿主层 [`Nirvana.Core/AgentContracts.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/AgentContracts.cs)（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；宿主侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
-- ~~`AutonomousFactionAgent.cs` / `AutonomyTuning.cs` / `PerceptionLedger.cs` / `KConfig.cs`~~ — **2026-XX 评审已整体迁出到 policy 项目**：
-  - `AutonomousFactionAgent`（含 `StrategicIntent` / `IResolutionFactory` / `StrategyKind`）→ [`Nirvana.Core/Domain/AutonomousFactionAgent.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomousFactionAgent.cs)
-  - `AutonomyTuning`（含 `SignalRelation`）→ [`Nirvana.Core/Domain/AutonomyTuning.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/AutonomyTuning.cs)
-  - `PerceptionLedger`（含 `PerceptionSignal` / `IPerceptionInterpreter` / `LedgerCandidate`）→ [`Nirvana.Core/Domain/PerceptionLedger.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/PerceptionLedger.cs)
-  - `KConfig`（封圣系数 k 三档）→ [`Nirvana.Core/Domain/KConfig.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/KConfig.cs)
-  - **理由**：自治主体行为（`Retaliate / CounterScheme / FormAlliance` 三策略 + 阈值 / 概率 / 冷却）、感知账本衰减半衰期、封圣 k 三档都是**游戏内容**，属政策层而非引擎机制。`IAgent` / `ITickAwareAgent` 契约保留在 sim 引擎侧（最小集），自治主体的具体实现是宿主的事。
-  - **回归测试**：`AutonomousDecisionTests.cs`（12 个测试）随代码迁出 → [`Nirvana.Tests/Domain/AutonomousDecisionTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/AutonomousDecisionTests.cs)。
-- `KConfig.cs`（同属装配层，详见 §H）— 封圣系数 k 三档。
+- `IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出引擎**（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；调用方侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
+- ~~`AutonomousFactionAgent.cs` / `AutonomyTuning.cs` / `PerceptionLedger.cs` / `KConfig.cs`~~ — **2026-XX 评审已整体迁出引擎**：
+  - `AutonomousFactionAgent`（含 `StrategicIntent` / `IResolutionFactory` / `StrategyKind`）——自治主体的具体实现，不属引擎机制。
+  - `AutonomyTuning`（含 `SignalRelation`）——自治策略阈值，属游戏内容。
+  - `PerceptionLedger`（含 `PerceptionSignal` / `IPerceptionInterpreter` / `LedgerCandidate`）——感知账本与衰减半衰期，属游戏内容。
+  - `KConfig`（封圣系数 k 三档）——属游戏内容（具体场观配置）。
+  - **理由**：自治主体行为（`Retaliate / CounterScheme / FormAlliance` 三策略 + 阈值 / 概率 / 冷却）、感知账本衰减半衰期、封圣 k 三档都是**游戏内容**，属政策层而非引擎机制。`IAgent` / `ITickAwareAgent` 契约保留在 sim 引擎侧（最小集），自治主体的具体实现是调用方的事。
+  - **回归测试**：`AutonomousDecisionTests.cs`（12 个测试）随代码迁出，不再在本仓库内。
 
 ### H 装配层
 
@@ -149,35 +162,34 @@
   - `Assassination`（警觉 5 档逃脱概率）、`Alienation`（挑拨 Δ 档 / 归因率 / 成本）；
   - 派系分歧、经济半殖民、多极联盟、剧本库、人物生成、传播/会议/VIP/类型转变、副作用队列等批次参数。
   - **孤儿字段说明**：上述「反应矩阵调制」与「派系分歧 / 经济半殖民 / 多极联盟 / 剧本库 / 人物生成 / 传播 / 会议 / VIP / 类型转变 / 副作用队列」等分组的消费者已随领域模块迁出，相关字段（`ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 以及 `Assassination` / `Alienation` 等）在引擎内成为**孤儿字段**；本轮**保留不删**（删会牵动 `JsonLoader` 与两侧 tuning JSON），清理另立项（见 §5 与 ADR-0002）。
-- ~~`KConfig.cs` **[核心]** — **KBracket, KConfig**~~ — **2026-XX 评审已迁出到 policy 项目** [`Nirvana.Core/Domain/KConfig.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/KConfig.cs)。封圣系数 k 三档（Low `0.3` / Mid `0.6` / High `1.0`）属游戏内容（具体场观配置），其原消费者 `ImpactResolver` 已迁出，sim 仓因此不再持有。
+- ~~`KConfig.cs` **[核心]** — **KBracket, KConfig**~~ — **2026-XX 评审已整体迁出引擎**。封圣系数 k 三档（Low `0.3` / Mid `0.6` / High `1.0`）属游戏内容（具体场观配置），其原消费者 `ImpactResolver` 已迁出，sim 仓因此不再持有。
 - `IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
 
-### I 宿主接缝数据形状（本轮拆分件）
+### I 调用方接缝数据形状（本轮拆分件）
 
 > 引擎保留面内的接缝契约与此前混在领域文件中的数据形状。本轮的 48 个迁出文件中有两处**从迁出文件中拆分留用**，见 §5。
 
 - `ImpactTypes.cs` **[核心]** — **ImpactEvent, ImpactResult** — 从 `ImpactResolver.cs` 拆出的冲击**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / 六项变化 / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs` 与装配层 `WorldTick` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
-- ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已迁出到 policy 项目** [`Nirvana.Core/Domain/FactionPosition.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Core/Domain/FactionPosition.cs)。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁至 policy 项目 `Nirvana.Core/Domain/`，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
+- ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已整体迁出引擎**。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁出引擎，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
 
 ## 4. 模块间调用关系（要点）
 
-- `EventEngine` 依赖 `WorldHistory` + `WorldStateReader`(含 `IEntityRegistry`) + `ConditionEvaluator` + `ITargetStateProvider`。
+- `EventEngine` 依赖 `WorldHistory` + `WorldStateReader`(含 `IEntityRegistry`) + `ConditionEvaluator`（构造为 `EventEngine(world, history, reader)` 三参）。
 - `MessageBus` 依赖 `WorldHistory` + `DeliveryTable`(**来自 `TuningParams.Delivery`**) + `IMessageRouting` + `worldSeed`。
 - `PerceptionDecisionLoop` 是 `EventEngine` 与 `MessageBus` 的**唯一粘合处**（装配 `OnEventOccurred → Publish`）。
-- ~~`AutonomousFactionAgent` 依赖 `EventEngine`（提交决议）+ `IPerceptionInterpreter` + `IResolutionFactory` + `AutonomyTuning`；**不依赖** `WorldState`/`WorldStateReader`。~~ — **2026-XX 评审已迁至 policy 项目**（见上）。
-- `WorldTick` 依赖 `WorldState` + `TuningParams` + `IImpactResolver`；**不依赖** `EventEngine`（按 tick 结算与事件管道是两条并行推进轴，由宿主协调）。
+- ~~`AutonomousFactionAgent` 依赖 `EventEngine`（提交决议）+ `IPerceptionInterpreter` + `IResolutionFactory` + `AutonomyTuning`；**不依赖** `WorldState`/`WorldStateReader`。~~ — **2026-XX 评审已迁出引擎**（见上）。
+- `WorldTick` 依赖 `WorldState` + `TuningParams` + `IImpactResolver`；**不依赖** `EventEngine`（按 tick 结算与事件管道是两条并行推进轴，由调用方协调）。
 
 ## 5. 沿革与陈旧标注
 
-- **命名**：程序集 `ShadowEmpire.Sim` 为历史名；注释中的 `Nirvana.*` 为旧宿主命名，当前宿主为 `NeoHarbor.Game`。见 [README.md](README.md#沿革与命名重要)。
-- **`InterruptedLegacy`**：`ResolutionStatus` 中保留但引擎不产出（v0.2 起"失败即 Cancelled"）。
+- **命名**：程序集与命名空间 `ShadowEmpire.Sim` 为**历史名**，与本引擎当前内容无对应关系（改名会破坏引用），短期内不变。见 [README.md](README.md#沿革与命名重要)。
 - **`CustomExpression`**：`ConditionSet` 字段保留但不参与求值（组合器取代）。
 - **`Condition` 类**：`PathCondition` 的别名，仅为旧 JSON / 测试写法零改动而保留；新代码应直接用 `PathCondition` 或实现 `ICondition`。
-- **[历史] 规格模块群（已迁出）**：`Ripple*` / `Resonance*` / `Preview*` / `LongWallStageNodes` / `HistoryForeshadowLink` / `EventFifoOverflow` 等属 `v0.54`–`v0.60` 批次产物，以常量与纯函数形式沉淀机制规格，主要供宿主与测试消费。它们**已随本轮「公共面纯化」整体迁出引擎**（见下条）。
-- **`ImpactResolver`（已收口）**：引擎内曾有的**参考实现**已随本轮迁移迁出，"其是否整体下沉宿主层"的登记待裁项**已由 [ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md) 收口**；引擎侧只保留接缝 `IImpactResolver` 与 `ImpactEvent`/`ImpactResult` 数据形状（见 [seams.md](seams.md#iimpactresolver)）。
-- **2026-09-27 · 公共面纯化（领域层迁移）**：本次变更把引擎内《暗流涅槃》的**领域求解层与游戏内容**（48 个产品文件 + 13 个领域测试）整体迁出引擎，落于 policy 宿主域层 `policy/sim/Nirvana.Core/Domain/`（命名空间 `Nirvana.Core.Domain`，类型名与公式不变）；因 policy 的 engine pin 仍是旧的 `f60f9c1`，迁入源码**暂不接入编译**（两 csproj 以 `<Compile Remove="Domain\**\*.cs" />` 排除），接入由 policy 自身 day→tick 会话完成。
-  - **引擎 `.cs` 由 86 → 40**（38 个原文件 + 2 个新拆分件）；迁出清单与三色分类（红 7 / 黄 31 / 绿 10）见 [ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md)。
+- **[历史] 规格模块群（已迁出）**：`Ripple*` / `Resonance*` / `Preview*` / `LongWallStageNodes` / `HistoryForeshadowLink` / `EventFifoOverflow` 等属 `v0.54`–`v0.60` 批次产物，以常量与纯函数形式沉淀机制规格，主要供调用方与测试消费。它们**已随本轮「公共面纯化」整体迁出引擎**（见下条）。
+- **`ImpactResolver`（已收口）**：引擎内曾有的**参考实现**已随本轮迁移迁出，"其是否整体下沉调用方层"的登记待裁项**已由 ADR-0002（引擎公共面冻结）收口**；引擎侧只保留接缝 `IImpactResolver` 与 `ImpactEvent`/`ImpactResult` 数据形状（见 [seams.md](seams.md#iimpactresolver)）。
+- **2026-09-27 · 公共面纯化（领域层迁移）**：本次变更把引擎内的**领域求解层与游戏内容**（48 个产品文件 + 13 个领域测试）整体迁出引擎——迁出后这些源码由引擎之外的仓库持有，本仓库不再保留其副本（类型名与公式在迁移前后保持不变）。
+  - **引擎 `.cs` 由 86 → 44**（42 个原文件 + 2 个新拆分件）；迁出清单与三色分类（红 7 / 黄 31 / 绿 10）见 ADR-0002（外部档案，不在本仓库）。
   - **两处拆分留引擎**：`ImpactTypes.cs`（`ImpactEvent` / `ImpactResult`）——见 §3 I。
-  - **2026-XX 评审新迁出**：`FactionPosition.cs` + `FactionRoster.cs` + `FactionVacancy.cs` + `NpcCard.cs` + `NpcRoster.cs` + `NpcRosterConfig.cs` + `NpcRosterGenerator.cs` + `ISuccessionHost.cs` + `SuccessionConfig.cs` + `SuccessionFacts.cs` + `SuccessionSystem.cs` 共 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段，迁至 policy 项目 `Nirvana.Core/Domain/`；理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
-  - **成为孤儿（保留不删，清理另立项）**：`KConfig.cs`（迁出后引擎内无消费者）；`Enums.cs` 的 `PropagationMode` 枚举（消费者 `PropagationEngine` 已迁出，保留以免牵动 `EventSkeleton` 序列化面）；`TuningParams` 的 `Assassination` / `Alienation` / `ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 等与 `NationState.SemiColonialIndex` 等孤儿字段。
-  - **凭据**：[ADR-0002](../../../docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md)（引擎公共面冻结：`docs/architecture/adr-0002-engine-public-surface-pure-mechanism.md`）。
+  - **2026-XX 评审新迁出**：`FactionPosition.cs` + `FactionRoster.cs` + `FactionVacancy.cs` + `NpcCard.cs` + `NpcRoster.cs` + `NpcRosterConfig.cs` + `NpcRosterGenerator.cs` + `ISuccessionHost.cs` + `SuccessionConfig.cs` + `SuccessionFacts.cs` + `SuccessionSystem.cs` 共 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段，整体迁出引擎；理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
+  - **成为孤儿（保留不删，清理另立项）**：`KConfig.cs`（迁出后引擎内无消费者）；`TuningParams` 的 `Assassination` / `Alienation` / `ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 等孤儿字段。
+  - **凭据**：ADR-0002（引擎公共面冻结；外部档案，不在本仓库）。

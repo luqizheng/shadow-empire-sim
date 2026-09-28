@@ -3,7 +3,11 @@
 > 持有"发生过什么"和"正在存在什么"，提供只读视图 + 写入通道。
 > **事实只增不改**；任何主体看到的都是同一个事实流上的投影。
 
-**ADR 编号**：ADR-0011（草案）
+**ADR 编号**：[ADR-0011](adr-0011-truth-world-state-system.md)（已接受）
+
+> **本文以代码为准。** 初版设计稿里的 `AgentId` / `Tick` / `ActionId` 强类型、
+> `IDecoderProvider` / `IDerivationRule` / `InFlightView` / `ViewFor` 均**未落地**，
+> 现已从设计中删除。实际签名见 [`architecture.md`](./architecture.md) 与源码。
 
 ---
 
@@ -11,14 +15,19 @@
 
 世界状态系统回答三个问题：
 
-1. **世界是什么样的？** —— 只读视图（不同主体可见范围不同）
-2. **世界怎么变化的？** —— append-only 写入（决议 / 影响 / 事件）
-3. **为什么这样？** —— 因果链（每条事实带 `CauseRef`）
+1. **世界是什么样的？** —— 只读投影 `WorldView`（关系集 + 主体私有字段）
+2. **世界怎么变化的？** —— append-only 写入 `SimWorld.Append`
+3. **为什么这样？** —— 因果链 `CausalChain`（每条事实带 `CauseRef`）
 
 它**不**回答：
-- 怎么决策 → `IDecisionDriver`
-- 消息怎么投 → `IMessageRouting`
-- 影响怎么落地 → `IImpactResolver`（生成 `Mutation`，由 `SimWorld` 落地）
+
+| 问题 | 归谁 |
+|---|---|
+| 怎么决策 | `IAiDriver` / `IStrategicScheduler`（见 [03](03-decision-system.md)） |
+| 消息投给谁、什么时候到 | `IRoutePlanner`（见 [02](02-event-message-system.md)） |
+| 动作成不成功、数值怎么变 | `IActionTranslator` + `IImpactResolver`（`ImpactPipeline` 桥接） |
+
+**引擎不知道任何游戏知识**：不认势力名 / 人名 / 地名，不解析载荷。
 
 ---
 
@@ -26,175 +35,186 @@
 
 ### 2.1 Append-only（追加语义）
 
-世界史是**事实流**：每条事实一旦写入，永远不变。"撤回"、"拦截"、"失败" 都是**新事实**，不是旧事实的修改。
+世界史是**事实流**：每条事实一旦写入，永远不变。"撤回"、"拦截"、"失败" 都是**新事实**，
+不是旧事实的修改。
 
 ```csharp
 public abstract class WorldFact
 {
-    public FactId  Id       { get; init; }
-    public Tick    At       { get; init; }
-    public CauseRef Cause   { get; init; }   // 触发这条事实的上游
+    public FactId    Id     { get; private set; }
+    public int       At     { get; private set; }   // 写入时的 tick（int，不是 Tick 类型）
+    public CauseRef  Cause  { get; private set; }   // 触发这条事实的上游
+
+    protected WorldFact(FactId id, int at, CauseRef cause);
+    public abstract string Describe();               // 人类可读摘要（UI / 日志）
 }
 ```
 
-引擎测试可以用 `List<WorldFact>` 当做世界史的最小实现。
+`At` / `Id` / `Cause` **全部 `private set`** —— 构造后不可变，这是 append-only 在**类型层**的保证。
+
+> **命名留痕**：初版把事实流类命名为 `WorldContext`，与引擎既有的
+> `public abstract class WorldContext`（`Conditions.cs`，条件查询契约）撞名，`CS0101`。
+> 事实流因此改名 **`SimWorld`**；既有 `WorldContext` 未受影响，照常是 `WorldStateReader` 的父类。
 
 ### 2.2 派生状态 = 投影
 
-一切"当前世界状态"都是**从事实流重算**出来的。引擎**不**维护"主状态对象"，只维护事实流 + 派生索引。
+一切"当前世界状态"都从事实流**重算**。引擎不维护"主状态对象"，只维护事实流 + 派生缓存。
 
 ```csharp
 public sealed class WorldView
 {
-    public Tick At { get; init; }
+    public int At { get; }                                       // 投影所在的 tick
 
-    // 投影（懒算，引擎侧可缓存到 tick 边界）
-    public IReadOnlyDictionary<AgentId, AgentStatus>    Agents    { get; init; }
-    public IReadOnlyDictionary<RelationKey, Relation>   Relations { get; init; }
-    public IReadOnlyDictionary<PlaceId, PlaceState>     Places    { get; init; }
-
-    // ⚠ 在途消息索引 —— 属于世界，不属于消息系统
-    //    见 02 §4 / §8：InFlightView 是 SimWorld 的派生视图
-    public InFlightView InFlight { get; init; }
-
-    // ... 任何投影都由 WorldHistory.Replay() 派生
+    public Relation  Relation(int agentA, int agentB);            // 无记录返回 null
+    public PayloadRef AgentField(int agentId, string field);      // 无记录返回 default
+    public int       RelationCount { get; }
+    public ulong     ComputeHash();                               // FNV-1a，见下
 }
 ```
 
 **好处**：撤销一个错误决议 = 重新计算视图，不需要"反转"状态机。
 
-> **InFlightView 在 `WorldView` 内，不在 `EventRouter` 内。** 详见
-> [`02-event-message-system.md` §4](./02-event-message-system.md)。
-> 消息系统只写事实、不持有队列；`PullFor` 是 `SimWorld.PullFor` 的转发。
+> **只有两个强类型查询方法，没有 `TryRead(string path)`。**
+> 需要新查询就**新增方法** —— 往 `WorldView` 加路径字符串解析器，会把扩展性
+> 锁死在"路径字符串 + double"的天花板下（同 `WorldContext` 的纪律）。
+
+#### `ComputeHash()` 的覆盖范围 —— **重要且反直觉**
+
+`ComputeHash()` 只覆盖 **`At` + 关系集**：
+
+```
+h = FNV-1a( At, RelationKey×(按 Value 升序), Relation.Kind 字节 )
+```
+
+- **主体私有字段（`AgentSelfStateChangedFact`）不参与哈希**
+- **完全不覆盖 `StateChangedFact`** —— 因为 `StateChangedFact` 根本不进投影（见 §4）
+- 因此 **worldSeed 改变时 `ComputeHash()` 不变**
+
+它被用作决策缓存 / 画像缓存的 key 组成部分，**不能**当作"整个世界的指纹"。
 
 ### 2.3 主体只看到它能看见的
 
-引擎绝不向任何主体返回完整 `WorldView`。它返回 `PerceptionView`（已在 `03-decision-system.md` §2.2 定义）。
+引擎**从不**把 `SimWorld` 交给决策层。决策只拿到 `PerceptionView`，而它只持
+`WorldView`（只读投影），拿不到 `SimWorld` 的写入口：
 
 ```
-SimWorld              — 完整事实流（仅引擎自己 + 内部决策接口持有）
-   ↓ IPerceptionInterpreter.Interpret(主体, 世界, 视图)
-PerceptionView            — 主体可见的视图（决策 / 渲染 / UI 全部走它）
+SimWorld          — 完整事实流（只有引擎内部持有）
+   ↓ SimLoop.RunPerception（走 IPerceptionViewCache）
+PerceptionView    — 主体可见的只读投影（决策 / 渲染 / UI 全走它）
 ```
+
+**公理 2**（决策不得引入未探知信息）在**类型层**就不可能违反：
+`PerceptionView.World` 是 `WorldView`，没有 `Append`。
+
+> 注意"可见性过滤"由**调用方的 `IRoutePlanner`** 负责 —— 引擎不做。
+> 引擎只保证主体拿到的 `ObservedFrom` 是**本 tick 实际投递到它**的消息发件人。
 
 ---
 
 ## 3. 事实类型 `WorldFact`
 
-引擎内置 5 类事实；宿主可派生新类型：
+引擎内置 **6 类**事实（初版设计写 5 类，`AgentSelfStateChangedFact` 后补）；调用方可派生新类型：
+
+| 事实 | 字段 | 谁写 | 进 `WorldView` 投影？ |
+|---|---|---|---|
+| `ActionResolvedFact` | `ActionId` / `From` / `Schema` / `Succeeded` / `Reason` | `ImpactPipeline`（或 `SimLoop` 骨架路径） | ❌ |
+| `StateChangedFact` | `SubjectPath` / `Op` / `Value` | `ImpactPipeline` | ❌ |
+| `MessageIssuedFact` | `MessageId` / `From` / `To` / `ArrivesAt` | `EventRouter.Send` | ❌ |
+| `MessageCancelledFact` | `MessageId` / `Reason` | `EventRouter.Cancel` | ❌（→ 投影为**取消集合**） |
+| `RelationChangedFact` | `Key` / `Prev` / `New` | **调用方**（战略层 / 结算） | ✅ |
+| `AgentSelfStateChangedFact` | `Subject` / `Field` / `Value` | **调用方** | ✅ |
+
+**`Prev` / `New` 是 `string` 不是 `Relation`** —— 引擎只当它是关系标签，不解释语义。
 
 ```csharp
-public abstract class WorldFact { /* 见 §2.1 */ }
-
-/// 决议落定 (一个 ResolvedAction 的最终判定)
-public sealed class ActionResolvedFact : WorldFact
-{
-    public ActionId  ActionId { get; init; }
-    public AgentId   From     { get; init; }
-    public string    Schema   { get; init; }
-    public bool      Succeeded { get; init; }
-    public string    Reason    { get; init; }   // "target_missing" / "rejected_by_guard"
-}
-
-/// 状态变更 (IImpactResolver.Mutations[] 的落地)
-public sealed class StateChangedFact : WorldFact
-{
-    public string    SubjectPath { get; init; }   // "agents.<id>.HP"
-    public MutationOp Op         { get; init; }   // Add / Set / Remove
-    public PayloadRef Value      { get; init; }   // 不存裸值
-}
-
-/// 消息入队 (EventRouter.Submit 的写入)
-public sealed class MessageIssuedFact : WorldFact
-{
-    public MessageId MessageId { get; init; }
-    public AgentId   From      { get; init; }
-    public AgentId   To        { get; init; }
-    public Tick      ArrivesAt { get; init; }
-}
-
-/// 消息被取消 (撤回 / 拦截)
-public sealed class MessageCancelledFact : WorldFact
-{
-    public MessageId MessageId { get; init; }
-    public string    Reason    { get; init; }
-}
-
-/// 关系变更 (势力关系、外交)
-public sealed class RelationChangedFact : WorldFact
-{
-    public RelationKey Key  { get; init; }
-    public Relation    New  { get; init; }
-    public Relation    Prev { get; init; }
-}
-
-/// 关系键 —— 强类型 `ulong`,用于 2000 主体 × 2000 主体关系表查询
-/// (详见 [`03-decision-system.md` §8.3 陷阱 #2](./03-decision-system.md))
+/// 关系键 —— 强类型 ulong，**顺序无关**（关系是对称的）
 public readonly struct RelationKey : IEquatable<RelationKey>
 {
     public readonly ulong Value;
-    public RelationKey(AgentId a, AgentId b)
-        => Value = HashHelpers.Combine(a.Value, b.Value);
-    public bool Equals(RelationKey other) => Value == other.Value;
+    public RelationKey(int agentIdA, int agentIdB)
+    {
+        int lo = Math.Min(agentIdA, agentIdB);
+        int hi = Math.Max(agentIdA, agentIdB);
+        Value = unchecked((ulong)(uint)lo | ((ulong)(uint)hi << 32));
+    }
     public override int GetHashCode() => (int)(Value ^ (Value >> 32));
 }
-
-/// 主体私有状态变更 (战略层 LLM 写的"自我规划"、"威胁评估")
-public sealed class AgentSelfStateChangedFact : WorldFact
-{
-    public AgentId     Subject { get; init; }
-    public string      Field   { get; init; }   // "StrategicPlan" / "ThreatMap"
-    public PayloadRef  Value   { get; init; }   // 序列化值, 不解析内容
-}
 ```
 
-**为什么 `PayloadRef` 而不是裸值**：与 `02-event-message-system.md` §6 同一理由 —— 引擎不解析载荷。
+> **为什么是 ulong 而不是 `Tuple<int,int>`**：2000 主体 × 2000 主体 = 4M 关系单元；
+> tuple 作 Dictionary key 会触发 tuple hash + 装箱（~15μs/次），ulong 降到 ~3μs。
+> 全 tick 6000 次查询 ≈ 节省 72ms/tick。
 
-### 3.1 关系与决策的衔接
+**为什么 `PayloadRef` 而不是裸值**：引擎不解析载荷（与 [02](02-event-message-system.md) §6 同一理由）。
 
-`RelationChangedFact` 是**双时间尺度决策系统**的关键事实：
+`PayloadRef.ContentId` 是 `long`，**不承载浮点值**。要存 f32 就塞位模式：
 
-- **战略层**（`LlamaSharpStrategicDriver`）每 N tick 产出 `RelationChangedAction` → 落地为 `RelationChangedFact`
-- **战术层**（`BuiltinAiDriver`）每 tick 通过 `RelationDrivenNode` 读 `WorldView.Relations[(self, target)]` → 直接产动作
-
+```csharp
+new PayloadRef("f32.v1", BitConverter.SingleToInt32Bits(value), 4)   // 位模式无损
 ```
-战略层 (每 N tick, LLM):
-   RelationChangedAction → IImpactResolver → RelationChangedFact 写入
-
-战术层 (每 tick, 内置 AI):
-   RelationDrivenNode.TryFire(view) →
-      查 view.PublicState.Relation(self, lastEvent.From) →
-      关系=敌对 → SendMessageAction{attack}
-      关系=同盟 → SendMessageAction{aid}
-      关系=中立 → 不产动作, 让其他节点处理
-```
-
-详见 [`03-decision-system.md` §5 RelationDrivenNode](./03-decision-system.md)。
 
 ---
 
-## 4. 因果链 `CauseRef`
+## 4. 投影（Derivation）—— **只有两类事实进视图**
 
-每条 `WorldFact` 通过 `CauseRef` 指向"触发它的上游事实 / 决议 / 状态"：
+`SimWorld.Derive(int at)` 是**唯一的投影算法**，它是私有的、硬编码的：
 
 ```csharp
-public readonly struct CauseRef
+private WorldView Derive(int at)
 {
-    public CauseKind Kind { get; init; }
+    var relations  = new Dictionary<RelationKey, Relation>();
+    var agentFields = new Dictionary<int, Dictionary<string, PayloadRef>>();
 
-    // 以下字段依据 Kind 取一：
-    public FactId?     FactId;
-    public ActionId?   ActionId;
-    public MessageId?  MessageId;
-    public ConditionId? ConditionId;   // 条件触发的事实
+    for (int i = 0; i < _history.Count; i++)
+    {
+        var f = _history[i];
+        if (f.At > at) break;                    // 历史有序（At 单调不减），可提前终止
 
-    public static CauseRef From(WorldFact f);
-    public static CauseRef From(ResolvedAction a);
-    public static CauseRef From(MessageEnvelope m);
+        var rel = f as RelationChangedFact;                 // → 关系集
+        if (rel != null) { relations[rel.Key] = new Relation(rel.New); continue; }
+
+        var self = f as AgentSelfStateChangedFact;          // → 主体私有字段
+        if (self != null) { /* agentFields[self.Subject][self.Field] = self.Value */ }
+    }
+    return new WorldView(at, relations, agentFields);
 }
 ```
 
-**因果链 UI / 调试**直接遍历 `CauseRef` 形成有向无环图（DAG）。Nirvana 现有 `ConditionEvidence` 已经被引用进 `ConditionEvaluator.cs:31`，新系统延续这一风格。
+### 4.1 初版设计的 `IDecoderProvider` / `IDerivationRule` 已删除
+
+初版设计了 `IDecoderProvider`（把 `PayloadRef` 译成可比较值）与
+`IDerivationRule`（可插拔派生规则）。**两者都未落地**：
+
+- 调用方若要读 `PayloadRef` 里的内容，自己按 `Schema` 解（`ContentId` 是调用方序列化层的索引）
+- 派生规则**不可插拔** —— 引擎硬编码"关系 + 主体字段"两类
+
+> **想加第三类投影**（如"把 `StateChangedFact` 也投进 view"）= **引擎变更**，须走 ADR。
+> demo 的 §5「RunImpact 后 viewHash 不变」正是这条规则的直接后果。
+
+### 4.2 取消集合是唯一的"非视图"派生
+
+`MessageCancelledFact` 不进视图，但 `Append` 会把它投影进 `_cancelledMessages`：
+
+```csharp
+var cancel = fact as MessageCancelledFact;
+if (cancel != null) _cancelledMessages.Add(cancel.MessageId.Value);
+```
+
+`InFlightQueue.Pull` 据此过滤掉已取消的消息 —— **原消息仍在历史里，可审计**。
+
+### 4.3 重算时机
+
+| 时机 | 行为 |
+|---|---|
+| `Append` | **不**触发重算（`_cachedView` 保持） |
+| 读 `View` | 命中 `_cachedView`；未命中则 `Derive(CurrentTick)` |
+| `Advance()` | `_currentTick++`；`_cachedView = null`；**`_factSeq = 0`**（tick 内 seq 重置） |
+| `EndCouncil()` | `_frozenSnapshot = null`；`_cachedView = null` |
+| `InvalidateView()` | 强制重算（调试 / replay 用） |
+
+> **注意**：`View` 在同 tick 内 `Append` 后**不会**自动失效 ——
+> 要看到新事实必须 `InvalidateView()` 或 `Advance()`。demo 里"解冻后 viewHash 才变"
+> 就是这条规则的直接体现。
 
 ---
 
@@ -203,187 +223,181 @@ public readonly struct CauseRef
 ```csharp
 public sealed class SimWorld
 {
-    public Tick CurrentTick { get; }
+    public SimWorld(int worldSeed, int startTick = 0);
 
-    // append-only 世界史（实现可换为持久化层）
-    private readonly List<WorldFact> _history;
+    public int                      CurrentTick { get; }
+    public int                      WorldSeed   { get; }
+    public IReadOnlyList<WorldFact> History     { get; }
+    public int                      FactCount   { get; }
+    public CausalChain              CausalChain { get; }   // 按需构建
 
-    // 派生索引（懒算；tick 切换时清空）
-    private WorldView? _cachedView;
+    public FactId NextFactId();                       // (worldSeed, CurrentTick, _factSeq++)
+    public FactId Append(WorldFact fact);             // ★ 唯一写入口
 
-    public IReadOnlyList<WorldFact> History { get; }   // 公开只读
+    public WorldView View { get; }                    // 朝会期间返回冻结快照
+    public WorldView SnapshotForCouncil();            // 拍快照并冻结
+    public bool       IsCouncilFrozen { get; }
+    public void       EndCouncil();                   // 清冻结 + 清缓存（**不推进 tick**）
 
-    /// 唯一事实写入入口（硬约束）
-    public FactId Append(WorldFact fact);
-
-    /// 读取：返回当前 tick 的投影视图
-    public WorldView View { get; }
-
-    /// 读取：返回某主体可见的视图（决策系统唯一入口）
-    public PerceptionView ViewFor(AgentId agent, IPerceptionInterpreter interp);
-
-    /// 推进 tick
-    public void Advance();
+    public void Advance();                            // 推进 tick（唯一失效点）
+    public void InvalidateView();
+    public bool IsCancelled(MessageId id);
+    public string Dump(int lastN = 20);
 }
 ```
 
-### 5.1 `Append` 的硬约束
+> **`EndCouncil()` 与 `Advance()` 是两个独立方法。** 初版设计的
+> `EndCouncilAndAdvance()` 未落地 —— 拆开是为了让 Impact 阶段能**先落地再推进**。
 
-| 约束 | 含义 |
-|---|---|
-| `fact.At > SimWorld.Tick` | 不可写"过去"的事实；超出会抛 `SimConfigurationException` |
-| `fact.Id` 全局唯一 | 重复入抛 `SimConfigurationException` |
-| `fact.Cause` 必须指向已存在的上游 | 否则抛 `CausalityViolationException` |
+### 5.1 `Append` 的三条硬校验
 
-### 5.2 `SimWorld` 不做静态 vs 动态分离
+| 校验 | 触发条件 | 异常 |
+|---|---|---|
+| 不写过去 | `fact.At < CurrentTick` | `SimConfigurationException` |
+| id 唯一 | `FactId.Value` 重复 | `SimConfigurationException` |
+| 因果不断裂 | `fact.Cause.Kind == Fact` 且上游不存在 | `CausalityViolationException` |
 
-- 不区分"游戏数据"和"运行态"
-- 引擎**不知道**某个字段是数值、还是玩家角色名 —— 一切经 `PayloadRef`
+**一个坏事实不静默**（硬约束 5）。注意 `ImpactPipeline` 是**先** `NextFactId()`
+再翻译/裁决的，所以失败的翻译与裁决**同样占用**一个 FactId。
+
+### 5.2 `FactId` 的确定性派生
+
+```csharp
+FactId.NewId(worldSeed, tick, seq)
+// 高 32 位 = tick │ 中 16 位 = seq │ 低 16 位 = FNV-1a16(worldSeed, "fact")
+```
+
+**不消耗 RNG** —— 纯哈希派生。`Advance()` 把 `_factSeq` 归零，
+所以"同 tick 内 seq 单调递增、跨 tick 各自从 0 开始"。
 
 ---
 
-## 6. 投影（Derivation）
-
-### 6.1 默认投影 `IDecoderProvider`
+## 6. 因果链 `CauseRef` / `CausalChain`
 
 ```csharp
-public interface IDecoderProvider
+public enum CauseKind { None = 0, Fact = 1, Action = 2, Message = 3 }
+
+public readonly struct CauseRef : IEquatable<CauseRef>
 {
-    bool TryReadInt   (PayloadRef r, out int v);
-    bool TryReadFloat  (PayloadRef r, out float v);
-    bool TryReadString(PayloadRef r, out string v);
-    bool TryReadAgent (PayloadRef r, out AgentId v);
+    public readonly CauseKind Kind;
+    public readonly ulong     Ref;      // FactId / MessageId / ActionId 的 ulong 形式
+
+    public static CauseRef None          { get; }
+    public static CauseRef FromFact(FactId id);
+    public static CauseRef FromMessage(MessageId id);
+    public static CauseRef FromAction(int actionId);
+    public bool IsNone => Kind == CauseKind.None || Ref == 0;
+}
+
+public sealed class CausalChain
+{
+    public CausalChain(IEnumerable<WorldFact> history);   // 按需建索引
+    public IReadOnlyList<WorldFact> TraceBack(FactId start);   // 从最新回溯到根因
+    public bool IsComplete(FactId start);                      // 能否追到无上游的根因
 }
 ```
 
-**与 `ConditionEvaluator` 的衔接**：
+> **初版设计的 `CauseRef` 用 4 个可空字段**（`FactId?` / `ActionId?` / `MessageId?` /
+> `ConditionId?`）。实际实现是 **`Kind` + `ulong Ref` 二元组** ——
+> 无装箱、无可空字段，且 `ConditionId` 从未存在。
 
-> **命名留痕（实施中修正）**：本设计初版把事实流类命名为 `WorldContext`，
-> 编译报 `CS0101: 命名空间已包含 "WorldContext" 的定义`。
-> 原因：引擎**已有** `public abstract class WorldContext`（`Conditions.cs:152`）——
-> 条件与世界的唯一查询通道，是 `WorldStateReader` 的父类。
-> 两者语义正交（查询接口 vs append-only 事实流），故事实流改名 **`SimWorld`**。
-> 既有 `WorldContext` **未受影响**，照常编译。
+`TraceBack` 用 `HashSet` 防环（`seen.Add`），`Cause.Kind != Fact` 时停止。
 
-- 既有 `ConditionEvaluator.cs:94` 用的仍是 `WorldContext`（条件查询契约）—— 本设计不破坏它
-- `IDecoderProvider` 是 `SimWorld.View` 的依赖 —— `View` 内部用 provider 把 `PayloadRef` 翻译成可比较值
+---
 
-### 6.2 重算时机
+## 7. 朝会期间的 view 冻结（关键不变量）
 
-| 时机 | 重算策略 |
-|---|---|
-| `tick == tick` 内读 | 命中 `_cachedView` |
-| `SimWorld.Advance()` | 清缓存 |
-| 调试 / replay | 强制 `View.Invalidate()` |
-
-### 6.3 派生算法签名
+> **朝会启动时拍下快照；整个朝会期间 `View` 只读、不可变；AI / 玩家决策只入队，不改 view。**
 
 ```csharp
-public interface IDerivationRule
+public WorldView SnapshotForCouncil()  => _frozenSnapshot = Derive(_currentTick);
+
+public WorldView View
 {
-    string Name { get; }                      // "agents_rebuilt" / "relations_rebuilt"
-    int    Version { get; }                   // 升级时显式改
-    void   Derive(IReadOnlyList<WorldFact> history, WorldViewBuilder into);
-}
-```
-
-- 引擎内置 `AgentsDerivation`、`RelationsDerivation`、`InFlightDerivation`
-- 宿主可注入自定义派生（不影响引擎内部）
-
-### 6.4 朝会期间的 view 冻结（关键不变量）
-
-> **朝会启动时引擎拍下 `ViewSnapshot[tick]`；整个朝会期间 view 只读、不可变；AI / 玩家决策只入 `ActionQueue`，不落地、不改 view。**
-
-```csharp
-public sealed class SimWorld
-{
-    private WorldView _frozenSnapshot;   // 朝会期间 set; 非朝会期间 null
-
-    /// 朝会启动时调用 —— 拍下快照
-    public WorldView SnapshotForCouncil(Tick at);
-
-    /// 朝会期间读 view —— 必须返回冻结快照
-    public WorldView View
+    get
     {
-        get
-        {
-            if (_frozenSnapshot != null) return _frozenSnapshot;   // ← 关键
-            return _cachedView ?? ComputeView();                     // 正常推进路径
-        }
+        if (_frozenSnapshot != null) return _frozenSnapshot;   // ← 关键
+        if (_cachedView == null) _cachedView = Derive(_currentTick);
+        return _cachedView;
     }
-
-    /// 朝会结束 —— 清快照, 推进 tick
-    public void EndCouncilAndAdvance();
 }
 ```
-
-**对应不变量**：
 
 | 不变量 | 含义 |
 |---|---|
-| **view 冻结** | 朝会期间 `SimWorld.View` 永远 = `SnapshotForCouncil(at)` |
-| **Append 仍可写世界史** | 朝会期间 `ActionResolvedFact` / `MessageIssuedFact` 可正常 append —— 写的是事实流, 不是 view |
-| **ActionQueue 不结算** | 朝会期间 `IActionSubmitter.Enqueue` 只入队; 不调 `IImpactResolver` |
-| **Advance 推迟** | `SimWorld.Advance()` 在 `EndCouncilAndAdvance` 一次性调用; view 缓存清空 |
-| **玩家与 AI 决策隔离** | AI LLM 完成不影响 view; 玩家正在读 view 不被 AI 决策污染 |
+| **view 冻结** | 朝会期间 `SimWorld.View` 永远 = 冻结快照 |
+| **Append 仍可写** | 朝会期间 `ActionResolvedFact` / `StateChangedFact` 可正常 append —— 写的是**事实流**，不是 view |
+| **tick 不推进** | `Advance()` 是独立方法，朝会期间不调 |
+| **玩家与 AI 隔离** | AI LLM 完成不影响 view；玩家正在读的快照不被污染 |
 
-详见 [`05-sim-loop.md` §3.6.2.1](./05-sim-loop.md) 的"反例 vs 正例"。
+**可观测后果**（demo 实测）：冻结期间 `ComputeHash()` 恒等于冻结值 ——
+即使 `RunImpact()` 写了 13 条新事实也一样。原因有二：① 冻结快照优先返回；
+② `StateChangedFact` 本就不进投影（§4）。
+
+详见 [05-sim-loop.md](05-sim-loop.md) §3.5 与 `demos/` 的实测输出。
 
 ---
 
-## 7. 决策系统如何与 `SimWorld` 协作
+## 8. 决策 / 影响如何与 `SimWorld` 协作
 
 ```
 SimWorld (完整事实流)
    │
-   ├── IDecoderProvider   (读路径)
+   ├── WorldView (只读投影)  →  PerceptionView  →  IAiDriver.DecideAsync
+   │                                              →  IStrategicScheduler.RunAsync
+   │                                              →  ResolvedAction[]
+   │                                                      │
+   │                                          ActionSubmitter.SubmitRange（只入队）
+   │                                                      │
+   │                                     SimLoop.RunImpact()   ← 决定与影响分离
+   │                                                      │
+   │                              ImpactPipeline.ResolveBatch()
+   │                                 ├─ 稳定排序 (seq, agentId, schema)
+   │                                 ├─ IActionTranslator.Translate  → ImpactEvent?
+   │                                 ├─ ITargetLookup.Get(targetNationId)
+   │                                 ├─ IImpactResolver.ApplyImpact   → ImpactResult
+   │                                 └─ Append(ActionResolvedFact / StateChangedFact)
    │
-   ├── IPerceptionInterpreter.Interpret(agent, ctx)
-   │     │
-   │     └──→ PerceptionView (主体可见的视图)
-   │                │
-   │                └──→ IDecisionDriver.DecideAsync(view, ctx)
-   │
-   └── IActionSubmitter.Submit(action)
-         │
-         └──→ IImpactResolver.Resolve(action, ctx)
-                  │
-                  ├──→ SpawnedEvents[]   → EventRouter.Submit → MessageIssuedFact
-                  └──→ Mutations[]       → SimWorld.Append → StateChangedFact
+   └── EventRouter.Send  →  Append(MessageIssuedFact) + InFlightQueue.Append
 ```
 
-**关键**：决策系统从不直接拿 `SimWorld`；只拿 `PerceptionView` + `DecisionContext`。这样保证"公理 2：决策不得引入玩家未探知的信息"在类型层面就不可能违反。
-
----
-
-## 8. 与现有代码的兼容
-
-| 现有文件 | 影响 |
-|---|---|
-| `Conditions.cs` | **已有 `WorldContext`（条件查询抽象基类）** —— 保留不动。事实流改用 `SimWorld` 避免 `CS0101` 冲突 |
-| `ConditionEvaluator.cs` | 仍用既有 `WorldContext` 求值路径 —— 未受影响 |
-| `WorldStateReader.cs` | 仍是既有 `WorldContext` 的子类 —— 未受影响 |
-| `ConditionCombinators.cs` | 无影响 |
-| `SimRNG.cs` | 无影响 —— `SimWorld` 的事实 id 由 `(worldSeed, tick, seq)` 确定性派生，不消耗 RNG |
+**关键**：决策层**从不**直接拿 `SimWorld`；只拿 `PerceptionView`。
+`ImpactPipeline` 是**唯一**把动作变成事实的桥（README 硬约束 4/5）。
 
 ---
 
 ## 9. 测试要点
 
-| 测试 | 断言 |
-|---|---|
-| 重复 `Append` 同 `FactId` | 抛异常 |
-| `Append` 写入过去 tick | 抛异常 |
-| `Cause` 指向不存在 | 抛 `CausalityViolationException` |
-| `Advance` 后 `View` 缓存清空 | 重新计算 |
-| 取消消息可追溯 | `MessageCancelledFact` 存在 |
-| `PerceptionView` 不含未授权信息 | `IPerceptionInterpreter` 过滤后断言 |
-| `IDecoderProvider` 失败 | 返回 `false`，调用方决定兜底 |
+| 测试 | 断言 | 现状 |
+|---|---|---|
+| `Append_DuplicateId_Throws` | 重复 `FactId` 抛 `SimConfigurationException` | ✅ |
+| `Append_PastTick_Throws` | `fact.At < CurrentTick` 抛 `SimConfigurationException` | ✅ |
+| `Append_BrokenCausality_Throws` | `Cause` 指向不存在 → `CausalityViolationException` | ✅ |
+| `View_Cached_UntilAdvance` | 同 tick 内命中 `_cachedView` | ✅ |
+| `View_NotRecomputed_OnAppend` | **`Append` 不触发重算**（见 §4.3） | ✅ |
+| `CouncilFreeze_ViewIsStable` | 冻结期间追加事实，`ComputeHash()` 不变 | ✅ |
+| `Relation_ProjectsFromFacts` / `Relation_LastWriteWins` | 关系从事实流投影；后写覆盖先写 | ✅ |
+| `AgentField_Projects` | `AgentSelfStateChangedFact` → `AgentField` | ✅ |
+| `ViewHash_Stable_ForSameContent` | 同内容 → 同哈希（不同世界实例） | ✅ |
+| `CausalChain_TracesBackToRoot` | `TraceBack` 到根 + `IsComplete` | ✅ |
+| `RelationKey` 顺序无关（`TestRelationKey`） | `RelationKey(a,b) == RelationKey(b,a)` | ✅ |
+| `ImpactPipeline` 因果完整（`TestImpactPipeline.cs:301`） | `CausalChain.IsComplete(actionFact.Id)` | ✅ |
+| 取消消息可追溯 | `MessageCancelledFact` 存在且原消息仍在历史 | ⚠️ **引擎行为已实现，但无测试覆盖** |
+| ~~`IDecoderProvider` 失败~~ | — | ❌ 该类型不存在，测试作废 |
+
+> ⚠️ 上一行是已知测试缺口：`EventRouter.Cancel` → `MessageCancelledFact` →
+> `_cancelledMessages` 这条链**有实现无测试**。若要补，断言
+> `Cancel` 后原 `MessageEnvelope` 仍在 `History` 中且 `InFlightQueue.Pull` 不再返回它。
 
 ---
 
-## 10. 待澄清问题
+## 10. 未决与已知缺口
 
-1. 事实**压缩**（compression）怎么做？ —— 引擎层**不**做；宿主层可定期"把 1 千条原子事实合并为 1 条聚合事实"。这是历史层（`HistoryLayer`）的责任。
-2. `WorldView` 的投影是否分**多视图**（按主体可见性预分桶）？ —— 建议**支持**，但留作优化，先单视图实现。
-3. **持久化**是否进入引擎？ —— 建议**不进入**。引擎只持事实流，序列化由宿主层（`WorldSerializer` 接口）实现。
+| 项 | 状态 |
+|---|---|
+| 事实**压缩**（1 千条原子事实 → 1 条聚合） | **不做**。引擎层不压缩；调用方可自行追加聚合事实 |
+| **多视图**（按主体可见性预分桶） | **不做**。当前单视图 + 调用方侧 `IRoutePlanner` 过滤 |
+| **持久化**是否进引擎 | **不进**。引擎只持事实流，序列化由调用方负责 |
+| `ComputeHash()` 不覆盖主体私有字段 | **已知局限**。若要把主体字段纳入决策缓存 key，须扩 `Derive`（引擎变更） |
+| `StateChangedFact` 不进投影 | **已知局限**。结算后的世界状态无法通过 `WorldView` 读回（见 §4.1） |
+| 主体记忆（`PerceptionView.Memory`） | **草案**：[ADR-0013](adr-0013-agent-memory-as-world-derivation.md) 尚未实现 |

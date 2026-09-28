@@ -1,7 +1,8 @@
 # Demo 装配说明
 
 > 本文说明 **demo 要做什么、怎么装、怎么验证**。
-> demo 代码本身后面再做 —— 本文是它的**施工图**，不是它的替代品。
+> demo 源码已落地（见 §8 跑法与 §9 落地偏差）；本文是它的**施工图**，
+> 实现与本文冲突处**以实现为准**——差异逐条记在 §9。
 
 ---
 
@@ -64,7 +65,7 @@ Demo 工程 `demos/ShadowEmpire.Sim.Demos.csproj` 通过 `<Reference HintPath>` 
 
 | 接缝 | Demo 实现 | 职责 |
 |---|---|---|
-| `ITargetStateProvider` | `DemoTargets` | `int agentId → ITarget` |
+| `ITargetLookup` | `DemoTargets` | `int agentId → ITarget` |
 | `IImpactResolver` | `LinearImpactResolver` | 按 `Intensity` 线性改 hawk/dove，**成功/失败由距离是否在射程内决定** |
 | `ITargetProfileProvider` | `DemoProfileProvider` | 关系标签 + 最近互动 |
 | `IDecisionCache` | `InMemoryDecisionCache` | 演示命中/未命中统计 |
@@ -185,7 +186,7 @@ Demo 的价值全在**输出可读**。建议固定六段：
 // v1：回声调度器
 var scheduler = new EchoStrategicScheduler();
 
-// v2：LLamaSharp（宿主层，引擎零感知）
+// v2：LLamaSharp（调用方层，引擎零感知）
 var scheduler = new LlamaSharpDriver(modelPath, temperature: 0f, seed: worldSeed);
 ```
 
@@ -198,7 +199,7 @@ var scheduler = new LlamaSharpDriver(modelPath, temperature: 0f, seed: worldSeed
 | `RenderUserPrompt` | 用 `ITargetProfileCache` 渲染目标画像 |
 | `ParseActions` | JSON schema + 容错（解析失败抛 `LlmParseException`） |
 
-**确定性保证**：`Temperature=0` + `Seed=worldSeed` 由引擎的 `LlmCallOptions` 固定，宿主不得覆盖。
+**确定性保证**：`Temperature=0` + `Seed=worldSeed` 由引擎的 `LlmCallOptions` 固定，调用方不得覆盖。
 接上 LLM 后 demo 应仍能复现同一条世界史（`FactId` 序列完全一致）。
 
 ---
@@ -221,11 +222,47 @@ var scheduler = new LlamaSharpDriver(modelPath, temperature: 0f, seed: worldSeed
 
 | 项 | 状态 |
 |---|---|
-| `demos/ShadowEmpire.Sim.Demos.csproj` | ✅ 已存在（`<OutputType>Exe</OutputType>`，但**无 `Main`**） |
-| demo 源码 | ⬜ 后面再做 |
-| 引擎 | ✅ 16 个文件，`dotnet build` 0 警告 0 错误 |
-| 引擎测试 | ✅ 105/105 通过 |
+| `demos/ShadowEmpire.Sim.Demos.csproj` | ✅ 已存在（`<OutputType>Exe</OutputType>`，走 `<Reference HintPath>` 引用引擎 DLL） |
+| demo 源码 | ✅ 已落地：`Program.cs` / `DemoRig.cs` / `DemoSeams.cs` / `DemoAgents.cs` / `DemoScenario.cs` |
+| 引擎 | ✅ `dotnet build ShadowEmpire.Sim.sln` 0 警告 0 错误 |
+| 引擎测试 | ✅ 110/110 通过 |
+| demo 运行 | ✅ 15/15 断言通过，退出码 0，两次运行输出逐字节相同 |
 
-> **注意**：因为 demo 工程还没有 `Main`，`dotnet build` 整个 `.sln` 会报
-> `CS5001: 程序不包含适合于入口点的静态 "Main" 方法`。
-> 这是**预期的**——demo 落地后自然消失。在那之前只 build 引擎与测试工程。
+### 跑法
+
+```powershell
+dotnet build ShadowEmpire.Sim.sln                    # 先建引擎（demo 引用 DLL，不建就没有产物）
+dotnet build demos\ShadowEmpire.Sim.Demos.csproj
+dotnet run   --project demos\ShadowEmpire.Sim.Demos.csproj
+dotnet run   --project demos\ShadowEmpire.Sim.Demos.csproj -- --seed 777   # 换种子（剧本与断言不变）
+```
+
+**demo 不在 `.sln` 里**（本文 §2），所以 `dotnet build ShadowEmpire.Sim.sln` 不覆盖它——
+这是刻意的：改引擎后无需先 build demos。
+
+> 早期版本把 demos 加进过 `.sln`，导致 `dotnet build ShadowEmpire.Sim.sln` 报
+> `CS5001: 程序不包含适合于入口点的静态 "Main" 方法`。该工程已移出 `.sln`，
+> 此错误随之消失。
+
+---
+
+## 9. 落地时的偏差（实现与本文不符之处）
+
+本文是**施工图**，demo 是**竣工图**。以下 6 处实现与本文不同，以实现为准：
+
+| # | 本文写的 | 实际 | 原因 |
+|---|---|---|---|
+| 1 | §3「14 个接缝，demo 全部要提供」 | 实际装配 **20 个**注入点 | `BuiltinAiDriver` / `InMemoryDecisionCache` / `TickScopedViewCache` / `ActionSubmitter` 都是**引擎自带实现**（本文 §3.4 自己就把它们标为"引擎自带"）。引擎对 `IAiDriver` / `IDecisionCache` / `IPerceptionViewCache` / `IActionSubmitter` 提供了默认实现——**这与 README 硬约束 4/5「不提供默认实现」的表述互相矛盾**，值得单独立项澄清。真正一个都不能少的是 9 个硬接缝：`IRoutePlanner` / `IActionTranslator` / `ITargetLookup` / `IImpactResolver` / `IStrategicCadence` / `IStrategicScheduler` / `ILlmCapableAgent` / `ITargetProfileProvider` / `ISimLoopConfig` |
+| 2 | §5「失败 1（主体3 的通牒因 3 已在别处被攻击而失败）」 | 失败的是**玩家**的 `levy.v1→#4`（暗潮(0,0)→自由城(5,5)，距离 5 > 射程 4） | §3.3 规定"成功/失败由距离是否在射程内决定"，§5 的理由与之矛盾。数字对齐（仍是 5 成功 / 1 失败 / 5 条 StateChangedFact） |
+| 3 | （未提） | 失败由 resolver **抛异常**表达 | `ImpactResult` **没有"失败"态**，而 `ImpactPipeline.ResolveBatch` 把任何非 null 的 `ImpactResult` 计入成功。调用方抛错 → 引擎 catch → 落成 `ActionResolvedFact(succeeded:false, reason:"resolve: …")`，且**不中断整批** |
+| 4 | （未提） | demo 自带 `DemoImpactContext` 在 translator / resolver 间传递发起者 | `ImpactEvent` **不携带发起者**（引擎刻意与渠道解耦），但射程判定必须知道"谁打到谁"。两个接缝都在调用方手里，这个传递是游戏层自己的事 |
+| 5 | （未提） | demo 自带 `DemoDeliveryLedger` 做恰好一次投递 | `InFlightQueue.Pull` 是**投影**：所有 `ArrivesAt <= at` 的副本**每个 tick 都会重新捞出**（append-only 世界史的必然结果）。不去重的话主体3 在 tick 1/2/3 都会再收到 tick 0 的诏书，§4.2 的 `0/0/1` 断言就不可能成立。**`ArrivesAt` 过滤本身没有被绕过**——回归防线仍然是引擎那道过滤 |
+| 6 | §4.3 断言 4「`RunImpact` 后 viewHash 才变」 | viewHash 在 **`EndCouncil()`** 时才变 | `WorldView.ComputeHash()` 只覆盖 `At` + 关系集 + 主体字段；`ImpactPipeline` 只写 `StateChangedFact`（`SimWorld.Derive` 不投影它），且 `SnapshotForCouncil()` 一直返回冻结快照。demo 因此由**调用方**追加 `RelationChangedFact`（§5「判定权在调用方」的最好演示），变化可见于解冻那一刻 |
+
+另外两点本文未涵盖、但实现时踩到的引擎侧陷阱：
+
+- **`IStrategicCadence.IsStrategicTick` 是默认接口方法，而工程锁在 `LangVersion=9`** ——
+  实现该接口的类**不会继承**默认实现，必须像 `TestSimLoopCouncil.StubCadence` 那样**显式转发**，
+  否则调用即 `MissingMethodException`。这是真实的调用方侧陷阱。
+- **`PerceptionEvent.Message` 在 SimLoop 路径下恒为 null** —— 它的类型是 `MessageBus`
+  路径的 `Message`，不是 `MessageEnvelope`。走 `SimLoop` 时只填 `Tick` + `Payload`。

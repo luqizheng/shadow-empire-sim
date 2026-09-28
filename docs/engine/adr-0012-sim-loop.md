@@ -8,7 +8,7 @@
 
 ## 1. 背景
 
-玩家型回合策略游戏（《暗流涅槃》《暮城棋局》）的核心节奏是**朝会**：
+玩家型回合策略游戏的核心节奏是**朝会**：
 玩家召集 AI 谋士，看到局势，作出决策，AI 也同时在思考。
 
 这带来三个难题：
@@ -112,7 +112,7 @@ public interface IStrategicCadence {
 
 | 游戏 | `StrategicIntervalTicks` | `IsPlayerSuspended` |
 |---|---|---|
-| 暮城棋局（1 tick = 1 天） | `7`（每周朝会） | 恒 `true` |
+| 回合制（1 tick = 1 天） | `7`（每周朝会） | 恒 `true` |
 | 实时策略 | `30` | 恒 `false` |
 | 回合制 | `1` | 恒 `true` |
 
@@ -129,7 +129,7 @@ public interface IStrategicScheduler {
 ```
 
 **理由**：`LLamaContext` 非线程安全 → 引擎内需串行化或加锁（ADR-0010 D2）。
-序列化策略（单上下文串行 / 每主体独立上下文并行）是**宿主的性能决策**。
+序列化策略（单上下文串行 / 每主体独立上下文并行）是**调用方的性能决策**。
 
 **引擎不提供默认实现** —— 无战略层的游戏传 `null` 即可（`TestSimLoopCouncil.Council_NoStrategicGame_WorksWithoutScheduler`）。
 
@@ -157,7 +157,7 @@ foreach (var a in _registry.LlmCandidates()) {        // 引擎：LlmCapable ∧
 
 | 路径 | 条件 | 行为 |
 |---|---|---|
-| ①宿主接缝 | 构造 `SimLoop` 时注入 `ImpactPipeline` | `IActionTranslator` → `IImpactResolver` → 事实流。**生产路径** |
+| ①调用方接缝 | 构造 `SimLoop` 时注入 `ImpactPipeline` | `IActionTranslator` → `IImpactResolver` → 事实流。**生产路径** |
 | ②骨架记账 | 未注入（`impact = null`） | 每个动作标 `succeeded=true / reason=null` 直接记账 |
 
 > **已知权衡（2026-XX 评审确认：接受）**：骨架路径会掩盖"忘记注入 pipeline"的装配失误 ——
@@ -236,7 +236,7 @@ SimLoop.SuspendForCouncil()
 **正面**
 - 玩家 view 稳定，可推理自己的决策后果
 - LLM 与玩家思考并行，墙钟时间最优
-- 战略节奏 / 触发条件 / LLM 调度全在宿主，引擎零游戏知识
+- 战略节奏 / 触发条件 / LLM 调度全在调用方，引擎零游戏知识
 - 玩家与 AI 平权结算，顺序可复现
 
 **负面**

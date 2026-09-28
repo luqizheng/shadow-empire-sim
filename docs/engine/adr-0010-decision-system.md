@@ -2,7 +2,7 @@
 
 - **状态**：已接受（实现落地于 `IAiDriver.cs` / `BehaviorNodes.cs` / `LlmCapableAgent.cs`）
 - **日期**：2026-XX
-- **相关**：[ADR-0001](time-and-determinism.md)（唯一随机源）、[ADR-0009](adr-0009-event-message-system.md)（消息）、[ADR-0012](sim-loop.md)（编排）
+- **相关**：[ADR-0001](time-and-determinism.md)（唯一随机源）、[ADR-0009](adr-0009-event-message-system.md)（消息）、[ADR-0012](adr-0012-sim-loop.md)（编排）
 
 ---
 
@@ -23,7 +23,7 @@
 
 **理由**：把"高频低价值"（看到敌人就打）和"低频高价值"（要不要开战、结盟、贸易）分离。战术层纯函数、零 I/O、可测；战略层才付出 LLM 成本。
 
-### D2 · 引擎**不绑** LLamaSharp —— 宿主绑
+### D2 · 引擎**不绑** LLamaSharp —— 调用方绑
 
 ```csharp
 // 引擎只定义契约，零 NuGet 依赖
@@ -31,14 +31,14 @@ public abstract class LlmDecisionDriverBase : IAiDriver
 {
     protected abstract string RenderSystemPrompt(...);
     protected abstract string RenderUserPrompt(...);
-    protected abstract Task<LlmReply> CallLlmAsync(...);   // ← 宿主实现
+    protected abstract Task<LlmReply> CallLlmAsync(...);   // ← 调用方实现
     protected abstract IReadOnlyList<ResolvedAction> ParseActions(...);
 }
 ```
 
-**理由**：README 硬约束 1（引擎零第三方 NuGet）。`LLamaContext` 非线程安全、模型文件路径、GPU 层数都是**宿主**的事。
+**理由**：README 硬约束 1（引擎零第三方 NuGet）。`LLamaContext` 非线程安全、模型文件路径、GPU 层数都是**调用方**的事。
 
-> **变更留痕（实施中修正）**：初版设计文档写的是"引擎引用 LLamaSharp"。实施时发现这与硬约束 1 直接冲突。修正为：**宿主（`Nirvana.Core`）引用 NuGet 包，引擎只提供接口**。`LlmCallOptions` / `LlmReply` 里**不含任何 LLamaSharp 类型**。
+> **变更留痕（实施中修正）**：初版设计文档写的是"引擎引用 LLamaSharp"。实施时发现这与硬约束 1 直接冲突。修正为：**调用方引用 NuGet 包，引擎只提供接口**。`LlmCallOptions` / `LlmReply` 里**不含任何 LLamaSharp 类型**。
 
 ### D3 · `LlmCapable` 是可选接口，不加在 `IAgent` 上
 
@@ -128,7 +128,7 @@ cacheKey = fnv1a64(worldSeed, tick, agentId, viewHash, promptHash)
 
 ### D10 · 引擎不解析载荷数值
 
-`ReactiveDefendNode` **不读 HP 数值**，只读宿主写入的 `AgentField(agentId, "in_danger")` 标记。
+`ReactiveDefendNode` **不读 HP 数值**，只读调用方写入的 `AgentField(agentId, "in_danger")` 标记。
 
 **理由**：`PayloadRef.SizeBytes` 不是数值通道。引擎去解释载荷 = 引擎获得游戏知识 = 破坏解耦。
 
@@ -162,10 +162,10 @@ cacheKey = fnv1a64(worldSeed, tick, agentId, viewHash, promptHash)
 **正面**
 - LLM 成本从 4000s/tick 降到 40s
 - 战术层可确定性回测
-- 引擎保持零依赖，宿主可自由换模型/后端
+- 引擎保持零依赖，调用方可自由换模型/后端
 
 **负面**
-- 两层决策需要宿主分别装配（`BuiltinAiDriver` + 战略驱动）
+- 两层决策需要调用方分别装配（`BuiltinAiDriver` + 战略驱动）
 - 关系由 LLM 定、行为由节点执行 —— 需要游戏侧维护关系语义（`hostile`/`allied`/`trade`/`neutral`）
 
 ## 6. 验证

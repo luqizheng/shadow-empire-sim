@@ -2,7 +2,7 @@
 
 - **状态**：已接受（实现落地于 `WorldFact.cs` / `SimWorld.cs` / `RelationKey.cs`）
 - **日期**：2026-XX
-- **相关**：[ADR-0001](time-and-determinism.md)、[ADR-0009](adr-0009-event-message-system.md)（消息也是事实）
+- **相关**：[ADR-0001](time-and-determinism.md)（唯一随机源）、[ADR-0009](adr-0009-event-message-system.md)（消息也是事实）
 
 ---
 
@@ -54,7 +54,7 @@ public sealed class SimWorld
 | 事实 | 表示 | 产生时机 |
 |---|---|---|
 | `ActionResolvedFact` | 一个动作被结算 | Impact 阶段 |
-| `StateChangedFact` | 某字段被 Set/Add/Remove | Impact 阶段（宿主判定） |
+| `StateChangedFact` | 某字段被 Set/Add/Remove | Impact 阶段（调用方判定） |
 | `MessageIssuedFact` | 一条消息发出 | Routing 之前 |
 | `MessageCancelledFact` | 一条消息被撤回/拦截 | 拦截发生时 |
 | `RelationChangedFact` | 主体间关系变化 | 战略层 LLM 决策落地 |

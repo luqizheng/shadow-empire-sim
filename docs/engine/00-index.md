@@ -11,7 +11,7 @@
 | 03 | [决策系统](03-decision-system.md) | 内置 AI + LLM 双层、RelationDrivenNode、性能预算 |
 | 04 | [世界状态系统](04-truth-world-state-system.md) | append-only 事实流、因果链、view 冻结 |
 | 05 | [Sim Loop](05-sim-loop.md) | 六阶段循环、朝会状态机 |
-| — | [Demo 装配说明](demo-assembly-guide.md) | 14 个接缝的装配清单、demo 场景与验收标准（demo 代码后面再做） |
+| — | [Demo 装配说明](demo-assembly-guide.md) | 接缝装配清单、demo 场景与验收标准（demo 代码已落地，偏差见该文 §9） |
 
 ## 架构决策记录（ADR）
 
@@ -29,7 +29,7 @@
 1. **零反向依赖** —— 引擎不依赖上层；且引擎**零第三方 NuGet**
 2. **唯一随机源** —— 只能是 `SimRNG`，禁止 `new Random(`
 3. **世界史 append-only** —— 一切状态变化都是追加事实
-4. **裁决属于宿主** —— `IImpactResolver` / `IRoutePlanner` / `ITargetProfileCache` 等必须注入
+4. **裁决属于调用方** —— `IImpactResolver` / `IRoutePlanner` / `ITargetProfileCache` 等必须注入
 5. **不静默降级** —— 配置错误一律抛 `SimConfigurationException`
 6. **可复现 + 稳定排序** —— 一切遍历显式排序
 7. **C# 9 上限** —— `LangVersion=9`，`TreatWarningsAsErrors=true`
@@ -42,14 +42,14 @@
 |---|---|---|---|
 | 事实流类名 | `WorldContext` | **`SimWorld`** | 引擎已有 `WorldContext`（`Conditions.cs:152`，条件查询抽象基类），`CS0101` 冲突 |
 | 路由契约名 | `IMessageRouting` | **`IRoutePlanner`** | 引擎已有 `IMessageRouting`（`MessageDelivery.cs`，渠道选择），语义正交 |
-| LLM 绑定方 | 引擎引用 LLamaSharp | **宿主引用，引擎只提供接口** | 与硬约束 1（零 NuGet）冲突 |
+| LLM 绑定方 | 引擎引用 LLamaSharp | **调用方引用，引擎只提供接口** | 与硬约束 1（零 NuGet）冲突 |
 | 消息去重键 | `MessageId` | **`(MessageId, RecipientId)`** | 一条消息投 N 人，第 2 人被误判重复 |
 | 在途索引 key | `recipient(32) \| arrivesAt` | **`recipient(32) \| arrivesAt<<16 \| msgLow16`** | 漏 `<<16` → `arrivesAt` 与 id 段重叠 → 延迟投递**完全失效** |
 | `Pull` 实现 | 区间 `[lo, hi]` + `break` | **逐条按段过滤** | `break` 会终止整个字典扫描，后续 recipient 消息全丢 |
 | 朝会启动 | `Task.Run(...)` | **直接调用** | 引入竞态，违反"同步启动"契约 |
 | view 冻结断言 | `Assert.Same(...)` | **`ComputeHash()` 相等** | 投影可能是重新计算的等价对象，内容相同才是语义 |
 | `LlmCapable` | 加在 `IAgent` 上 | **可选接口 `ILlmCapableAgent`** | 硬约束：不改既有 `IAgent` |
-| 战略调度器 | 引擎内调 LLamaSharp | **`IStrategicScheduler` 接缝** | `LLamaContext` 非线程安全，序列化策略是宿主决策 |
+| 战略调度器 | 引擎内调 LLamaSharp | **`IStrategicScheduler` 接缝** | `LLamaContext` 非线程安全，序列化策略是调用方决策 |
 | 浮点状态载荷 | 引擎解释数值 | **`PayloadRef` 存 f32 位模式** | `ContentId` 是 `long`，不承载浮点值 |
 | Impact 结算 | 引擎调 resolver | **`ImpactPipeline` 桥接** | `IImpactResolver` / `ImpactEvent` / `ImpactResult` 均为既有契约，未重定义 |
 
@@ -78,7 +78,7 @@ ShadowEmpire.Sim/
 **引擎既有契约（未改动）**：`IImpactResolver.cs` / `ImpactTypes.cs`（`ImpactEvent` / `ImpactResult`）/
 `ITarget.cs` / `IAgent.cs` / `Conditions.cs`（`WorldContext`）/ `SimRNG.cs` 等
 
-**验证**：`dotnet build` 0 警告 0 错误；`dotnet test` **103/103 通过**（~130ms）
+**验证**：`dotnet build` 0 警告 0 错误；`dotnet test` **110/110 通过**（~90ms）
 
 ## 三个系统如何协作
 
@@ -102,7 +102,7 @@ ShadowEmpire.Sim/
                               │ 每 N tick（战略层）
                     ┌─────────┴─────────┐
                     │ ⑥ StrategicDecision│  LLM ~20 主体
-                    │  关系/计划变更      │  宿主绑 LLamaSharp
+                    │  关系/计划变更      │  调用方绑 LLamaSharp
                     └───────────────────┘
 ```
 

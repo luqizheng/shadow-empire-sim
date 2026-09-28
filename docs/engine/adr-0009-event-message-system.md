@@ -2,7 +2,7 @@
 
 - **状态**：已接受（实现落地于 `MessageEnvelope.cs` / `MessageRouting.cs` / `EventRouter.cs`）
 - **日期**：2026-XX
-- **相关**：[ADR-0001](time-and-determinism.md)（唯一随机源）、[ADR-0006](architecture.md)（投递与感知）、[ADR-0011](04-truth-world-state-system.md)（世界状态）
+- **相关**：[ADR-0001](time-and-determinism.md)（唯一随机源）、[ADR-0006](architecture.md)（投递与感知）、[ADR-0011](adr-0011-truth-world-state-system.md)（世界状态）
 
 ---
 
@@ -43,11 +43,11 @@ id = (tick << 32) | (seq << 16) | fnv1a16(worldSeed, "msg")
 public readonly struct PayloadRef { string Schema; long ContentId; int SizeBytes; }
 ```
 
-**理由**：引擎不认识"谣言"/"诏令"/"攻击"这些游戏概念，也不该认识。宿主负责 `ContentId → JSON 字节` 的查表。
+**理由**：引擎不认识"谣言"/"诏令"/"攻击"这些游戏概念，也不该认识。调用方负责 `ContentId → JSON 字节` 的查表。
 
 **禁止**：`public object Payload { get; }` —— 那会让引擎被迫 `GetType()` / 反射，破坏解耦。
 
-### D4 · 路由判定权在宿主 —— `IRoutePlanner`
+### D4 · 路由判定权在调用方 —— `IRoutePlanner`
 
 ```csharp
 public interface IRoutePlanner
@@ -57,7 +57,7 @@ public interface IRoutePlanner
 }
 ```
 
-**理由**：同一条"皇帝驾崩"在《暗流涅槃》要 5 tick 才到属地，在《暮城棋局》可能即时同步。引擎不替游戏决定（README 硬约束 4）。
+**理由**：同一条"皇帝驾崩"在慢节奏游戏可能要 5 tick 才到属地，在实时同步的游戏里则可能即时抵达。引擎不替游戏决定投递延迟（README 硬约束 4）。
 
 **`InFlightQueue.Decide` 显式抛 `SimConfigurationException`** —— 引擎不提供兜底路由策略，误用会立刻暴露。
 

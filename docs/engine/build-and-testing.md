@@ -1,7 +1,7 @@
 # 测试、构建与二次开发指南
 
 > 本文是 `ShadowEmpire.Sim` 引擎开发文档集的第五册（末册）。
-> 阅读顺序：[README](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) → [架构与模块手册](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) → [时间与确定性模型](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) → [接缝契约 API 参考](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) → **本文**。
+> 阅读顺序：[README](README.md) → [架构与模块手册](architecture.md) → [时间与确定性模型](time-and-determinism.md) → [接缝契约 API 参考](seams.md) → **本文**。
 
 ---
 
@@ -13,10 +13,10 @@
 | 语言版本 | **C# 9** | 硬锁，见 [§3](#3-编译约束) |
 | 可用 SDK | .NET SDK **10.0.401** | 唯一安装版本；能构建 `net8.0` 目标（需要 `net8.0` targeting pack） |
 | 测试框架 | xUnit | `xunit 2.9.2` + `Microsoft.NET.Test.Sdk 17.11.1` |
-| 解决方案 | `NeoHarbor.slnx` | 新版 XML 解决方案格式，需要支持 `.slnx` 的 SDK/CLI |
-| Godot 客户端 | 4.7.2 mono | **仅宿主侧**，引擎不依赖 |
+| 解决方案 | `ShadowEmpire.Sim.sln` | 只含引擎与引擎测试两个项目（见 [§2](#2-解决方案结构)） |
+| Godot 客户端 | 4.7.2 mono | **仅调用方侧**，引擎不依赖 |
 
-**引擎零外部包依赖**：`ShadowEmpire.Sim.csproj` **没有** `PackageReference`、没有 `ProjectReference`。这是可 CI 检查的硬约束（见 [§8](#8-引擎宿主边界检查)）。
+**引擎零外部包依赖**：`ShadowEmpire.Sim.csproj` **没有** `PackageReference`、没有 `ProjectReference`。这是可 CI 检查的硬约束（见 [§8](#8-引擎调用方边界检查)）。
 
 > **NuGet 源注意**：本机内网源 `nuget.kudi.repos` 可能不可达。若还原失败，检查项目内的 `nuget.config`（曾清空以走 nuget.org + 编辑器本地 `nupkgs`）。旧式项目还原时可能需要 `-p:NuGetAudit=false`。
 
@@ -24,7 +24,7 @@
 
 ## 2. 解决方案结构
 
-本仓库的 [ShadowEmpire.Sim.sln](ShadowEmpire.Sim.sln) 只含引擎两个项目：
+本仓库的 [ShadowEmpire.Sim.sln](../../ShadowEmpire.Sim.sln) 只含引擎两个项目：
 
 ```
 ShadowEmpire.Sim.sln
@@ -32,38 +32,37 @@ ShadowEmpire.Sim.sln
 └── ShadowEmpire.Sim.Tests       ← 引擎测试（xUnit）
 ```
 
-**与宿主的关系**：引擎以 git submodule 挂给各宿主，由宿主在自己的解决方案里引用（例如 aaa 的 `NeoHarbor.slnx` 把它排在 `/engine/` 文件夹下）。
+**与调用方的关系**：本仓库是**独立仓库、独立类库**，没有入口类、没有可执行程序。调用方在自己的解决方案里用 `ProjectReference` 或程序集引用引入本引擎，装配由调用方完成（最小装配见 [seams.md §4](seams.md#4-最小装配示例)）。
 
 依赖方向（铁律）：
 
 ```
-        <宿主>.Tests ──▶ <宿主> ──▶ ShadowEmpire.Sim
-                                      ▲
-        ShadowEmpire.Sim.Tests ───────┘
+        <调用方>.Tests ──▶ <调用方> ──▶ ShadowEmpire.Sim
+                                          ▲
+         ShadowEmpire.Sim.Tests ─────────┘
 ```
 
 **规则**：
 
-- `<宿主>` → `ShadowEmpire.Sim`：**唯一允许的跨层方向**。
-- `ShadowEmpire.Sim` → 任何项目：**禁止**（零出边）。引擎不认识宿主。
+- 调用方 → `ShadowEmpire.Sim`：**唯一允许的跨层方向**。
+- `ShadowEmpire.Sim` → 任何项目：**禁止**（零出边）。引擎不认识调用方。
 - 两个测试项目各自引用自己那一层。
 
 **目录分工**：
 
 | 位置 | 内容 |
 |---|---|
-| `ShadowEmpire.Sim/*.cs` | 引擎全部源码（40 个 `.cs`） |
-| `ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（11 个 `.cs`，其中 1 个是共用工具） |
-| `ShadowEmpire.Sim.asmdef` | Unity 宿主的程序集定义（`noEngineReferences: true`） |
-| **宿主侧（本仓库外）** `game/NeoHarbor.Game/*.cs` + `*.json` | 宿主与**游戏数据**（`autonomy.json` / `chiefs.json` 等） |
+| `ShadowEmpire.Sim/*.cs` | 引擎全部源码（44 个 `.cs`） |
+| `ShadowEmpire.Sim.Tests/*.cs` | 引擎测试（15 个 `.cs`：12 个含用例 + 3 个测试替身） |
+| `ShadowEmpire.Sim.asmdef` | 程序集定义（`noEngineReferences: true`；为沿革保留，纯 .NET 构建不消费它） |
 
-**数据在宿主侧，不在引擎侧**：引擎不持有任何种子 / 调参 JSON。宿主数据文件（如 `game/NeoHarbor.Game/*.json`）通过 `IGameDataPaths` 注入。这正是 [§5.3 判据](#53-判据删掉宿主数据引擎测试仍须全绿) 的前提。
+**数据不在引擎侧**：引擎不持有任何种子 / 调参 JSON。调用方数据文件通过 `IGameDataPaths` 注入。这正是 [§5.3 判据](#53-判据删掉调用方数据引擎测试仍须全绿) 的前提。
 
 ---
 
 ## 3. 编译约束
 
-`ShadowEmpire.Sim.csproj` 与 `.Tests.csproj` **共享同一组约束**（见 [csproj](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/ShadowEmpire.Sim.csproj#L42-L52)）：
+`ShadowEmpire.Sim.csproj` 与 `.Tests.csproj` **共享同一组约束**（见 [csproj](../../ShadowEmpire.Sim/ShadowEmpire.Sim.csproj#L43-L52)）：
 
 | 约束 | 值 | 后果 |
 |---|---|---|
@@ -84,11 +83,11 @@ ShadowEmpire.Sim.sln
 
 ## 4. 常用命令
 
-在仓库根目录执行（`d:\kudi-project\aaa`）：
+在本仓库根目录执行：
 
 ```powershell
 # 还原 + 构建整个解决方案
-dotnet build NeoHarbor.slnx
+dotnet build ShadowEmpire.Sim.sln
 
 # 只构建引擎
 dotnet build ShadowEmpire.Sim/ShadowEmpire.Sim.csproj
@@ -97,20 +96,18 @@ dotnet build ShadowEmpire.Sim/ShadowEmpire.Sim.csproj
 dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj
 
 # 跑全部测试
-dotnet test NeoHarbor.slnx
+dotnet test ShadowEmpire.Sim.sln
 
-# 只跑某个测试文件对应的类
+# 只跑某个测试类
 dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameTickOrderingTests"
-
-# 只跑名字含关键字的用例
-dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 ```
 
 **注意**：
 
 - `dotnet test` 会自动先构建；改完代码不必手动 `build`。
-- 输出中 `Passed! - Failed: 0, Passed: N` 是判据依据。**引擎测试的期望基线是 `Failed: 0`。**
+- 输出中 `Passed! - Failed: 0, Passed: N` 是判据依据。**引擎测试的期望基线是 `Failed: 0`**。
 - 若还原报 NuGet 审核相关错误，追加 `-p:NuGetAudit=false`。
+- **不要用 `--filter "DisplayName~中文"`**：本项目没有任何 `[Fact(DisplayName=…)]`，xUnit 回落到 `命名空间.类.方法`，中文关键字过滤会**静默匹配 0 个用例并"通过"**。要按主题筛就用 `FullyQualifiedName~<类名>`。
 
 ---
 
@@ -120,18 +117,21 @@ dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 | 项目 | 测试文件 | `[Fact]`/`[Theory]` 数 |
 |---|---|---|
-| `ShadowEmpire.Sim.Tests` | 7（含 1 个共用工具文件，0 用例） | **41** |
-| `NeoHarbor.Game.Tests` | 3 | — |
+| `ShadowEmpire.Sim.Tests` | 12 含用例 + 3 替身（`TestWorldState` / `TestTarget` / `TestNationState`，0 用例） | **110** |
 
-`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数 ≥ 41**。
+`[Theory]` 会按 `InlineData` 展开，故**实际执行用例数可能 ≥ 静态计数**。以 `dotnet test` 的实际输出为准。
 
-> **本轮变更（2026-XX 三轮累计）**：13 个领域规格测试（`v054_v060_ModuleTests` / `v054_v060_ChainIntegrationTests` / `PropagationEngineTests` / `ScriptLibraryTests` / `SemiColonialIndexTests` / `PersonGeneratorTests` / `D11SandboxScenariosTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `R6_Harness_Test` / `R7_Harness_Test` / `R8_Harness_Test` / `TestRunHarness`）已随「公共面纯化」迁往 `policy/sim/Nirvana.Tests/Domain/`。本轮又迁出 `NpcRosterTests` / `SuccessionSystemTests` / `EventEngineScenarioTests` / `FactionEmergenceTests` / `AutonomousDecisionTests` 共 5 批 100+ 个用例（跟随 `FactionRoster` / `NpcCard` / `NationState` / `Stance` / `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` 等迁至 policy 项目）。引擎测试数由 **361**（360 通过 + 1 跳过）经 **149** 降为 **41**（全通过）。
+> **计数基准（2026-09-28 实测）**：`dotnet test ShadowEmpire.Sim.sln` → `Failed: 0, Passed: 110`，约 90ms。
+> 其中 5 个为重建的 `SameTickOrderingTests`（守硬约束 6 的同 tick 稳定序）。
+> 本表随迭代变动，改动测试后请同步更新此处，或直接运行 `dotnet test` 取实际值。
+
+> **公共面纯化的连带影响**：多批领域规格测试（`v054_v060_ModuleTests` / `PropagationEngineTests` / `ScriptLibraryTests` / `PersonGeneratorTests` / `FactionDissensionTests` / `NpcRosterTests` / `SuccessionSystemTests` / `EventEngineScenarioTests` 等）已随「公共面纯化」**迁出引擎**，对应的 `FactionRoster` / `NpcCard` / `NationState` / `Stance` / `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` 等领域类型也一并迁出。**当前引擎测试数 = 110**，以 `dotnet test` 实际输出为准。
 
 ### 5.2 两套测试的分工（硬纪律）
 
-写在同一处（[ShadowEmpire.Sim.Tests.csproj](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj#L4-L15) 头注）：
+写在同一处（[ShadowEmpire.Sim.Tests.csproj](../../ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj#L4-L15) 头注）：
 
-| | 引擎测试 `ShadowEmpire.Sim.Tests` | 游戏测试 `NeoHarbor.Game.Tests` |
+| | 引擎测试 `ShadowEmpire.Sim.Tests` | 游戏测试（调用方侧，不在本仓库） |
 |---|---|---|
 | **测什么** | **只测机制**：事件三段管道、条件求值、调度器、世界状态读取 | **游戏数据与游戏行为**：seed / tuning 加载、势力口径、剧本回归 |
 | **读数据文件吗** | **不读任何数据文件** | 读 |
@@ -139,40 +139,26 @@ dotnet test ShadowEmpire.Sim.Tests --filter "DisplayName~投递"
 
 **违反这条纪律的典型表现**：引擎测试里出现 `"iron"` / `"sakura"` 这类具体势力 id，或 `File.ReadAllText("...json")`。这类断言**必须**搬到游戏测试项目。
 
-### 5.3 判据：删掉宿主数据，引擎测试仍须全绿
+### 5.3 判据：删掉调用方数据，引擎测试仍须全绿
 
-> **把宿主的整个数据目录（`game/` 下的 JSON 资产）删掉，`ShadowEmpire.Sim.Tests` 仍须全绿。**
+> **把调用方的整个数据目录（seed / tuning 等 JSON 资产）删掉，`ShadowEmpire.Sim.Tests` 仍须全绿。**
 
-这是引擎/宿主解耦是否真实成立的**单一判定标准**。它同时验证两件事：引擎不读数据文件、引擎不隐含默认路径。任何让这条判据失败的新测试，都是在把游戏内容漏进引擎。
+这是引擎/调用方解耦是否真实成立的**单一判定标准**。它同时验证两件事：引擎不读数据文件、引擎不隐含默认路径。任何让这条判据失败的新测试，都是在把游戏内容漏进引擎。
 
 ### 5.4 测试替身怎么写
 
-引擎**不提供接缝的默认实现**（承 [接缝纪律 S-3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md)），所以引擎测试必须自己写替身。既有范例见 [TestTargetStates.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim.Tests/TestTargetStates.cs)：
+引擎**不提供接缝的默认实现**（承 [接缝纪律 S-3](seams.md)），所以引擎测试必须自己写替身。
 
-```csharp
-/// <summary>所有目标一律有效（用于不关心目标门的既有场景回归）。</summary>
-internal sealed class AlwaysValidTargets : ITargetStateProvider
-{
-    public RetractionTrigger EvaluateTarget(TargetRef target) => RetractionTrigger.None;
-}
+现有公共替身只有两个，放在独立 `.cs` 文件里共用：
 
-/// <summary>按目标 id 返回指定触发（用于 ADR-0019 场景）。</summary>
-internal sealed class ScriptedTargetStates : ITargetStateProvider
-{
-    private readonly Dictionary<string, RetractionTrigger> _triggers;
-    public int Calls;                       // 记录调用次数，供"引擎是否真的问了两方"这类断言
+| 替身 | 文件 | 替的是什么 |
+|---|---|---|
+| `TestWorldState` | [TestWorldState.cs](../../ShadowEmpire.Sim.Tests/TestWorldState.cs) | `WorldState` 抽象基类的最小实现 |
+| `TestTarget` | [TestTarget.cs](../../ShadowEmpire.Sim.Tests/TestTarget.cs) | `ITarget` 桩 |
 
-    public ScriptedTargetStates(Dictionary<string, RetractionTrigger> triggers)
-    { _triggers = triggers ?? new Dictionary<string, RetractionTrigger>(); }
+其余接缝替身一律**以内联私有类写在各自测试文件里**——例如 [PerceptionDecisionBridgeTests.cs](../../ShadowEmpire.Sim.Tests/PerceptionDecisionBridgeTests.cs) 里的 `FixedRouting`（固定路由）与 `UnreachableFor`（永远不可达目标）。
 
-    public RetractionTrigger EvaluateTarget(TargetRef target)
-    {
-        Calls++;
-        if (target == null || target.Id == null) return RetractionTrigger.None;
-        return _triggers.TryGetValue(target.Id, out var t) ? t : RetractionTrigger.None;
-    }
-}
-```
+> 原 `TestTargetStates.cs`（`AlwaysValidTargets` / `ScriptedTargetStates`）已随 `ITargetStateProvider` 移出引擎——`EventEngine` 构造函数现为三参，不再接收目标接缝。写新测试时**不要**再找这个文件。
 
 **要点**：
 
@@ -182,21 +168,25 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 
 ### 5.5 覆盖地图
 
-| 测试文件 | 覆盖对象 |
-|---|---|
-`EventEngineScenarioTests.cs` | 事件三段管道端到端场景（决议 → 计划态 → 事件）
-`SameTickOrderingTests.cs` | 同一 tick 到期计划的四级稳定序 + `Tiebreak` 可复现
-`CompositeTargetTests.cs` | 复合目标（一对关系）的表达与撤回对称性
-`TargetRetractionTests.cs` | `RetractionTrigger` 五档 → 自动撤回 / 玩家选择两条路径
-`ImpactResolverSeamTests.cs` | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人；用脚本化 resolver，不依赖已迁出的参考实现）
-`PerceptionDecisionBridgeTests.cs` | 双相位 tick：投递 → 感知 → 决议 的闭环
-~~`AutonomousDecisionTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/AutonomousDecisionTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/AutonomousDecisionTests.cs) — `AutonomousFactionAgent` 固定优先级、冷却、在途去重、分域流（跟随 `AutonomousFactionAgent` / `AutonomyTuning` / `PerceptionLedger` 迁出）
-`FactionEmergenceTests.cs` | 派系涌现 / 精英动力
-~~`NpcRosterTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/NpcRosterTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/NpcRosterTests.cs) — Npc 名册与 `FactionPosition` 职位（跟随 `FactionRoster` / `NpcCard` 等迁出）
-~~`SuccessionSystemTests.cs`~~ | **2026-XX 评审已迁至 policy 项目** [`Nirvana.Tests/Domain/SuccessionSystemTests.cs`](file:///D:/kudi-project/policy/sim/Nirvana.Tests/Domain/SuccessionSystemTests.cs) — 继位链（跟随 `SuccessionSystem.cs` 迁出）
-`TestTargetStates.cs` | 共用工具（替身接缝，0 用例）
+| 测试文件 | 用例 | 覆盖对象 |
+|---|---|---|
+`TestSimLoopCouncil.cs` | 15 | 六阶段 Sim Loop + 朝会状态机（view 冻结 / 并行等待 / 动作合并落地）
+`PerceptionDecisionBridgeTests.cs` | 12 | 双相位 tick 闭环 T1–T8：投递 → 感知 → 决议；保密门、自涉豁免、渠道不可达、到达时序、因果链
+`TestEventMessageSystem.cs` | 12 | 消息信封、`PayloadRef` 位模式、去重键 `(MessageId, RecipientId)`、同 seed 回放得同 `MessageId`
+`TestWorldStateSystem.cs` | 12 | `SimWorld` append-only 事实流、`WorldView` 投影与冻结、`CausalChain`
+`TestDecisionCaches.cs` | 11 | `IDecisionCache` / `ITargetProfileCache` 的缓存语义与失效
+`TestImpactPipeline.cs` | 11 | 动作 → `ImpactEvent` → `IImpactResolver` → 事实流的桥接
+`TestBehaviorNodes.cs` | 10 | `BehaviorNodes` / `RelationDrivenNode` / `BuiltinAiDriver`
+`TestPerformancePrimitives.cs` | 8 | `SimRngWarmer`、`PerceptionViewCache`、`TickScopedViewCache` 等热路径原语
+`TestAgentRegistry.cs` | 5 | `IAgentRegistry` 注册与 LLM 候选筛选
+`SameTickOrderingTests.cs` | 5 | **硬约束 6**：同 tick 到期计划按 `ScheduledTick → Tiebreak → Id` 稳定序；同种子两次装配逐位相同；Tiebreak 创建时取定；Id 兜底全序；插入异 tick 计划不扰动同 tick 子集
+`TestRelationKey.cs` | 5 | 对称关系键 `ulong` 的对称性与哈希一致性
+`ImpactResolverSeamTests.cs` | 4 | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人；用脚本化 resolver，不依赖已迁出的参考实现）
 
-> 原领域规格测试行（`PropagationEngineTests` / `FactionDissensionTests` / `CanguLeaguePowerModelTests` / `PersonGeneratorTests` / `ScriptLibraryTests` / `D11SandboxScenariosTests` / `SemiColonialIndexTests` / `v054_v060_*` / `R6`–`R8` / `TestRunHarness`）已随领域层**迁出引擎**，见 [§5.1](#51-规模与基线)。
+**测试替身（0 用例）**：`TestWorldState.cs`（`WorldState` 抽象基类最小实现）· `TestTarget.cs`（`ITarget` 桩）· `TestNationState.cs`（字段名对齐 `NationField` 常量的测试桩）
+
+> **已移出引擎的测试**：`EventEngineScenarioTests` / `CompositeTargetTests` / `TargetRetractionTests` / `TestTargetStates` 随 `RefKind` / `TargetRole` / `ITargetStateProvider` 下沉一并删除——`EventEngine` 构造函数现为三参，不再接收目标接缝。
+> 领域规格测试行（`PropagationEngineTests` / `FactionDissensionTests` / `PersonGeneratorTests` / `ScriptLibraryTests` / `NpcRosterTests` / `SuccessionSystemTests` / `FactionEmergenceTests` / `AutonomousDecisionTests` / `v054_v060_*` 等）已随「公共面纯化」迁出引擎，见 [§5.1](#51-规模与基线)。
 
 ---
 
@@ -204,11 +194,13 @@ internal sealed class ScriptedTargetStates : ITargetStateProvider
 
 ### 6.1 三条原则
 
-1. **不读文件**——所有输入在代码里构造（`new WorldState` / 字面量 tuning / 替身接缝）。
+1. **不读文件**——所有输入在代码里构造（`new TestWorldState(seed: N)` / 字面量 tuning / 替身接缝）。
 2. **不断言具体势力名或游戏数值**——用 `"a"` / `"b"` 这类中性 id。
 3. **可复现**——需要随机时显式给 `worldSeed` 字面量；跨两次运行做同一断言。
 
 ### 6.2 最小骨架
+
+骨架与 [SameTickOrderingTests.cs](../../ShadowEmpire.Sim.Tests/SameTickOrderingTests.cs) 的现有写法一致（`EventEngine` 为**三参构造**，`Resolution` **没有** `Priority` / `Interruptible`）：
 
 ```csharp
 using System.Collections.Generic;
@@ -219,39 +211,76 @@ namespace ShadowEmpire.Sim.Tests
 {
     public class MyNewMechanismTests
     {
-        [Fact]
-        public void 同一tick到期的两条计划_顺序由四级键决定且可复现()
+        // ---- 装配（不读文件）----
+        // WorldState 是 abstract 基类,测试需用具体实现 —— 见 ShadowEmpire.Sim.Tests/TestWorldState.cs。
+        private static EventEngine NewEngine(int seed)
         {
-            // ---- 装配（不读文件）----
-            var world   = new WorldState(seed: 12345);
+            var world   = new TestWorldState(seed);
             var history = new WorldHistory();
             var reader  = new WorldStateReader(world);
-            var engine  = new EventEngine(world, history, reader,
-                                          new AlwaysValidTargets());
-            engine.CheckIntervalTicks = 30;                      // 进位检查间隔（tick 计数；默认 30）
-            engine.OnPlayerConfirmationRequested = _ => false;   // 或按需省略
+            return new EventEngine(world, history, reader);   // 三参，无第四个接缝
+        }
+
+        private static Resolution MakeResolution(string tag, int scheduledTick)
+        {
+            return new Resolution
+            {
+                ResolvedTick   = 0,
+                ScheduledTick  = scheduledTick,
+                Initiator      = new TestTarget("a"),
+                Targets        = new List<ITarget>(),
+                Conditions     = new ConditionSet { Mode = ConditionMode.All },
+                Skeleton       = new EventSkeleton
+                {
+                    EventType   = "Ordering",
+                    Secrecy     = 0,
+                    Level       = 0,
+                    Description = tag,
+                },
+                Outcome        = ResolutionOutcome.Passed,
+                Status         = ResolutionStatus.Waiting,
+            };
+        }
+
+        [Fact]
+        public void 同一tick到期的多条计划_处理序由三键决定且可复现()
+        {
+            var engine = NewEngine(seed: 42);
 
             // ---- 提交两条同一 tick 到期的计划 ----
-            var a = engine.SubmitResolution(MakeResolution(id: 1, scheduledTick: 10,
-                                                           priority: 0, interruptible: true));
-            var b = engine.SubmitResolution(MakeResolution(id: 2, scheduledTick: 10,
-                                                           priority: 1, interruptible: true));
+            var a = engine.SubmitResolution(MakeResolution("a-ev", scheduledTick: 10));
+            var b = engine.SubmitResolution(MakeResolution("b-ev", scheduledTick: 10));
 
-            // ---- 断言：高优先级先落地 ----
+            // ---- 断言：Tiebreak 在创建时取定，与推进次数无关 ----
+            var aTiebreak = a.Tiebreak;
+            var bTiebreak = b.Tiebreak;
+            Assert.NotEqual(aTiebreak, bTiebreak);
+
+            engine.AdvanceTo(5);                 // 未到期的一次推进
+            Assert.Equal(aTiebreak, a.Tiebreak);
+            Assert.Equal(bTiebreak, b.Tiebreak);
+
+            // ---- 断言：顺序只由 ScheduledTick → Tiebreak → Id 三键决定 ----
+            // 引擎不判"谁更重要"——没有 Priority，也没有 Interruptible
+            var expected = aTiebreak <= bTiebreak ? a : b;
+
             var produced = engine.AdvanceTo(10);
             Assert.Equal(2, produced.Count);
-            Assert.Equal("b-ev", produced[0].EventType);
-
-            // ---- 断言：Tiebreak 在创建时取定，与运行次数无关 ----
-            Assert.NotEqual(a.Tiebreak, b.Tiebreak);
+            Assert.Equal(expected.FromResolution, produced[0].FromResolution);
         }
     }
 }
 ```
 
+**要点**：
+
+- `Resolution` 上**没有** `Priority` / `Interruptible` 字段——同 tick 顺序不由它们决定（见 [time-and-determinism.md §3.4 ②](time-and-determinism.md#34-稳定排序清单)）。
+- `EventEngine` **没有** `CheckIntervalTicks`、也没有 `OnPlayerConfirmationRequested`——检查点复检与玩家确认已迁出引擎（2026-09）。
+- 唯一可调的公开旋钮是 `MaxPendingPerFaction`（默认 30）。
+
 ### 6.3 复现性断言怎么写
 
-同种子跑两遍、逐位比对的写法（详见 [time-and-determinism.md §5](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md)）：
+同种子跑两遍、逐位比对的写法（详见 [time-and-determinism.md §5](time-and-determinism.md)）：
 
 ```csharp
 [Fact]
@@ -275,7 +304,7 @@ public void 同种子两次装配_世界史逐节点相同()
 
 ### 6.4 不得依赖插入序的检验
 
-这是对 [D-4 稳定排序纪律](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md#34-稳定排序清单) 的直接检验，**强烈建议每个排序点都配一个**：
+这是对 [D-4 稳定排序纪律](time-and-determinism.md#34-稳定排序清单) 的直接检验，**强烈建议每个排序点都配一个**：
 
 ```csharp
 // 多注册一个无关 listener，其余消息的处理次序必须逐位不变
@@ -298,21 +327,21 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 3. 函数为**纯函数**：不消耗 PRNG、不改入参、同输入同输出。
 4. 头注按既有模板：**§来源 / 拍板结论 / 关键公式 / `[LIVE]`/`[PLACEHOLDER]` 标注**。
 5. 配一个 `<Name>Tests.cs`（不读文件）。
-6. 在 [architecture.md §3](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) 对应分层下补一行模块简介。
+6. 在 [architecture.md §3](architecture.md) 对应分层下补一行模块简介。
 
-> **注意**：这些规格模块**只应含机制**。含《暗流涅槃》专有名、领域公式或历史内容的模块**不得**进引擎——本轮已把此类领域求解模块（传播 / 力量 / 涟漪 / 共振 / 人物 / 剧本等）整体迁出，见 [§5.1](#51-规模与基线) 与 `docs/architecture/adr-0002-*.md`。
+> **注意**：这些规格模块**只应含机制**。含游戏专有名、领域公式或需按剧本校准的数值的模块**不得**进引擎——此类领域求解模块（传播 / 力量 / 涟漪 / 共振 / 人物 / 剧本等）已随「公共面纯化」**整体迁出引擎**（2026-09），见 [§5.1](#51-规模与基线) 与 [seams.md §2](seams.md#iimpactresolver)。
 
 ### 7.2 新增一个领域求解模块
 
-会消费 `NationState` 或产出 `ImpactResult` 的模块：
+**判据一句话：领域求解不进本引擎。**
 
-- 若它对应"一次动作的成败判定"，**优先做成 `IImpactResolver` 的实现放在宿主侧**，而不是加进引擎。
-- **领域求解层已整体下沉宿主域层**（`Nirvana.Core.Domain`，见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 与 `docs/architecture/adr-0002-*.md`）：新的领域求解应落宿主域层，**不要**再加进引擎。
+- 若模块消费势力状态或产出 `ImpactResult`，它就是**领域求解**，应实现为 `IImpactResolver` 的实现放在引擎外，**不要**加进引擎。
+- 引擎侧只保留接缝与 `ImpactEvent` / `ImpactResult` 数据形状（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）。新增领域求解时**引擎代码不需要改动**。
 - 引擎侧**不得**出现具体势力名 / 人名 / 剧本数值（承 csproj 头注硬约束）。
 
 ### 7.3 新增一个枚举值
 
-引擎侧枚举（`ImpactType` / `RetractionTrigger` / `DeliveryChannel` / `StrategyKind` / `PriorityLevel` / `EventSource` …）都是**对外契约**：
+引擎侧枚举（`EventSource` / `PriorityLevel` / `DeliveryChannel` / `ListenerTier` / `ConditionStatus` / `ConditionOp` / `ConditionMode` / `ResolutionOutcome` / `ResolutionStatus` / `TrustLevel` / `CauseKind` / `MutationOp` / `SimLoopState` / `SimPhase`）都是**对外契约**：
 
 | 动作 | 影响面 |
 |---|---|
@@ -324,10 +353,10 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 ### 7.4 新增一个数据驱动项
 
-若某个数值将由宿主配置：
+若某个数值将由调用方配置：
 
 1. 在 `TuningParams`（或专用 tuning 类）加字段，**给默认值**；
-2. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**并让加载器缺项即抛错——范例是 `TuningParams.Delivery`（[TuningParams.cs](file:///d:/kudi-project/shadow-empire-sim/ShadowEmpire.Sim/TuningParams.cs#L79-L90)）：
+2. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**并让加载器缺项即抛错——范例是 `TuningParams.Delivery`（[TuningParams.cs](../../ShadowEmpire.Sim/TuningParams.cs#L79-L90)）：
    > **本字段无 C# 默认值**：投递是"必须显式配置"的能力，缺表即报错（`JsonLoader.LoadTuning` 抛 `InvalidDataException`），**不做静默兜底**。
 3. 在字段注释里标注状态：`[LIVE]`（有消费点）/ `[DEAD]`（声明但无消费）/ `[PLACEHOLDER·R5]`（数值待校准）。这套标注是既有的**死参数清算**机制，沿用即可。
 4. 引擎测试**不读**这个 JSON——需要时在测试里显式 `new` 出对象。
@@ -335,7 +364,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 ### 7.5 修改引擎代码的前置检查清单
 
 ```
-□ 是否引入了宿主依赖？（using 宿主命名空间 / ProjectReference）—— 禁止
+□ 是否引入了调用方依赖？（using 调用方命名空间 / ProjectReference）—— 禁止
 □ 是否硬编码了游戏数据路径或具体势力名？—— 禁止
 □ 是否用了 C# 10+ 语法或可空引用标注？—— 禁止（LangVersion=9 / Nullable disable）
 □ 是否引入了新的外部包？—— 禁止
@@ -351,7 +380,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 ---
 
-## 8. 引擎/宿主边界检查
+## 8. 引擎/调用方边界检查
 
 可作为 CI 步骤或本地自检脚本：
 
@@ -361,8 +390,8 @@ $engine = "ShadowEmpire.Sim"
 Write-Output "1) 引擎不得 new 具体 resolver"
 rg "new ImpactResolver\(" "$engine/WorldTick.cs"          # 期望 0 命中
 
-Write-Output "2) 引擎不得 using 宿主命名空间"
-rg "^\s*using\s+Nirvana\." $engine                       # 期望 0 命中
+Write-Output "2) 引擎不得 using 上层命名空间"
+rg "^\s*using\s+[A-Za-z0-9_.]+\." $engine | rg -v "using System"   # 期望 0 命中
 
 Write-Output "3) 引擎不得硬编码数据路径"
 rg "data/(seed|tuning)" $engine                          # 期望 0 命中（注释除外）
@@ -381,7 +410,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 
 ---
 
-## 9. 已知工程坑（宿主侧，引擎不涉及但会影响联调）
+## 9. 已知工程坑（调用方侧，引擎不涉及但会影响联调）
 
 这些是本项目已踩过的坑，写在这里避免重复：
 
@@ -394,7 +423,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 | NuGet 内网源不可达 | 还原超时/失败 | 检查 `nuget.config`；必要时追加 `-p:NuGetAudit=false` |
 | 截图自检 | 需要像素证据 | 视口 `GetImage().SavePng()` 到 `user://` |
 
-**引擎测试不涉及以上任何一项**——它们全在宿主 / 客户端侧。若发现引擎测试里出现了 Godot 或 UI 相关断言，说明该测试放错了项目。
+**引擎测试不涉及以上任何一项**——它们全在调用方 / 客户端侧。若发现引擎测试里出现了 Godot 或 UI 相关断言，说明该测试放错了项目。
 
 ---
 
@@ -405,10 +434,10 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 | 项 | 现状 | 发布前需处理 |
 |---|---|---|
 | **命名空间 / 程序集名** | `ShadowEmpire.Sim`（历史名） | 决定是否更名。**更名 = 破坏性变更**，所有 `using` 与流名（`"agent.<id>"` 等）不受影响，但调用方要改 |
-| **文档** | `docs/engine/` 五册 | 随包发布或托管；确保不含宿主 GDD 内容 |
+| **文档** | `docs/engine/` 五册 | 随包发布或托管；确保不含调用方 GDD 内容 |
 | **XML 文档注释** | 已抑制 `CS1591`（`NoWarn`） | 若要生成 API 文档，移除 `NoWarn` 并补齐注释 |
 | **外部档案引用** | 注释中大量 `ADR-xxxx` / `control-manifest` / `§十五.x` | 这些是**外部档案**，多数不在仓库内。发布前要么一并发布，要么把注释里对档案的依赖改为自述（本文档集已按此原则撰写） |
-| **`ImpactResolver` 等含专有语义的类** | **已迁出**（ADR-0002）：引擎程序集内只留接缝 `IImpactResolver` 与 `ImpactEvent`/`ImpactResult` 数据形状 | 见 [seams.md §2.2](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md#iimpactresolver) 与 `docs/architecture/adr-0002-*.md` |
+| **`ImpactResolver` 等含专有语义的类** | **已迁出引擎**（2026-09）：引擎程序集内只留接缝 `IImpactResolver` 与 `ImpactEvent`/`ImpactResult` 数据形状 | 见 [seams.md §2](seams.md#iimpactresolver) |
 | **目标框架** | `net8.0` + `LangVersion=9` | 若受众仅用现代 .NET，可评估放宽；但**先改文档理由再改属性**（承 ADR-0003 D2 纪律） |
 | **版本号 / 打包** | 无 | 加 `Version` / `PackageId` / `GeneratePackageOnBuild` 或走源码发布 |
 | **许可证** | 无 | 需明确 |
@@ -417,9 +446,9 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 
 ```powershell
 dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration Release
-# 期望：Failed: 0, Passed: >= 41
+# 期望：Failed: 0, Passed: >= 110
 
-# 并且：把宿主数据目录移走后重跑，仍须全绿 —— 见 §5.3
+# 并且：把调用方数据目录移走后重跑，仍须全绿 —— 见 §5.3
 ```
 
 ---
@@ -428,8 +457,8 @@ dotnet test ShadowEmpire.Sim.Tests/ShadowEmpire.Sim.Tests.csproj --configuration
 
 | 文档 | 内容 |
 |---|---|
-| [README.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
-| [architecture.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/architecture.md) | 分层图、依赖铁律、A–I 模块手册、调用关系、沿革与陈旧标注 |
-| [time-and-determinism.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/time-and-determinism.md) | 单一时间基元 tick、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
-| [seams.md](file:///d:/kudi-project/shadow-empire-sim/docs/engine/seams.md) | 8 个注入接缝 + 4 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
+| [README.md](README.md) | 引擎是什么/不是什么、7 条硬约束速览、最小装配、术语、沿革与命名 |
+| [architecture.md](architecture.md) | 分层图、依赖铁律、A–I 模块手册、调用关系、沿革与陈旧标注 |
+| [time-and-determinism.md](time-and-determinism.md) | 单一时间基元 tick、双相位 tick、稳定排序、分域流、append-only、禁止清单、验证方法 |
+| [seams.md](seams.md) | 8 个注入接缝 + 1 个回调的完整契约、数据形状、最小装配、扩写指引、未决缺口 |
 | **build-and-testing.md**（本文） | 环境、结构、编译约束、命令、测试体系与判据、二次开发指南、边界检查、发布准备 |
