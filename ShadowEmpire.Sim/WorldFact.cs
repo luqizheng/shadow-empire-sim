@@ -112,7 +112,7 @@ namespace ShadowEmpire.Sim
     /// 世界事实基类(ADR-0011 D1)。
     ///
     /// <para>
-    /// 引擎内置 5 类事实；宿主可派生新类型。所有事实 append-only。
+    /// 引擎内置 5 类事实；调用方可派生新类型。所有事实 append-only。
     /// </para>
     /// </summary>
     public abstract class WorldFact

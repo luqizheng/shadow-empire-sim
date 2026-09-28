@@ -13,7 +13,7 @@
 //   * 顺序无关: RelationKey(a,b) == RelationKey(b,a) —— 关系是对称的
 //
 // 设计纪律（2026-XX · 引擎解耦后）：
-//   * 不依赖任何宿主项目; 不硬编码具体势力名 / 人名
+//   * 不依赖任何调用方项目; 不硬编码具体势力名 / 人名
 //   * 编译器 throw 与 ArgumentException 是引擎侧错误表达的唯一手段
 
 using System;

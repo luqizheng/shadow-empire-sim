@@ -1,8 +1,8 @@
-// DemoScenario.cs · ShadowEmpire.Sim.Demos · 4 主体小世界（宿主层的全部游戏知识）
+// DemoScenario.cs · ShadowEmpire.Sim.Demos · 4 主体小世界（调用方层的全部游戏知识）
 //
 // 本文件里的一切 —— 首都坐标、战力、外交关系、"第几个 tick 谁发什么信" ——
 // 都是**游戏知识**。引擎一条都不知道（硬约束：引擎不认识具体势力）。
-// 这正是接缝存在的意义：把这堆知识放在宿主侧，引擎照跑不误。
+// 这正是接缝存在的意义：把这堆知识放在调用方侧，引擎照跑不误。
 
 using System;
 using System.Collections.Generic;
@@ -11,7 +11,7 @@ using ShadowEmpire.Sim;
 
 namespace ShadowEmpire.Sim.Demos
 {
-    /// <summary>一个 demo 主体（宿主侧的"势力"）。</summary>
+    /// <summary>一个 demo 主体（调用方侧的"势力"）。</summary>
     public sealed class DemoHouse
     {
         public int AgentId { get; set; }
@@ -160,7 +160,7 @@ namespace ShadowEmpire.Sim.Demos
         public IReadOnlyList<DemoRelationSeed> Relations { get; private set; }
         public IReadOnlyList<DemoBeat> Beats { get; private set; }
 
-        /// <summary>宿主侧的发信流水（由 DemoAgent.TickIntent 追加）—— 供打印。</summary>
+        /// <summary>调用方侧的发信流水（由 DemoAgent.TickIntent 追加）—— 供打印。</summary>
         public List<string> SendLog { get; private set; }
 
         public DemoHouse House(int agentId)
@@ -207,7 +207,7 @@ namespace ShadowEmpire.Sim.Demos
         public void AddHawk(int agentId, float delta) { _hawk[agentId] += delta; }
         public void AddDove(int agentId, float delta) { _dove[agentId] += delta; }
 
-        /// <summary>把主体私有的 "power" 字段投影进 WorldView（宿主自己的字段语义）。</summary>
+        /// <summary>把主体私有的 "power" 字段投影进 WorldView（调用方自己的字段语义）。</summary>
         public static PayloadRef PowerField(DemoHouse h)
         {
             return new PayloadRef("f32.v1", BitConverter.SingleToInt32Bits(h.Power), 4);
@@ -215,7 +215,7 @@ namespace ShadowEmpire.Sim.Demos
     }
 
     /// <summary>
-    /// 宿主侧的 <see cref="ITarget"/>：引擎只读 <see cref="Id"/>，其余零知识。
+    /// 调用方侧的 <see cref="ITarget"/>：引擎只读 <see cref="Id"/>，其余零知识。
     /// </summary>
     public sealed class DemoTarget : ITarget
     {
@@ -232,12 +232,12 @@ namespace ShadowEmpire.Sim.Demos
     }
 
     /// <summary>
-    /// 恰好一次投递账本（**宿主的责任**）。
+    /// 恰好一次投递账本（**调用方的责任**）。
     ///
     /// <para>
     /// 引擎的 <c>InFlightQueue.Pull</c> 是**投影**：凡是 <c>ArrivesAt &lt;= at</c>
     /// 的副本每 tick 都会被重新捞出来（append-only 世界史的必然结果）。
-    /// "同一条消息只投递一次"因此必须由宿主记账 —— demo 就在这里补上。
+    /// "同一条消息只投递一次"因此必须由调用方记账 —— demo 就在这里补上。
     /// </para>
     ///
     /// <para>

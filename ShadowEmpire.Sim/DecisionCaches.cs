@@ -104,7 +104,7 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// <b>不变量：命中与未命中必须产出相同结果</b>。因为
     /// <c>Temperature=0 + Seed=WorldSeed</c> 时，同键的 LLM 决策必然相同。
-    /// 若宿主改了这两项，缓存就会撒谎 —— 所以键里必须含 <c>PromptHash</c>，
+    /// 若调用方改了这两项，缓存就会撒谎 —— 所以键里必须含 <c>PromptHash</c>，
     /// 且 <c>Seed</c> 由引擎从 <c>WorldSeed</c> 派生（不可覆盖）。
     /// </para>
     /// </summary>
@@ -199,7 +199,7 @@ namespace ShadowEmpire.Sim
     /// 目标画像 —— 主体对某个目标的**认知摘要**（LLM prompt 的原料）。
     ///
     /// <para>
-    /// 构造公开，因为**宿主**要造它（引擎不知道画像由什么字段构成）。
+    /// 构造公开，因为**调用方**要造它（引擎不知道画像由什么字段构成）。
     /// <see cref="SourceViewHash"/> 由缓存填写，构造者不用管。
     /// </para>
     /// </summary>
@@ -210,10 +210,10 @@ namespace ShadowEmpire.Sim
         /// <summary>主体对该目标的关系标签（来自 RelationChangedFact）。</summary>
         public string Relation { get; set; }
 
-        /// <summary>已知的势力字段（路径 → PayloadRef），由宿主提供。</summary>
+        /// <summary>已知的势力字段（路径 → PayloadRef），由调用方提供。</summary>
         public IReadOnlyDictionary<string, PayloadRef> Fields { get; set; }
 
-        /// <summary>最近互动摘要（自由文本，由宿主渲染）。</summary>
+        /// <summary>最近互动摘要（自由文本，由调用方渲染）。</summary>
         public string RecentHistory { get; set; }
 
         /// <summary>画像构造时的世界哈希 —— 世界变了画像即失效。由缓存填写。</summary>
@@ -224,7 +224,7 @@ namespace ShadowEmpire.Sim
     /// 目标画像提供者（接缝）。
     ///
     /// <para>
-    /// 引擎不知道"画像"由什么字段构成 —— 宿主按自己的游戏语义提供。
+    /// 引擎不知道"画像"由什么字段构成 —— 调用方按自己的游戏语义提供。
     /// </para>
     /// </summary>
     public interface ITargetProfileProvider

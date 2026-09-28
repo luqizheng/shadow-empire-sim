@@ -9,12 +9,12 @@
 //
 // 关键设计：
 //   * 缓存键 (agentId, tick, viewHash); viewHash 变化才失效
-//   * 引擎只提供契约与默认实现 —— 真实 cache 容器由宿主注入 (LRU / 字典 / ...)
+//   * 引擎只提供契约与默认实现 —— 真实 cache 容器由调用方注入 (LRU / 字典 / ...)
 //   * 默认实现 TickScopedViewCache: 同一 tick 内全主体共享 view, tick 切换清空
 //
 // 设计纪律：
 //   * readonly struct PerceptionView 是值类型,避免堆分配
-//   * 不依赖任何宿主项目
+//   * 不依赖任何调用方项目
 
 using System;
 using System.Collections.Generic;
@@ -75,7 +75,7 @@ namespace ShadowEmpire.Sim
     /// 感知视图缓存契约（2026-XX · 引擎契约）。
     ///
     /// <para>
-    /// 引擎只提供契约与默认实现；真实 LRU / 字典容器由宿主按需替换。
+    /// 引擎只提供契约与默认实现；真实 LRU / 字典容器由调用方按需替换。
     /// </para>
     /// </summary>
     public interface IPerceptionViewCache
@@ -102,7 +102,7 @@ namespace ShadowEmpire.Sim
     /// </para>
     ///
     /// <para>
-    /// <b>不适用</b>:长局（&gt;1000 tick）+ 内存敏感 —— 此时宿主应注入 LRU 实现。
+    /// <b>不适用</b>:长局（&gt;1000 tick）+ 内存敏感 —— 此时调用方应注入 LRU 实现。
     /// </para>
     /// </summary>
     public sealed class TickScopedViewCache : IPerceptionViewCache

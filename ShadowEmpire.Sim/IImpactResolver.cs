@@ -50,10 +50,10 @@ namespace ShadowEmpire.Sim
         /// 承受冲击的势力当前状态（实现方可就地修改）。
         /// <para>
         /// <b>2026-XX 抽象清理</b>：参数从 <c>object</c> 改为 <see cref="ITarget"/>（接口形态）。
-        /// 引擎不再要求宿主做 cast —— <c>ITarget.Id</c> 是引擎唯一访问的契约。
-        /// 宿主若需要 game-rule 字段（<c>NationState</c> / <c>factionHawkPower</c> 等），
-        /// 通过 <see cref="WorldState"/>（abstract 基类，持有 <c>GetNation(string)</c>）
-        /// 按 <see cref="NationField"/> 协议反射读 —— 引擎对此零知识。
+        /// 引擎不再要求调用方做 cast —— <c>ITarget.Id</c> 是引擎唯一访问的契约。
+        /// 调用方若需读取自己状态对象的 game-rule 字段（<c>stability</c> / <c>treasury</c> 等），
+        /// 直接持有自己的对象即可；条件求值侧则由 <see cref="WorldStateReader"/>
+        /// 按**调用方给的字段名**反射读 —— 引擎不提供字段名表，对此零知识。
         /// </para>
         /// </param>
         /// <param name="impact">本批冲击事件之一。</param>

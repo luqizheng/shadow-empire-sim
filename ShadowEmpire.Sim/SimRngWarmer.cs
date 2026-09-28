@@ -13,7 +13,7 @@
 //   * 不消耗 entropy —— 仅做哈希派生, 不调 NextRaw()
 //
 // 设计纪律：
-//   * 不依赖任何宿主项目
+//   * 不依赖任何调用方项目
 
 using System;
 using System.Collections.Generic;

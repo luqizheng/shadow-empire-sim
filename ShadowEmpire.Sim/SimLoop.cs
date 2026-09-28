@@ -80,7 +80,7 @@ namespace ShadowEmpire.Sim
     /// 战略调度接缝(ADR-0010 D7)—— LLM 调用的执行器。
     ///
     /// <para>
-    /// 引擎不绑任何 vendor SDK。宿主实现本接口（内部用 LLamaSharp / OpenAI / ...），
+    /// 引擎不绑任何 vendor SDK。调用方实现本接口（内部用 LLamaSharp / OpenAI / ...），
     /// 返回该主体产出的动作。战术层**不经过**本接口。
     /// </para>
     /// </summary>
@@ -221,7 +221,7 @@ namespace ShadowEmpire.Sim
         /// <b>两条路径</b>：
         /// </para>
         /// <list type="number">
-        ///   <item>注入了 <see cref="ImpactPipeline"/> → 走宿主接缝
+        ///   <item>注入了 <see cref="ImpactPipeline"/> → 走调用方接缝
         ///         （<c>IActionTranslator</c> → <c>IImpactResolver</c> → 事实流）。
         ///         这是生产路径。</item>
         ///   <item>未注入 → 每个动作标 <c>succeeded=true / reason=null</c> 直接记账。
@@ -234,7 +234,7 @@ namespace ShadowEmpire.Sim
             var actions = _submitter.DrainForImpact();
             if (actions.Count == 0) return Array.Empty<ActionResolvedFact>();
 
-            // 路径①：走宿主接缝
+            // 路径①：走调用方接缝
             if (_impact != null)
                 return _impact.ResolveBatch(actions).Facts;
 

@@ -153,7 +153,7 @@ namespace ShadowEmpire.Sim
     {
         // ---- 时间 ----
 
-        /// <summary>当前绝对 tick（单调递增，无物理时长；历法由宿主层负责）。</summary>
+        /// <summary>当前绝对 tick（单调递增，无物理时长；历法由调用方层负责）。</summary>
         public abstract int Tick { get; }
 
         // ---- 实体 ----
@@ -179,7 +179,9 @@ namespace ShadowEmpire.Sim
         /// <summary>
         /// 读取势力的一个数值字段。
         /// 返回 false = 势力或字段不存在（无法判定 → 结构性破坏信号）。
-        /// 字段名由游戏层定义（见引擎侧 NationField 常量）。
+        /// <paramref name="field"/> 是**调用方自定义的字段名**，引擎不提供字段名表：
+        /// <see cref="WorldStateReader"/> 按名字反射调用方状态对象的同名 public 属性，
+        /// 引擎对具体字段名零知识。
         /// </summary>
         public abstract bool TryGetNationValue(string nationId, string field, out double value);
 
@@ -203,35 +205,7 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>
-    /// 势力字段名常量（2026-09-21 新增）。
-    ///
-    /// 把路径字符串里的字段名集中到一处，使：
-    ///   * 引擎侧不认识"哪个势力"，但认识"有哪些字段"
-    ///   * PathResolver 与强类型查询方法共用同一份字段名表
-    ///
-    /// 说明：字段名属于**数据模型**（引擎侧），势力名属于**游戏数据**（游戏层）。
-    /// 这个划分与"枚举留在引擎侧"的裁定一致。
-    /// </summary>
-    public static class NationField
-    {
-        public const string FactionHawkPower = "factionHawkPower";
-        public const string FactionDovePower = "factionDovePower";
-        public const string MinPopSensitivity = "minPopSensitivity";
-        public const string PublicWarSupport = "publicWarSupport";
-        public const string FearLevel = "fearLevel";
-        public const string Stability = "stability";
-        public const string VacHawkSide = "vacHawkSide";
-        public const string VacDoveSide = "vacDoveSide";
-        public const string TotalForces = "totalForces";
-        public const string SupplyBurden = "supplyBurden";
-        public const string Debt = "debt";
-        public const string ThreatPerception = "threatPerception";
-        public const string PlayerCredibility = "playerCredibility";
-        public const string DecisionTendency = "decisionTendency";
-    }
-
-    /// <summary>
-    /// 实体字段名常量（2026-09-21 新增）。
+    /// 实体字段名常量。
     /// </summary>
     public static class EntityField
     {

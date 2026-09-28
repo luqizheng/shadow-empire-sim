@@ -47,7 +47,7 @@ namespace ShadowEmpire.Sim.Demos
     /// <summary>demo 的完整装配 + 执行。</summary>
     public static class DemoRig
     {
-        // ---- 装配期的对象（全部由宿主 new，引擎不 new 任何具体实现）----
+        // ---- 装配期的对象（全部由调用方 new，引擎不 new 任何具体实现）----
         private static DemoScenario _scenario;
         private static SimWorld _world;
         private static InFlightQueue _inFlight;
@@ -126,7 +126,7 @@ namespace ShadowEmpire.Sim.Demos
             {
                 if (a.IsPlayer) continue;   // 玩家走朝会提交，不进战术 AI 循环
 
-                // 节点表是**游戏知识**（宿主给）；排序仍由引擎的 BuiltinAiDriver 负责
+                // 节点表是**游戏知识**（调用方给）；排序仍由引擎的 BuiltinAiDriver 负责
                 var inner = new BuiltinAiDriver(a.Id, new IBehaviorNode[]
                 {
                     new ReactiveDefendNode(a.Id),
@@ -234,7 +234,7 @@ namespace ShadowEmpire.Sim.Demos
             Seam(6, "ILlmCapableAgent", "接缝", "DemoAgent.LlmCapable / IsPlayer");
             Seam(7, "ISimLoopConfig", "接缝", "DefaultSimLoopConfig(50, 7)");
             Seam(8, "AgentRegistry", "引擎", "new AgentRegistry(agents, config)");
-            Seam(9, "IAiDriver × 3", "接缝", "TracingAiDriver→BuiltinAiDriver（宿主给节点表）");
+            Seam(9, "IAiDriver × 3", "接缝", "TracingAiDriver→BuiltinAiDriver（调用方给节点表）");
             Seam(10, "IActionSubmitter", "接缝", "ActionSubmitter（引擎自带）");
             Seam(11, "IPerceptionViewCache", "接缝", "TickScopedViewCache（引擎自带）");
             Seam(12, "IStrategicCadence", "接缝", "DemoCadence（间隔 {0}）", _cadence.StrategicIntervalTicks);
@@ -540,7 +540,7 @@ namespace ShadowEmpire.Sim.Demos
                 log.Line("    {0}  agent{1}  {2,-15} {3}  {4}",
                     f.Id, f.From, f.Schema, f.Succeeded ? "成功" : "失败", f.Reason);
 
-            log.Line("  成功 {0}，失败 {1}（失败 = 距离 {2} 超出射程 {3}；引擎把宿主抛错落成 succeeded=false）",
+            log.Line("  成功 {0}，失败 {1}（失败 = 距离 {2} 超出射程 {3}；引擎把调用方抛错落成 succeeded=false）",
                 succeeded, facts.Count - succeeded,
                 _scenario.Distance(1, 4), LinearImpactResolver.WeaponRange);
 
@@ -549,13 +549,13 @@ namespace ShadowEmpire.Sim.Demos
             log.Line("  Impact 产生 StateChangedFact {0} 条，因果全部指向 ActionResolvedFact",
                 stateChanged - CountStateChangedBefore(factBeforeImpact));
 
-            // ---- 宿主的世界态落地：把"接触"升级成敌对关系 ----
+            // ---- 调用方的世界态落地：把"接触"升级成敌对关系 ----
             // 注意：ImpactPipeline 只写 StateChangedFact（引擎不解释关系语义），
-            // 关系变化必须由宿主自己 append —— 这正是"判定权在宿主"的另一面。
+            // 关系变化必须由调用方自己 append —— 这正是"判定权在调用方"的另一面。
             var firstPlayerFact = FirstSucceeded(facts, 1);
             var relFacts = new List<string>();
             AppendRelationEscalation(firstPlayerFact, relFacts);
-            log.Line("  宿主落地关系升级：{0}", string.Join("，", relFacts));
+            log.Line("  调用方落地关系升级：{0}", string.Join("，", relFacts));
 
             ulong hashAfterImpact = _world.View.ComputeHash();
             log.Line("    RunImpact 后 viewHash = 0x{0:X16}  （朝会仍冻结 → 与冻结值{1}）",
@@ -668,7 +668,7 @@ namespace ShadowEmpire.Sim.Demos
         private static void Banner()
         {
             _log.Line("ShadowEmpire.Sim · 接缝装配 demo");
-            _log.Line("（宿主层装配，引擎一行未改 —— 见 guide §7 验收标准 1）");
+            _log.Line("（调用方层装配，引擎一行未改 —— 见 guide §7 验收标准 1）");
             _log.Line("");
         }
     }

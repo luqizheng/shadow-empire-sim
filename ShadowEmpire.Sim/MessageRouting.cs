@@ -10,7 +10,7 @@
 //   **不覆盖**既有契约,避免破坏 MessageBus。
 //
 // 关键不变量：
-//   1. 路由判定权在宿主（IRoutePlanner 必须注入，引擎不提供默认实现）。
+//   1. 路由判定权在调用方（IRoutePlanner 必须注入，引擎不提供默认实现）。
 //   2. 重复入队同一 MessageId → 抛 SimConfigurationException（不静默）。
 //   3. 取消不删除消息 —— 写一条 MessageCancelledFact 作为新事实。
 //   4. Pull 不删除元素；投递是"投影"，不是队列出队。
@@ -56,7 +56,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 给定主体 + 当前 tick,返回本 tick 应投递的消息。
-        /// 默认实现由 InFlightQueue 提供；宿主可覆盖(如"附庸只收到宗主转发的")。
+        /// 默认实现由 InFlightQueue 提供；调用方可覆盖(如"附庸只收到宗主转发的")。
         /// </summary>
         IReadOnlyList<MessageEnvelope> PullFor(int recipient, int at, WorldView view);
     }
@@ -192,7 +192,7 @@ namespace ShadowEmpire.Sim
         // ---- IRoutePlanner 实现 ----
 
         /// <summary>
-        /// 队列自身不做收件人裁决 —— 那是宿主的判定权。
+        /// 队列自身不做收件人裁决 —— 那是调用方的判定权。
         /// 此处直接抛错,提醒调用方注入真正的 planner。
         /// </summary>
         public IReadOnlyList<RoutedRecipient> Decide(MessageEnvelope envelope, WorldView view)
@@ -202,7 +202,7 @@ namespace ShadowEmpire.Sim
                 "(engine has no default routing policy — see ADR-0009 D4).");
         }
 
-        /// <summary>默认拉取实现 —— 宿主可覆盖(如"附庸只收到宗主转发的")。</summary>
+        /// <summary>默认拉取实现 —— 调用方可覆盖(如"附庸只收到宗主转发的")。</summary>
         public IReadOnlyList<MessageEnvelope> PullFor(int recipient, int at, WorldView view)
         {
             return Pull(recipient, at);

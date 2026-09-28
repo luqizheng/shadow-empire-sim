@@ -1,4 +1,4 @@
-// DemoSeams.cs · ShadowEmpire.Sim.Demos · 全部接缝实现（宿主侧）
+// DemoSeams.cs · ShadowEmpire.Sim.Demos · 全部接缝实现（调用方侧）
 //
 // 引擎**不提供任何默认实现**（README 硬约束 4/5）：下面每一个类都是 demo 自己写的。
 // 少任何一个 → 构造期就 ArgumentNullException / SimConfigurationException，
@@ -9,7 +9,7 @@
 //   §3.1  IActionTranslator    → SchemaTranslator
 //   §3.2  IStrategicCadence    → DemoCadence
 //   §3.2  IStrategicScheduler  → EchoStrategicScheduler
-//   §3.2  IAiDriver            → TracingAiDriver(引擎 BuiltinAiDriver + 宿主节点表)
+//   §3.2  IAiDriver            → TracingAiDriver(引擎 BuiltinAiDriver + 调用方节点表)
 //   §3.2  ILlmCapableAgent     → DemoAgent
 //   §3.3  ITargetLookup        → DemoTargets
 //   §3.3  IImpactResolver      → LinearImpactResolver
@@ -25,19 +25,19 @@ using ShadowEmpire.Sim;
 
 namespace ShadowEmpire.Sim.Demos
 {
-    /// <summary>宿主结算失败（射程不足 / 目标不存在）—— 引擎会把它落成一条失败事实。</summary>
+    /// <summary>调用方结算失败（射程不足 / 目标不存在）—— 引擎会把它落成一条失败事实。</summary>
     public sealed class ImpactResolutionException : Exception
     {
         public ImpactResolutionException(string message) : base(message) { }
     }
 
     /// <summary>
-    /// 宿主自带的"冲击上下文" —— 补上 <see cref="ImpactEvent"/> 刻意不携带的字段。
+    /// 调用方自带的"冲击上下文" —— 补上 <see cref="ImpactEvent"/> 刻意不携带的字段。
     ///
     /// <para>
     /// 引擎的 <see cref="ImpactEvent"/> 只有目标，没有**发起者**（它必须与渠道无关）。
     /// 射程判定要算"从谁打到谁"，所以 translator 记下发起者，resolver 再取回 ——
-    /// 两个接缝都在宿主手里，这个传递是游戏层自己的事。
+    /// 两个接缝都在调用方手里，这个传递是游戏层自己的事。
     /// </para>
     /// </summary>
     public sealed class DemoImpactContext
@@ -58,7 +58,7 @@ namespace ShadowEmpire.Sim.Demos
         }
     }
 
-    /// <summary>一次路由裁决的留痕（宿主日志，给打印用）。</summary>
+    /// <summary>一次路由裁决的留痕（调用方日志，给打印用）。</summary>
     public sealed class DemoRoute
     {
         public int From { get; set; }
@@ -77,7 +77,7 @@ namespace ShadowEmpire.Sim.Demos
     /// <summary>
     /// "最近邻"路由器 —— 决定**投给谁**与**什么时候到**。
     ///
-    /// <para>两种渠道（游戏知识，全在宿主侧）：</para>
+    /// <para>两种渠道（游戏知识，全在调用方侧）：</para>
     /// <list type="bullet">
     ///   <item><c>herald</c>（传令）—— 诏书广播：延迟 0，可信度 High，半径 8。</item>
     ///   <item><c>courier</c>（信使）—— 通牒只投给有敌对关系的主体；
@@ -235,7 +235,7 @@ namespace ShadowEmpire.Sim.Demos
                     dist.ToString(CultureInfo.InvariantCulture) + ")",
             };
 
-            // ImpactEvent 刻意不带发起者 —— 宿主自己记一笔（见 DemoImpactContext）
+            // ImpactEvent 刻意不带发起者 —— 调用方自己记一笔（见 DemoImpactContext）
             _context.Remember(impact, action.AgentId);
 
             Log.Add(string.Format(CultureInfo.InvariantCulture,
@@ -306,7 +306,7 @@ namespace ShadowEmpire.Sim.Demos
     ///
     /// <para>
     /// （<see cref="ImpactResult"/> 没有"失败"态，失败只能以异常表达 ——
-    /// 这正是引擎文档里"宿主抛错 → 该动作失败"那条路径。）
+    /// 这正是引擎文档里"调用方抛错 → 该动作失败"那条路径。）
     /// </para>
     /// </summary>
     public sealed class LinearImpactResolver : IImpactResolver
@@ -500,7 +500,7 @@ namespace ShadowEmpire.Sim.Demos
     /// </para>
     ///
     /// <para>
-    /// v2 接 LLM 时，只需把本类换成 <c>LlmDecisionDriverBase</c> 的宿主派生类，
+    /// v2 接 LLM 时，只需把本类换成 <c>LlmDecisionDriverBase</c> 的调用方派生类，
     /// 其余 13 个注入点与全部引擎代码不动。
     /// </para>
     /// </summary>
@@ -546,7 +546,7 @@ namespace ShadowEmpire.Sim.Demos
             // 让返回的 Task 真的是"未完成"，从而证明它是同步发起、不是后台线程
             await Task.Yield();
 
-            // ---- 异步段：只写本对象自己的集合，不碰宿主日志（避免与主线程并发）----
+            // ---- 异步段：只写本对象自己的集合，不碰调用方日志（避免与主线程并发）----
             ct.ThrowIfCancellationRequested();
 
             var result = new SortedDictionary<int, IReadOnlyList<ResolvedAction>>();

@@ -9,9 +9,9 @@
 //   * 引擎侧 LlmDecisionDriver 抽象基类**不引用** LLamaContext,仅定义协议
 //
 // 设计纪律：
-//   * 不依赖任何宿主项目
+//   * 不依赖任何调用方项目
 //   * 不引用 LLamaSharp / OpenAI / Anthropic 等任何 vendor SDK
-//   * 提供给宿主的实现自由度 —— 不同游戏可以选不同 vendor
+//   * 提供给调用方的实现自由度 —— 不同游戏可以选不同 vendor
 
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,7 +50,7 @@ namespace ShadowEmpire.Sim
     /// 引擎侧两个内置实现：
     /// <list type="bullet">
     ///   <item><c>BuiltinAiDriver</c> —— 战术层用，纯规则（零 LLM）</item>
-    ///   <item><c>LlmDecisionDriverBase</c> —— 战略层用，宿主实现 LLM 调用</item>
+    ///   <item><c>LlmDecisionDriverBase</c> —— 战略层用，调用方实现 LLM 调用</item>
     /// </list>
     /// </para>
     /// </summary>
@@ -73,12 +73,12 @@ namespace ShadowEmpire.Sim
     /// LLM 决策驱动抽象基类（2026-XX · 引擎契约）。
     ///
     /// <para>
-    /// <b>为什么是 abstract 而非 sealed</b>：LLM SDK 选择是宿主责任 —— 引擎不绑
-    /// LLamaSharp 也不绑 OpenAI。宿主层派生本类,在子类里调用具体 SDK。
+    /// <b>为什么是 abstract 而非 sealed</b>：LLM SDK 选择是调用方责任 —— 引擎不绑
+    /// LLamaSharp 也不绑 OpenAI。调用方层派生本类,在子类里调用具体 SDK。
     /// </para>
     ///
     /// <para>
-    /// <b>协议</b>：<see cref="CallLlmAsync"/> 由宿主实现;引擎侧保证调用前后
+    /// <b>协议</b>：<see cref="CallLlmAsync"/> 由调用方实现;引擎侧保证调用前后
     /// <see cref="BeginCall"/> / <see cref="EndCall"/> 配对（用于日志 + 性能监控）。
     /// </para>
     /// </summary>
@@ -99,7 +99,7 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 调用 LLM —— **派生类在此注入具体 SDK** (LLamaSharp / OpenAI / ...)。
-        /// 引擎不调任何 LLM SDK; 它只等宿主实现返回文本。
+        /// 引擎不调任何 LLM SDK; 它只等调用方实现返回文本。
         /// </summary>
         protected abstract Task<LlmReply> CallLlmAsync(
             string systemPrompt,
@@ -129,7 +129,7 @@ namespace ShadowEmpire.Sim
             }
         }
 
-        /// <summary>调用前 hook —— 默认无操作,宿主可重写以记录日志。</summary>
+        /// <summary>调用前 hook —— 默认无操作,调用方可重写以记录日志。</summary>
         protected virtual void BeginCall() { }
 
         /// <summary>调用后 hook —— 默认无操作。</summary>

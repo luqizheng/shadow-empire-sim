@@ -9,7 +9,7 @@
 //   S4 不注入 = 报错，**不静默退化**（引擎不提供默认实现）
 //
 // 本文件不读任何数据文件（control-manifest §二：引擎测试禁读数据文件）——
-// TuningParams 与 resolver 都在测试代码内构造。
+// resolver 替身在测试代码内内联构造。
 
 using System;
 using System.Collections.Generic;
@@ -53,19 +53,19 @@ namespace ShadowEmpire.Sim.Tests
             public ImpactResult ApplyImpact(ITarget nation, ImpactEvent impact)
             {
                 Calls++;
-                // 2026-XX 抽象清理：引擎只传 ITarget —— 数值读取由宿主自己完成。
-                // 真实宿主的 ImpactResolver 通过 _world.GetNation(nation.Id) 拿 nation 实例、
+                // 2026-XX 抽象清理：引擎只传 ITarget —— 数值读取由调用方自己完成。
+                // 真实调用方的 ImpactResolver 通过 _world.GetNation(nation.Id) 拿 nation 实例、
                 // 反射读字段（条款值: fOW CurrentFactionHawkPower / ...）。
                 // 本测试桩模拟这条路径:
                 string name = nation?.Id ?? "unknown";
                 NationsSeen.Add(name);
 
                 var nationObj = _world.GetNation(name) as TestNationState;
-                float prevHawk = nationObj != null ? nationObj.factionHawkPower : 0f;
-                float prevDove = nationObj != null ? nationObj.factionDovePower : 0f;
+                float prevHawk = nationObj != null ? nationObj.beta : 0f;
+                float prevDove = nationObj != null ? nationObj.gamma : 0f;
                 if (nationObj != null)
                 {
-                    nationObj.factionHawkPower = prevHawk + _hawkDelta;
+                    nationObj.beta = prevHawk + _hawkDelta;
                 }
 
                 return new ImpactResult
@@ -94,10 +94,10 @@ namespace ShadowEmpire.Sim.Tests
             world.Nations["beiming"] = new TestNationState
             {
                 Name = "beiming",
-                minPopSensitivity = 5f,
-                factionHawkPower = hawk,
-                factionDovePower = dove,
-                stability = 60f,
+                alpha = 5f,
+                beta = hawk,
+                gamma = dove,
+                delta = 60f,
             };
             return world;
         }
@@ -127,7 +127,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var world = BuildWorld(hawk: 55f, dove: 45f);
             var resolver = new ScriptedResolver(world, "game-layer-verdict", "game-layer-outcome", -10f);
-            var tick = new WorldTick(world, new TuningParams(), resolver);
+            var tick = new WorldTick(world, resolver);
 
             var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
@@ -162,7 +162,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var world = BuildWorld(hawk: 55f, dove: 45f);
             var resolver = factory(world);
-            var tick = new WorldTick(world, new TuningParams(), resolver);
+            var tick = new WorldTick(world, resolver);
             var results = tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
             return Assert.Single(results);
         }
@@ -176,7 +176,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             var world = BuildWorld(hawk: 55f, dove: 45f);
             var resolver = new ScriptedResolver(world, "succeeded", "target-dead", -12f);
-            var tick = new WorldTick(world, new TuningParams(), resolver);
+            var tick = new WorldTick(world, resolver);
 
             tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
@@ -198,7 +198,7 @@ namespace ShadowEmpire.Sim.Tests
             var world = BuildWorld(hawk: 55f, dove: 45f);
 
             var ex = Assert.Throws<ArgumentNullException>(
-                () => new WorldTick(world, new TuningParams(), null));
+                () => new WorldTick(world, null));
 
             Assert.Equal("resolver", ex.ParamName);
         }

@@ -37,7 +37,7 @@ namespace ShadowEmpire.Sim.Demos
             _scenario = scenario;
 
             Catalog = new BehaviorCatalog();
-            Catalog.Add();     // demo 的行为目录内容宿主自定；引擎只观察 Count
+            Catalog.Add();     // demo 的行为目录内容调用方自定；引擎只观察 Count
             Catalog.Add();
 
             // 分域流："agent.<id>.tactical" —— 与 SimRngWarmer 的命名一致
@@ -59,7 +59,7 @@ namespace ShadowEmpire.Sim.Demos
 
         public bool IsPlayer { get { return House.IsPlayer; } }
 
-        /// <summary>感知流水（宿主观察 subject 的唯一入口就是投递）。</summary>
+        /// <summary>感知流水（调用方观察 subject 的唯一入口就是投递）。</summary>
         public List<PerceptionEvent> Perceived { get; private set; }
 
         /// <summary>本主体发出的信封。</summary>
@@ -107,7 +107,7 @@ namespace ShadowEmpire.Sim.Demos
     /// 只为把"这次谁产出了什么动作"记下来给打印用。
     ///
     /// <para>
-    /// <b>不改变行为</b>：内层节点表由宿主给出（RelationDrivenNode + IdleNode），
+    /// <b>不改变行为</b>：内层节点表由调用方给出（RelationDrivenNode + IdleNode），
     /// 排序仍是引擎的 (Priority asc, Id asc)。因为内层的 Task 已完成，
     /// <c>await</c> 不会切线程 —— 打印顺序仍然完全确定。
     /// </para>

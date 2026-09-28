@@ -11,8 +11,8 @@
 //     做 O(1) 过滤; 引擎装配期做硬上限校验 (MaxLlmCapableAgents, 默认 50)。
 //
 // 设计纪律（2026-XX · 引擎解耦后）：
-//   * 不依赖任何宿主项目; 不硬编码具体势力名 / 人名
-//   * 不实现 IDecisionDriver 等"如何决策"的契约 —— 那仍是宿主的事; 引擎只问
+//   * 不依赖任何调用方项目; 不硬编码具体势力名 / 人名
+//   * 不实现 IDecisionDriver 等"如何决策"的契约 —— 那仍是调用方的事; 引擎只问
 //     "这个主体能否进入 LLM 候选集"。
 
 using System;
@@ -25,7 +25,7 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// <b>为什么是可选接口而不是 IAgent 上的字段</b>：现有 <see cref="IAgent"/>
     /// 在 2026-XX 评审后已收口为最小集；强行加 <c>LlmCapable</c> 字段会重新引入
-    /// "层化子接口"的历史包袱。用可选接口让宿主**按需实现**：
+    /// "层化子接口"的历史包袱。用可选接口让调用方**按需实现**：
     /// </para>
     /// <list type="bullet">
     ///   <item>想跑 LLM 的主体（主势力 / 关键 NPC）：<c>class MyAgent : IAgent, ILlmCapableAgent { ... }</c></item>

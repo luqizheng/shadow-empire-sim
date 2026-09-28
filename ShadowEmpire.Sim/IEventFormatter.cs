@@ -11,7 +11,7 @@ namespace ShadowEmpire.Sim
     /// <b>2026-XX 抽象清理</b>：
     /// </para>
     /// <list type="bullet">
-    ///   <item>删除 <c>RetractionChanges</c> 方法 —— 引擎不持有 target 撤回判定（已下沉宿主层）</item>
+    ///   <item>删除 <c>RetractionChanges</c> 方法 —— 引擎不持有 target 撤回判定（已下沉调用方层）</item>
     ///   <item><c>BuildEvidenceChanges</c> 移除 retraction / progress 字段（无对应数据）</item>
     /// </list>
     ///

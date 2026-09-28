@@ -9,7 +9,7 @@
 //   * 稳定排序：LlmCandidates() 按 (AgentId asc) 字典序返回（README 硬约束 6）
 //
 // 设计纪律：
-//   * 不依赖任何宿主项目
+//   * 不依赖任何调用方项目
 //   * 注册表是 readonly —— 装配后不可改（避免 LlmCapable 在 tick 中漂移）
 
 using System;
@@ -21,13 +21,13 @@ namespace ShadowEmpire.Sim
     /// 主体注册表（2026-XX · 性能基线版）。
     ///
     /// <para>
-    /// 引擎只观察主体的 id 与 LLM 资格；具体内容由宿主实现决定。
+    /// 引擎只观察主体的 id 与 LLM 资格；具体内容由调用方实现决定。
     /// </para>
     ///
     /// <para>
     /// <b>装配期校验</b>：构造时静态校验 <c>LlmCapable=true</c> 的主体数
     /// ≤ <see cref="ISimLoopConfig.MaxLlmCapableAgents"/>；超出抛
-    /// <see cref="SimConfigurationException"/>。这是防止宿主误把 500 个主体
+    /// <see cref="SimConfigurationException"/>。这是防止调用方误把 500 个主体
     /// 标 <c>LlmCapable=true</c> 导致单 tick LLM 调用 = 1000+ 的护栏。
     /// </para>
     /// </summary>

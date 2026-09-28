@@ -5,23 +5,23 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>为什么是 abstract</b>：引擎对世界状态的认知应该收敛到**三个机制契约**——
-    /// 种子（决定性根基）、当前 tick（时间基元）、取势力（返回宿主对象）。
+    /// 种子（决定性根基）、当前 tick（时间基元）、取势力（返回调用方对象）。
     /// </para>
     ///
     /// <list type="bullet">
     ///   <item><b><see cref="Seed"/></b> —— 一局游戏的 PRNG 种子（只读）。引擎按
     ///         <c>(seed, "tiebreak.&lt;pendingId&gt;")</c> 等域流派生 tiebreak 键。
-    ///         宿主在构造期确定，引擎不再二次设置。</item>
+    ///         调用方在构造期确定，引擎不再二次设置。</item>
     ///   <item><b><see cref="CurrentTick"/></b> —— 绝对 tick 计数。<c>WorldTick</c>
     ///         在 <c>ResolveTick(advanceTick: true)</c> 中 +1；其他代码读不写。
     ///         引擎不感知其物理时长（公理 5 / ADR-0001）。</item>
     ///   <item><b><see cref="GetNation(string)"/></b> —— 取势力的弱类型入口。
-    ///         返回 <c>object</c>：引擎不 cast，由宿主层（如 <see cref="WorldStateReader"/>）
-    ///         按 <see cref="NationField"/> 协议反射读取宿主 NationState 字段。</item>
+    ///         返回 <c>object</c>：引擎不 cast，由 <see cref="WorldStateReader"/>
+    ///         按调用方给的字段名反射读取势力状态字段。</item>
     /// </list>
     ///
     /// <para>
-    /// <b>引擎不关心的事</b>（由宿主实现自己管）：
+    /// <b>引擎不关心的事</b>（由调用方实现自己管）：
     /// </para>
     /// <list type="bullet">
     ///   <item>Nations 字典的具体类型（<c>Dictionary&lt;string, object&gt;</c> /
@@ -35,7 +35,7 @@ namespace ShadowEmpire.Sim
     /// <b>迁移留痕</b>：本类 2026-XX 评审前为具体类（含 <c>Nations</c> 字典 +
     /// <c>RNG</c> 属性 + 构造参数 <c>seed=42</c> + <c>rngDomain</c>）。那些字段
     /// 全部为容器/便利属性，引擎实际只用了 <c>Seed</c> / <c>CurrentTick</c> /
-    /// <c>GetNation</c> 三件事 —— 故收口为 abstract 强制宿主实现。
+    /// <c>GetNation</c> 三件事 —— 故收口为 abstract 强制调用方实现。
     /// </para>
     /// </summary>
     public abstract class WorldState
@@ -54,7 +54,7 @@ namespace ShadowEmpire.Sim
         /// <para>
         /// <b>为何不用 <c>private set</c></b>：WorldTick 是与 WorldState 平级的装配组件，
         /// 推进 tick 的归属落在 WorldTick（按 tick 结算器）。抽象基类不强制 setter
-        /// 公开，但宿主实现若想限制外部修改，应在自家实现里设 <c>private set</c>。
+        /// 公开，但调用方实现若想限制外部修改，应在自家实现里设 <c>private set</c>。
         /// </para>
         /// </summary>
         public abstract int CurrentTick { get; set; }
@@ -64,7 +64,7 @@ namespace ShadowEmpire.Sim
         ///
         /// <para>
         /// 返回 <c>object</c>：引擎不 cast，由 <see cref="WorldStateReader"/>
-        /// 按 <see cref="NationField"/> 协议反射读取宿主 NationState 的字段。
+        /// 按**调用方给的字段名**反射读取势力状态对象的字段。
         /// </para>
         ///
         /// <para>

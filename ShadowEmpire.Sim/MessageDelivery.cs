@@ -140,7 +140,7 @@ namespace ShadowEmpire.Sim
     {
         public DeliveryChannel Channel { get; set; }
 
-        /// <summary>基础延迟下限（tick 计数；宿主按自身 tick 密度换算物理时长）。</summary>
+        /// <summary>基础延迟下限（tick 计数；调用方按自身 tick 密度换算物理时长）。</summary>
         public int DelayMinTicks { get; set; }
 
         /// <summary>基础延迟上限（tick 计数，含）。</summary>
@@ -166,7 +166,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>时间口径（ADR-0001）</b>：<c>delay</c> 一律为 <b>tick 计数</b>，引擎不感知
-    /// tick 的物理时长，宿主须按自身 tick 密度自行换算。
+    /// tick 的物理时长，调用方须按自身 tick 密度自行换算。
     /// </para>
     ///
     /// <para>

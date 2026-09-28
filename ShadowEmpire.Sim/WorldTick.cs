@@ -8,35 +8,30 @@ namespace ShadowEmpire.Sim
         private readonly WorldState _world;
         private readonly IImpactResolver _resolver;
         private readonly WorldHistory _history;
-        private readonly TuningParams _tuning;
 
         /// <summary>
         /// 装配 tick 推进器。
         ///
         /// <para>
-        /// <b>2026-09-25 · 判定权交接（用户拍板「事件是否成功应由游戏层决定」）</b>：
-        /// 原实现内部硬编码构造具体 resolver，游戏层换不掉
-        /// 数值核算与成败判定。现改为**必须注入</b> <see cref="IImpactResolver"/> ——
+        /// <b>2026-09-25 · 判定权交接</b>：原实现内部硬编码构造具体 resolver，
+        /// 游戏层换不掉数值核算与成败判定。现改为**必须注入</b> <see cref="IImpactResolver"/> ——
         /// 引擎不再选实现、不再算成败；不注入 = 编译不过，而非静默退化。
         /// </para>
         ///
         /// <para>
-        /// <b>⚠️ R5-C S-7 接线点位移（留痕）</b>：原 <paramref name="kConfig"/> 参数
-        /// **只为构造 resolver 而存在**（<see cref="WorldTick"/> 自身对 k 零消费），
-        /// 故随本改动移出本类 —— 封圣 k 三档现在的注入点在调用方的
-        /// 判定接缝实现里。
-        /// 漏传 k 的症状与从前一致（k 落在 tuning 单点值上，H30 无法定位 k*），
-        /// 只是位置从引擎内挪到了游戏层。
+        /// <b>2026-09 · 调参整块移出引擎</b>：原 <c>TuningParams tuning</c> 参数已删除。
+        /// 它有 119 个 public 字段，而本类**一个都不读** —— 只存进字段就再无引用。
+        /// 调参数值属游戏内容，由调用方在自己的 <see cref="IImpactResolver"/>
+        /// 实现里自行加载，引擎不持有也不解释。
         /// </para>
         /// </summary>
-        public WorldTick(WorldState world, TuningParams tuning, IImpactResolver resolver)
+        public WorldTick(WorldState world, IImpactResolver resolver)
         {
             _world = world;
-            _tuning = tuning;
             _resolver = resolver ?? throw new System.ArgumentNullException(
                 nameof(resolver),
                 "必须注入 IImpactResolver —— 成败判定与数值核算由游戏层提供，"
-                + "引擎不提供默认实现（2026-09-25 用户拍板 · 见 IImpactResolver 头注）");
+                + "引擎不提供默认实现（见 IImpactResolver 头注）");
             _history = new WorldHistory();
         }
 
@@ -80,7 +75,7 @@ namespace ShadowEmpire.Sim
                 // ImpactResult 自带的 PrevHawk/NewHawk 字段承担"数值变化入史"职责。
                 //
                 // 2026-XX 进一步：resolver.ApplyImpact 第一参数改为 ITarget —— 引擎不再
-                // 接受 object。NationAdapter 把宿主对象包成 ITarget(只取 Id)。
+                // 接受 object。NationAdapter 把调用方对象包成 ITarget(只取 Id)。
                 var snapshot = nation is ICloneable clonable ? clonable.Clone() : nation;
                 var result = _resolver.ApplyImpact(TargetAdapter.AsTarget(nation), impact);
                 results.Add(result);

@@ -5,7 +5,7 @@
 //   * Pull 在 tick 边界只返回 ArrivesAt <= at
 //   * 取消后仍可按 id 查到，但 Pull 不返回
 //   * 稳定排序
-//   * 路由判定权在宿主（InFlightQueue.Decide 抛错）
+//   * 路由判定权在调用方（InFlightQueue.Decide 抛错）
 //   * 取消不存在的消息报错
 
 using System;
@@ -203,7 +203,7 @@ namespace ShadowEmpire.Sim.Tests
             var world = new SimWorld(42);
             var queue = new InFlightQueue(world);
 
-            // 引擎不提供默认路由策略（ADR-0009 D4：判定权在宿主）
+            // 引擎不提供默认路由策略（ADR-0009 D4：判定权在调用方）
             Assert.Throws<SimConfigurationException>(() =>
                 queue.Decide(null, world.View));
         }

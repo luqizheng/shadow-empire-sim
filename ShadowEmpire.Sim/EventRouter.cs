@@ -17,7 +17,7 @@ namespace ShadowEmpire.Sim
     /// 事件路由器(ADR-0009 D6)。
     ///
     /// <para>
-    /// 发消息 = ① 问宿主路由 ② 写世界史 ③ 入在途队列。
+    /// 发消息 = ① 问调用方路由 ② 写世界史 ③ 入在途队列。
     /// 取消 = ① 写取消事实 ②（原消息留在世界史，Pull 时被过滤）。
     /// </para>
     /// </summary>
@@ -53,10 +53,10 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 发一条消息 —— 问宿主路由后,给每个收件人建一份副本。
+        /// 发一条消息 —— 问调用方路由后,给每个收件人建一份副本。
         ///
         /// <param name="from">发件主体(内部触发可为 0)。</param>
-        /// <param name="kind">消息种类,宿主路由与 Perception 都按它分流。</param>
+        /// <param name="kind">消息种类,调用方路由与 Perception 都按它分流。</param>
         /// <param name="payload">载荷引用(引擎不解析)。</param>
         /// <param name="trust">发件人指定的初始可信度;路由可覆盖。</param>
         /// <param name="cause">因果指针 —— 哪条事实导致它发出去。</param>
@@ -84,7 +84,7 @@ namespace ShadowEmpire.Sim
 
             var issued = new List<MessageEnvelope>(recipients.Count);
 
-            // 稳定排序：按 (to asc, arrivesAt asc) —— 不依赖宿主返回顺序
+            // 稳定排序：按 (to asc, arrivesAt asc) —— 不依赖调用方返回顺序
             var sorted = new List<RoutedRecipient>(recipients);
             sorted.Sort((a, b) =>
             {

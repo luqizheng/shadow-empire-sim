@@ -15,7 +15,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>2026-XX 抽象清理</b>：参数从 <c>SubjectRef</c> 改为 <see cref="ITarget"/>。
-    /// <c>RefKind</c> 整枚举已从 sim 引擎删除 —— 归并维度完全交给宿主。
+    /// <c>RefKind</c> 整枚举已从 sim 引擎删除 —— 归并维度完全交给调用方。
     /// </para>
     ///
     /// <para>
@@ -48,13 +48,13 @@ namespace ShadowEmpire.Sim
     /// </para>
     /// <list type="bullet">
     ///   <item><c>null</c> → <see cref="EventSource.SimEngineTrigger"/></item>
-    ///   <item><c>initiator.Id == "player"</c> → <see cref="EventSource.Player"/>（机制中立字符串约定，宿主可重定义）</item>
+    ///   <item><c>initiator.Id == "player"</c> → <see cref="EventSource.Player"/>（机制中立字符串约定，调用方可重定义）</item>
     ///   <item>其余 → <see cref="EventSource.WorldAutonomy"/></item>
     /// </list>
     ///
     /// <para>
     /// <b>⚠️ 默认实现的"player"判定是机制中立的字符串约定</b> —— 引擎不识别 Player 这个概念。
-    /// 宿主实现可以基于自己的命名空间决定"哪个 Id 算 Player"。
+    /// 调用方实现可以基于自己的命名空间决定"哪个 Id 算 Player"。
     /// </para>
     /// </summary>
     public sealed class DefaultInitiatorClassifier : IInitiatorClassifier
@@ -63,7 +63,7 @@ namespace ShadowEmpire.Sim
         {
             if (initiator == null) return EventSource.SimEngineTrigger;
             // 2026-XX 抽象清理：原判定 "initiator.Kind == RefKind.Player" → "initiator.Id == PlayerListenerId"。
-            // Player 命名空间由宿主约定,默认用 "player"（承 SimRuntime.PlayerListenerId）。
+            // Player 命名空间由调用方约定,默认用 "player"（承 SimRuntime.PlayerListenerId）。
             if (string.Equals(initiator.Id, "player", StringComparison.Ordinal))
                 return EventSource.Player;
             return EventSource.WorldAutonomy;

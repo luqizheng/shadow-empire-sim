@@ -14,7 +14,7 @@
 //   * 不解析 Action 内容 —— 那是 IImpactResolver 的事
 //
 // 设计纪律：
-//   * 不依赖任何宿主项目
+//   * 不依赖任何调用方项目
 
 using System;
 using System.Collections.Generic;
@@ -26,7 +26,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>Schema 字符串</b>：引擎不解析具体动作内容。"order.v1" / "move.v2"
-    /// / "no_op" 都是字符串 —— 实际翻译由宿主的 <c>IImpactResolver</c> 决定。
+    /// / "no_op" 都是字符串 —— 实际翻译由调用方的 <c>IImpactResolver</c> 决定。
     /// </para>
     /// </summary>
     public sealed class ResolvedAction
@@ -35,7 +35,7 @@ namespace ShadowEmpire.Sim
         public int     AgentId    { get; set; }
         public int     Seq        { get; set; }      // 同 tick 内入队序
         public string  Schema     { get; set; }      // "order.v1" / "move.v2" / ...
-        public string  Payload    { get; set; }      // JSON 或宿主自定义格式
+        public string  Payload    { get; set; }      // JSON 或调用方自定义格式
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <b>线程模型</b>:决策层通常单线程跑（每个 tick 顺序遍历主体）,
-    /// 因此本类**不持锁**。如宿主用并行决策,需自己注入同步版本。
+    /// 因此本类**不持锁**。如调用方用并行决策,需自己注入同步版本。
     /// </para>
     ///
     /// <para>

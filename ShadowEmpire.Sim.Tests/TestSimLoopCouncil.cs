@@ -348,7 +348,7 @@ namespace ShadowEmpire.Sim.Tests
             var submitter = new ActionSubmitter();
             submitter.BeginTick(0);
 
-            // 宿主接缝：no_op 不需结算 → translator 返回 null
+            // 调用方接缝：no_op 不需结算 → translator 返回 null
             int resolverCalls = 0;
             var pipeline = new ImpactPipeline(world,
                 new StubTranslator(a => null),

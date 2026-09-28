@@ -4,7 +4,7 @@
 //
 // 背景与**出处留痕**：本文件的上一版随「公共面纯化」批次被一并删除。与同批删除的
 // TargetRetractionTests / CompositeTargetTests 不同，那两个守的机制（目标撤回、复合目标
-// 对称性）已随 RefKind / TargetRole 下沉宿主、EventEngine 构造函数不再接收
+// 对称性）已随 RefKind / TargetRole 下沉调用方、EventEngine 构造函数不再接收
 // ITargetStateProvider，删除是合理的；而 EventEngine.ComparePendingStable 至今仍是
 // 活代码（EventEngine.cs:201 定义、:238 使用），删掉它等于让硬约束 6 失去唯一守卫。
 //

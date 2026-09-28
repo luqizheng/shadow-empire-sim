@@ -17,7 +17,7 @@ namespace ShadowEmpire.Sim
     /// </list>
     ///
     /// <para>
-    /// <b>不负责</b>（已下沉宿主层 / 接缝）：
+    /// <b>不负责</b>（已下沉调用方层 / 接缝）：
     /// </para>
     /// <list type="bullet">
     ///   <item>评估"目标还算不算有效"——属游戏状态系统（ITargetStateProvider 已删除）</item>
@@ -51,8 +51,8 @@ namespace ShadowEmpire.Sim
         public IInitiatorClassifier InitiatorClassifier { get; set; } = new DefaultInitiatorClassifier();
 
         /// <summary>
-        /// 计划态数量上限（**默认 30 = `[GAME-TUNING-DEFAULT]`**，宿主装配时应从
-        /// <c>TuningParams.MaxPendingPerFaction</c> 读入并覆盖）。
+        /// 计划态数量上限（**默认 30 = `[GAME-TUNING-DEFAULT]`**，调用方装配时应自行
+        /// 读入自己的调参并覆盖）。引擎不持有调参对象 —— 调参属游戏内容。
         /// </summary>
         public int MaxPendingPerFaction { get; set; } = 30;
 

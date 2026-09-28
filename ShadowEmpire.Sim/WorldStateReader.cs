@@ -69,8 +69,9 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 读取势力的指定字段值（反射机制中立）。
-        /// <paramref name="n"/> 是 <c>object</c>（policy 端 NationState 实例），
-        /// <c>NationField</c> 字符串值映射到目标类的同名 public 属性或字段。
+        /// <paramref name="n"/> 是 <c>object</c>（调用方的势力状态实例），
+        /// <paramref name="field"/> 字符串映射到目标类的同名 public 属性或字段。
+        /// 字段名由调用方定义，引擎不提供字段名表。
         /// </summary>
         private static bool TryReadNationField(object n, string field, out double value)
         {

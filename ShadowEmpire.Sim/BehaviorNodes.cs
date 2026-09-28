@@ -125,7 +125,7 @@ namespace ShadowEmpire.Sim
         }
     }
 
-    /// <summary>自身濒危节点 —— 宿主标记"in_danger"时撤退。</summary>
+    /// <summary>自身濒危节点 —— 调用方标记"in_danger"时撤退。</summary>
     public sealed class ReactiveDefendNode : IBehaviorNode
     {
         private readonly int _selfAgentId;
@@ -148,7 +148,7 @@ namespace ShadowEmpire.Sim
             if (world == null) return false;
 
             // 引擎不解释 HP 数值(硬约束:引擎不解析载荷)。
-            // 宿主把"濒危"判定结果写进 AgentField("in_danger"),本节点只读这个标记。
+            // 调用方把"濒危"判定结果写进 AgentField("in_danger"),本节点只读这个标记。
             if (world.AgentField(agentId, "in_danger").SizeBytes == 0) return false;
 
             actions = new[]

@@ -19,7 +19,7 @@ namespace ShadowEmpire.Sim
     /// 计划态（ADR-0008 D1 阶段 2）。
     ///
     /// 决议被受理后实例化的可撤销态。计划态在 ScheduledTick 之前可被
-    /// <see cref="EventEngine.CancelPending"/> 撤销（接缝返回 IsValid? — 宿主决定原因）。
+    /// <see cref="EventEngine.CancelPending"/> 撤销（接缝返回 IsValid? — 调用方决定原因）。
     /// </summary>
     public class PendingOccurrence
     {

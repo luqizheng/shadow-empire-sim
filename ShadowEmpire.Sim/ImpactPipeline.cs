@@ -26,7 +26,7 @@ namespace ShadowEmpire.Sim
     /// <b>引擎不解析</b> 的字符串载荷（硬约束：引擎不认游戏概念）。
     /// 但 <see cref="IImpactResolver"/> 要的是 <see cref="ImpactEvent"/>。
     /// 中间的翻译是**游戏知识**（"declare_war" 该变成哪个 TargetNationId + 什么 Intensity），
-    /// 所以必须由宿主提供。
+    /// 所以必须由调用方提供。
     /// </para>
     ///
     /// <para>
@@ -49,7 +49,7 @@ namespace ShadowEmpire.Sim
     ///
     /// <para>
     /// <see cref="IImpactResolver.ApplyImpact"/> 要 <see cref="ITarget"/>，
-    /// 而动作里只有 <c>int AgentId</c>。int → ITarget 的映射由宿主决定。
+    /// 而动作里只有 <c>int AgentId</c>。int → ITarget 的映射由调用方决定。
     /// </para>
     ///
     /// <para>
@@ -112,7 +112,7 @@ namespace ShadowEmpire.Sim
             /// <summary>每个动作对应一条事实（成功与失败都有）。</summary>
             public IReadOnlyList<ActionResolvedFact> Facts { get; internal set; }
 
-            /// <summary>宿主 resolver 的原始结果，按动作顺序（跳过 null 事件）。</summary>
+            /// <summary>调用方 resolver 的原始结果，按动作顺序（跳过 null 事件）。</summary>
             public IReadOnlyList<ImpactResult> Results { get; internal set; }
 
             /// <summary>动作总数。</summary>
@@ -160,7 +160,7 @@ namespace ShadowEmpire.Sim
                 }
                 catch (Exception ex)
                 {
-                    // 宿主翻译器抛错 → 该动作失败，但不中断整批
+                    // 调用方翻译器抛错 → 该动作失败，但不中断整批
                     AppendFailure(facts, factId, action, cause, "translate: " + ex.Message);
                     batch.FailedCount++;
                     continue;
@@ -185,7 +185,7 @@ namespace ShadowEmpire.Sim
                     continue;
                 }
 
-                // --- 3. 裁决（宿主判定） ---
+                // --- 3. 裁决（调用方判定） ---
                 ImpactResult result = null;
                 try
                 {
@@ -280,7 +280,7 @@ namespace ShadowEmpire.Sim
         /// <para>
         /// <b>注意</b>：<see cref="PayloadRef.ContentId"/> 是 <c>long</c>，不承载浮点值。
         /// 这里用 <see cref="BitConverter.SingleToInt32Bits"/> 把 f32 的位模式放进
-        /// <c>ContentId</c> —— 位模式无损，宿主可逆回原值。引擎**不解释**这个数值
+        /// <c>ContentId</c> —— 位模式无损，调用方可逆回原值。引擎**不解释**这个数值
         /// （硬约束：引擎不解析载荷），它只是一个稳定的、内容寻址的槽位。
         /// </para>
         /// </summary>

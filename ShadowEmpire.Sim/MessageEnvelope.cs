@@ -29,7 +29,7 @@ namespace ShadowEmpire.Sim
         /// <summary>载荷模式,如 "rumor.v3" / "decree.v2" / "attack.v1"。</summary>
         public readonly string Schema;
 
-        /// <summary>宿主序列化层中的内容索引。</summary>
+        /// <summary>调用方序列化层中的内容索引。</summary>
         public readonly long ContentId;
 
         /// <summary>字节大小(用于预算检查);引擎不据此解析内容。</summary>
@@ -184,7 +184,7 @@ namespace ShadowEmpire.Sim
         /// 构造消息信封。
         ///
         /// <para>
-        /// 公开是为了让宿主能在装配期构造试探性信封（如路由裁决前）;
+        /// 公开是为了让调用方能在装配期构造试探性信封（如路由裁决前）;
         /// 正常路径请走 <see cref="EventRouter.Send"/>。
         /// </para>
         /// </summary>

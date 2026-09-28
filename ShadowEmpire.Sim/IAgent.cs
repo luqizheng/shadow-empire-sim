@@ -16,7 +16,7 @@ namespace ShadowEmpire.Sim
     /// —— <c>Id</c> 标识、<c>Catalog</c> 行为目录、<c>RngStream</c> 域流、
     /// <c>OnPerception</c> 感知入口、<c>TickIntent</c> 意图入口。
     /// 主体是什么"层"、要不要走 hawk/dove 调性、是否要管 VIP NPC、关系、
-    /// 私人议程 —— 全部由宿主实现自行决定。
+    /// 私人议程 —— 全部由调用方实现自行决定。
     /// </para>
     ///
     /// <para>
@@ -30,12 +30,12 @@ namespace ShadowEmpire.Sim
         /// <summary>主体 id（在所属注册表内唯一）。</summary>
         int Id { get; }
 
-        /// <summary>行为目录（宿主侧实现）。引擎只观察 <c>Count</c>，不消费具体条目。</summary>
+        /// <summary>行为目录（调用方侧实现）。引擎只观察 <c>Count</c>，不消费具体条目。</summary>
         BehaviorCatalog Catalog { get; }
 
         /// <summary>
         /// 主体专享的 RNG 域流（分域流，承 ADR-0001 D2）。
-        /// 构造时由宿主用 <c>"agent.&lt;listenerId&gt;"</c> 命名，
+        /// 构造时由调用方用 <c>"agent.&lt;listenerId&gt;"</c> 命名，
         /// 同 seed → 同序列 → 同 seed 可复现。
         /// </summary>
         SimRNG RngStream { get; }
@@ -65,7 +65,7 @@ namespace ShadowEmpire.Sim
     /// 行为目录（2026-XX 简化）。
     ///
     /// <para>
-    /// 引擎侧只观察条目数量，不消费条目内容（具体条目属宿主实现）。
+    /// 引擎侧只观察条目数量，不消费条目内容（具体条目属调用方实现）。
     /// 上限常量（旧版 23×3 = 69）已随 <see cref="AgentLayer"/> 删除而一并去除。
     /// </para>
     /// </summary>

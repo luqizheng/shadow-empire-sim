@@ -176,10 +176,10 @@ namespace ShadowEmpire.Sim.Tests
                 f.World.Nations["beiming"] = new TestNationState
                 {
                     Name = "beiming",
-                    minPopSensitivity = 5f,
-                    factionHawkPower = 55f,
-                    factionDovePower = 45f,
-                    stability = 60f,
+                    alpha = 5f,
+                    beta = 55f,
+                    gamma = 45f,
+                    delta = 60f,
                 };
 
                 f.Table = TestTable(directDelayMin, directDelayMax);
