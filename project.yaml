@@ -1,0 +1,31 @@
+# CCGS project configuration — single source of truth for CCGS skill behavior.
+# ShadowEmpire.Sim 是无渲染、无 GDD 的纯逻辑内核，因此刻意**不**声明 engine / specialists /
+# system_overrides：code-review / architecture-decision 会据此输出 "NOT ASSESSED" 而非去
+# 拉不存在的 Godot/Unity specialist。见 docs/engine/architecture.md §3 的分层与模块手册。
+
+schema_version: 1
+
+framework:
+  version: 1.1.1
+  last_upgraded: 2026-09-24
+
+# 本仓库是《暗流涅槃》《暮城棋局》共用的无渲染引擎层（net8.0 类库），
+# 不走"从概念到出货"的 GDD 流水线：架构决策以 ADR + docs/engine/ + CLAUDE.md
+# 的七条硬约束承载，game_concept 描述的是**引擎成熟度**而非游戏开发进度。
+project:
+  stage: Technical Setup
+
+# ---------------------------------------------------------------------------
+# 刻意只写 modes.rigor 与 modes.automation，不写 rigor 的六个 front：
+#   modes.review_mode / modes.workflow / docs.density / qa.level /
+#   modes.story_granularity / team.size
+# 写死任何一项都会遮蔽 rigor 的展开，使 /settings modes.rigor=<...> 永久失效。
+# ---------------------------------------------------------------------------
+modes:
+  # standard 而非 minimal：仓库已有 110 个引擎测试、adr-0009~0012 与 CLAUDE.md 的
+  # 七条硬约束，minimal 档的 qa.level=minimal 会让 /regression-suite 在扫描前直接早退。
+  rigor: standard
+
+  # collaborative：注入式接缝（IImpactResolver 等）意味着每次改动都要问宿主，
+  # 保持"先问后动"。如需自行推进，可改 guided 或 autonomous。
+  automation: collaborative
