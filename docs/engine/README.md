@@ -48,23 +48,24 @@
 
 ```csharp
 // 1) 数据入口（调用方给出路径；历法/日期由调用方自行派生，引擎不持有）
-var paths    = new ExplicitGameDataPaths(seedPath, tuningPath);
+var paths    = new ExplicitGameDataPaths(seedPath);
 var world    = SeedLoader.Load(seed: 42, paths);
-var tuning   = JsonLoader.LoadTuning(paths.TuningPath);
 var history  = new WorldHistory();
 var entities = new EntityRegistry();
+
+// 调参不在此列 —— 引擎不持有调参对象。投递渠道表等由调用方自己构造后注入 MessageBus。
 
 // 2) 事件引擎（构造函数三参；目标有效性判定、玩家交互均已下沉调用方，引擎不接收）
 var engine = new EventEngine(
     world, history, new WorldStateReader(world));
 engine.MaxPendingPerFaction = 30;                     // 调用方可按 tick 密度覆盖
 
-// 3) 投递与感知-决策闭环（渠道由调用方策略决定）
-var bus  = new MessageBus(history, tuning.Delivery, /* IMessageRouting */ routing, world.Seed);
+// 3) 投递与感知-决策闭环（渠道由调用方策略决定；DeliveryTable 自行 new 并 Add 规则）
+var bus  = new MessageBus(history, myDeliveryTable, /* IMessageRouting */ routing, world.Seed);
 var loop = new PerceptionDecisionLoop(engine, bus);   // 自动把 OnEventOccurred 接到 Publish
 
-// 4) 冲击结算（成败判定权交给调用方的 resolver）
-var tick = new WorldTick(world, tuning, /* IImpactResolver */ resolver);
+// 4) 冲击结算（成败判定权交给调用方的 resolver；调参已不传入）
+var tick = new WorldTick(world, /* IImpactResolver */ resolver);
 
 // 5) 推进：事件+投递+意图按 tick 推进；冲击按 tick 结算
 loop.AdvanceTo(tick: 90);

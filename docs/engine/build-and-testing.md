@@ -183,7 +183,7 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameTickOrdering
 `TestRelationKey.cs` | 5 | 对称关系键 `ulong` 的对称性与哈希一致性
 `ImpactResolverSeamTests.cs` | 4 | `IImpactResolver` 接缝纪律（不注入即抛错、判定权可换人；用脚本化 resolver，不依赖已迁出的参考实现）
 
-**测试替身（0 用例）**：`TestWorldState.cs`（`WorldState` 抽象基类最小实现）· `TestTarget.cs`（`ITarget` 桩）· `TestNationState.cs`（字段名对齐 `NationField` 常量的测试桩）
+**测试替身（0 用例）**：`TestWorldState.cs`（`WorldState` 抽象基类最小实现）· `TestTarget.cs`（`ITarget` 桩）· `TestNationState.cs`（势力状态桩，4 个中性字段 `alpha` / `beta` / `gamma` / `delta`——**故意不用游戏词汇**，以证明引擎按调用方给的任意名字反射）
 
 > **已移出引擎的测试**：`EventEngineScenarioTests` / `CompositeTargetTests` / `TargetRetractionTests` / `TestTargetStates` 随 `RefKind` / `TargetRole` / `ITargetStateProvider` 下沉一并删除——`EventEngine` 构造函数现为三参，不再接收目标接缝。
 > 领域规格测试行（`PropagationEngineTests` / `FactionDissensionTests` / `PersonGeneratorTests` / `ScriptLibraryTests` / `NpcRosterTests` / `SuccessionSystemTests` / `FactionEmergenceTests` / `AutonomousDecisionTests` / `v054_v060_*` 等）已随「公共面纯化」迁出引擎，见 [§5.1](#51-规模与基线)。
@@ -355,11 +355,11 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 若某个数值将由调用方配置：
 
-1. 在 `TuningParams`（或专用 tuning 类）加字段，**给默认值**；
-2. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**并让加载器缺项即抛错——范例是 `TuningParams.Delivery`（[TuningParams.cs](../../ShadowEmpire.Sim/TuningParams.cs#L79-L90)）：
-   > **本字段无 C# 默认值**：投递是"必须显式配置"的能力，缺表即报错（`JsonLoader.LoadTuning` 抛 `InvalidDataException`），**不做静默兜底**。
-3. 在字段注释里标注状态：`[LIVE]`（有消费点）/ `[DEAD]`（声明但无消费）/ `[PLACEHOLDER·R5]`（数值待校准）。这套标注是既有的**死参数清算**机制，沿用即可。
-4. 引擎测试**不读**这个 JSON——需要时在测试里显式 `new` 出对象。
+1. **先问它是不是该在引擎里。** 引擎已于 2026-09 删除 `TuningParams`（119 个字段、消费数为 0），也不再读调参 JSON。若该数值只服务于游戏内容，直接在调用方侧定义，引擎无需参与。
+2. 若它**确实**是引擎机制的一部分（如 `EventEngine.MaxPendingPerFaction`），在**引擎类型**上加 `public` 属性并**给默认值**；
+3. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**，让构造 / 装载处缺项即抛错——范例是 `DeliveryTable`：调用方若未对某渠道 `Add` 规则，`MessageBus` 在投递时抛错（[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs)），**不做静默兜底**；
+4. 在字段注释里标注状态：`[LIVE]`（有消费点）/ `[DEAD]`（声明但无消费）/ `[PLACEHOLDER·R5]`（数值待校准）。这套标注是既有的**死参数清算**机制，沿用即可。
+5. 引擎测试**不读**任何数据文件——需要时在测试里显式 `new` 出对象。
 
 ### 7.5 修改引擎代码的前置检查清单
 

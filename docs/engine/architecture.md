@@ -8,7 +8,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ J 装配层        WorldTick · SeedLoader · JsonLoader · TuningParams        │
+│ J 装配层        WorldTick · SeedLoader · JsonLoader                      │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ I 调用方接缝      IGameDataPaths · IImpactResolver · IMessageRouting …        │
 ├──────────────────────────────────────────────────────────────────────────┤
@@ -73,16 +73,16 @@
   - `CurrentTick`（可写，WorldTick 推进）
   - `GetNation(string)`（返回 `object`，引擎不 cast）
 
-  **本类不再持有容器职责**：`Nations` 字典、`SimRNG` 属性、构造参数 `rngDomain` 全部删除。调用方继承实现并自己负责容器；引擎只按上列三个机制维度与它打交道。`WorldStateReader` / 影响求解等需要访问字段的代码不再直接读字段——要么走反射协议（`NationField` 常量 → 调用方类属性名），要么走 `IImpactResolver` 回调。**测试侧的最小实现**：`ShadowEmpire.Sim.Tests/TestWorldState.cs`。
-- ~~`Stance.cs`~~ — **已迁出引擎**。原含 **AxisVector, DominantAxisLabel, StanceBand, EmergentFaction, NpcStance**（立场向量模型，ADR-0012），现随 `NationState` 等势力承载类型整体迁出引擎。引擎内**已无** `AxisVector` / `StanceBand` 等类型，引擎测试的 `TestNationState.cs` 是与之字段名对齐的测试桩。
+  **本类不再持有容器职责**：`Nations` 字典、`SimRNG` 属性、构造参数 `rngDomain` 全部删除。调用方继承实现并自己负责容器；引擎只按上列三个机制维度与它打交道。`WorldStateReader` / 影响求解等需要访问字段的代码不再直接读字段——要么走反射协议（**调用方给的字段名** → 调用方类属性名），要么走 `IImpactResolver` 回调。**测试侧的最小实现**：`ShadowEmpire.Sim.Tests/TestWorldState.cs`。
+- ~~`Stance.cs`~~ — **已迁出引擎**。原含 **AxisVector, DominantAxisLabel, StanceBand, EmergentFaction, NpcStance**（立场向量模型，ADR-0012），现随 `NationState` 等势力承载类型整体迁出引擎。引擎内**已无** `AxisVector` / `StanceBand` 等类型。
 - 原 B 层内的**领域规格模块**（结构/利益向量、派系与集团姿态、阶层分层、城市开智度、经济乘子与政治强度、半殖民指数、社会基底、精英-大众互动、反精英曲线等）已随本轮「公共面纯化」**整体迁出引擎**（见 §5 与 ADR-0002）。引擎内 B 层只保留 `WorldState.cs`；`NationState` 与所有"势力承载类型"均由调用方层提供。
-- **测试侧的测试桩**：`ShadowEmpire.Sim.Tests/TestNationState.cs`——字段名严格对齐引擎 `NationField` 常量值，模拟调用方的最小形态。它是测试夹具的一部分，**不进仓、不接缝**——它是反射协议字段名契约的"测试制品"。
+- **测试侧的测试桩**：`ShadowEmpire.Sim.Tests/TestNationState.cs`——模拟调用方势力状态的最小形态，只保留 4 个中性字段（`alpha` / `beta` / `gamma` / `delta`）。字段名**故意用中性值**：它证明引擎按调用方给的任意名字反射，不要求任何预设词汇。它是测试夹具的一部分，**不进仓、不接缝**。
 
 ### C 条件系统
 
 分层纪律（硬约束）：`ICondition` 管语义、`WorldContext` 管强类型查询、`PathCondition`/`PathResolver` 是**唯一**认识路径字符串的地方。
 
-- `Conditions.cs` **[核心]** — **ICondition, ConditionStatus, ConditionVerdict, IConditionDetail, WorldContext, NationField, EntityField** — `ICondition` 只有 `Id` / `Describe()` / `bool IsMatch(WorldContext)`。`ConditionStatus` 三态：Match / Mismatch / **Unknown（=结构性破坏信号）**。`IConditionDetail`（可选）提供 `EvaluateDetail` 以给出实际值/期望值。`WorldContext` 是条件与世界的**唯一**通道，只暴露强类型方法（`Tick`/`Exists`/`IsAlive`/`IsDissolved`/`NationExists`/`TryGetNationValue`/`HasPassedVote`/`HasPlayerConfirmation` 等），**不得**加 `TryRead(string)`。`NationField` 集中 14 个势力字段名常量。
+- `Conditions.cs` **[核心]** — **ICondition, ConditionStatus, ConditionVerdict, IConditionDetail, WorldContext, EntityField** — `ICondition` 只有 `Id` / `Describe()` / `bool IsMatch(WorldContext)`。`ConditionStatus` 三态：Match / Mismatch / **Unknown（=结构性破坏信号）**。`IConditionDetail`（可选）提供 `EvaluateDetail` 以给出实际值/期望值。`WorldContext` 是条件与世界的**唯一**通道，只暴露强类型方法（`Tick`/`Exists`/`IsAlive`/`IsDissolved`/`NationExists`/`TryGetNationValue` 等），**不得**加 `TryRead(string)`。`TryGetNationValue` 的 `field` 参数是**调用方自定义的字段名**，引擎不提供势力字段名表（`NationField` 已删）。仅保留机制中立的 `EntityField`：`Exists` / `Alive`。
 - `ConditionEvaluator.cs` **[核心]** — **ConditionResult, ConditionTrace, ConditionEvaluator** — 纯函数求值器；纪律：无副作用、**不消耗 PRNG**、短路求值（All 遇 false 停 / Any 遇 true 停）、求值顺序 = 数组序。特殊条件（投票 `VoteReq` / 玩家确认 `PlayerReq`）**先于**普通条件求值。`ConditionResult` 含 `Passed` / `StructurallyBroken` / `FailedConditionId` / `ActualValue` / `ExpectedValue` / 逐条 `Traces`；`ToEvidence()` 转世界史证据。
 - `ConditionCombinators.cs` **[核心]** — **CompositeCondition, AllOf, AnyOf, Not** — 布尔组合器（C# 对象，可嵌套、可单测），替代已废弃的字符串表达式解析（`CustomExpression` 字段保留仅为兼容反序列化，**不参与求值**）。
 - `PathCondition.cs` **[核心]** — **PathCondition, IClonableCondition, PathResolver** — 存量 JSON 条件适配器。`SubjectPath` 语法如 `nations.<id>.<field>`、`entities.<id>.alive`；算子 `Gte/Lte/Eq/Neq/In/NotIn`。坑：`entities.X.exists` 是"曾登记过"（死亡后仍 true），生死判定必须用 `.alive`。
@@ -108,7 +108,7 @@
 - `PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`Status` / `ClosedBy` / `Evidence` / `SupersededBy`；`IsTerminal` = `Triggered` / `Cancelled`。`OccurredEvent` 提供 `AllTargets()`（引擎不再区分目标角色）。
 - `EventEngine.cs` **[核心]** — **EventEngine** — 管道引擎。
   - 构造函数 `EventEngine(world, history, reader)` —— 三参，**不接收目标有效性接缝**。
-  - `SubmitResolution(r)`：决议入史；`Outcome!=Passed` 不产出计划态；配额闸门 `MaxPendingPerFaction`（**默认 30 = `[GAME-TUNING-DEFAULT]`**，调用方装配时应从 `TuningParams` 覆盖）；**检查点 1**（决策生成时目标已无效且属自动类 → 不产出计划态）。
+  - `SubmitResolution(r)`：决议入史；`Outcome!=Passed` 不产出计划态；配额闸门 `MaxPendingPerFaction`（**默认 30 = `[GAME-TUNING-DEFAULT]`**，调用方装配时可自行读入调参并覆盖）；**检查点 1**（决策生成时目标已无效且属自动类 → 不产出计划态）。
   - `AdvanceTo(tick)`：先推进检查点，再按**稳定序**处理到期计划。
   - 同一 tick 处理序（**三键稳定序**，`EventEngine.ComparePendingStable`）：`ScheduledTick` 升序 → `Tiebreak` 升序 → `Id` 升序（兜底保证全序）。
   - **目标门先于条件重算**；分支 A 落地 / B 结构性破坏撤销 / B' 条件不满足撤销。
@@ -152,16 +152,8 @@
 
 - `WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`nation.Clone()` 取快照 → `IImpactResolver.ApplyImpact` → 记入 `WorldHistory`（记录 hawk/dove/tendency/fengsheng/prototype/outcome 变化）。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
 - `SeedLoader.cs` **[核心]** — **SeedLoader**（静态）— 种子加载唯一入口：`Load(int seed, string seedFilePath)`、`Load(int seed, IGameDataPaths paths)`。缺文件**即抛错，不做兜底**（历史上曾有硬编码兜底与默认路径常量，均已删除）。
-- `JsonLoader.cs` **[核心]** — **JsonLoader** — JSON 数据加载与校验：`LoadSeed`（解析 `nations` → `NationState`，含 `Npcs` 立场）、`LoadTuning`（解析 `tuning` → `TuningParams` 字段；`Delivery` 段缺失抛 `InvalidDataException`）。
-- `TuningParams.cs` **[核心]** — **TuningParams, AssassinationTuning, AlienationTuning** — 引擎调参主模型，字段带 `[LIVE]` / `[DEAD]` / `[PLACEHOLDER·R5]` 状态标注。分组：
-  - 核心求解系数（`PhysicalLossCoef=40`、`SuccessionVacuumCoef=20`、`FengShengK=0.8`、`EthnicCoef_*`）；
-  - resolver 上限（`MaxImpactsPerNationPerTick=3`、`SameSourceDecay=0.5`、`StabilityCollapseThreshold=20`）；
-  - 派系力量权重与决策倾向调制（`W2_Base`、`W2_Modulation=0.5`）；
-  - 反应矩阵体制原型调制（`ModWave*` / `ModPivotal*` / `ModCoalition*`；**浪潮型必须保持 1.0**，见文件内长注释）；
-  - 投递表 `Delivery`（**无 C# 默认值**，必须由 tuning 提供）；
-  - `Assassination`（警觉 5 档逃脱概率）、`Alienation`（挑拨 Δ 档 / 归因率 / 成本）；
-  - 派系分歧、经济半殖民、多极联盟、剧本库、人物生成、传播/会议/VIP/类型转变、副作用队列等批次参数。
-  - **孤儿字段说明**：上述「反应矩阵调制」与「派系分歧 / 经济半殖民 / 多极联盟 / 剧本库 / 人物生成 / 传播 / 会议 / VIP / 类型转变 / 副作用队列」等分组的消费者已随领域模块迁出，相关字段（`ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 以及 `Assassination` / `Alienation` 等）在引擎内成为**孤儿字段**；本轮**保留不删**（删会牵动 `JsonLoader` 与两侧 tuning JSON），清理另立项（见 §5 与 ADR-0002）。
+- `JsonLoader.cs` **[核心]** — **JsonLoader** — 只提供**通用 JSON 原语**：`Load`（读文件，缺文件抛 `FileNotFoundException`）、`Require` / `GetString` / `GetDouble` / `GetInt` / `GetBool` / `ParseEnum`。引擎**不持有任何游戏 JSON 的结构知识**。`LoadSeed` 保留但调用即抛 `NotImplementedException`（seed 解析已下沉调用方层）。
+- ~~`TuningParams.cs`~~ — **2026-09 已整体删除**。原含 **TuningParams**（119 个 public 字段）、**AssassinationTuning**、**AlienationTuning**，字段名编码了具体游戏政治模型（`FengShengK` / `EthnicCoef_*` / `SuccessionVacuumCoef` / `CanguPolicyModifierScale` / `ModWave*` / `Person*` …）。删除依据：**引擎对它的消费数为 0** —— `WorldTick` 曾把它存进 `_tuning` 字段后**再未引用**，而 `JsonLoader.LoadTuning` 真正反序列化的只有 10 个字段。调参属游戏内容，由调用方在自己的 `IImpactResolver` 实现里自行加载。
 - ~~`KConfig.cs` **[核心]** — **KBracket, KConfig**~~ — **2026-XX 评审已整体迁出引擎**。封圣系数 k 三档（Low `0.3` / Mid `0.6` / High `1.0`）属游戏内容（具体场观配置），其原消费者 `ImpactResolver` 已迁出，sim 仓因此不再持有。
 - `IGameDataPaths.cs` **[核心]** — **IGameDataPaths, ExplicitGameDataPaths** — 数据路径契约：引擎不持有任何路径常量、不做文件系统探测。
 
@@ -170,15 +162,15 @@
 > 引擎保留面内的接缝契约与此前混在领域文件中的数据形状。本轮的 48 个迁出文件中有两处**从迁出文件中拆分留用**，见 §5。
 
 - `ImpactTypes.cs` **[核心]** — **ImpactEvent, ImpactResult** — 从 `ImpactResolver.cs` 拆出的冲击**数据形状**：`ImpactEvent`（`Type` / `TargetFaction` / `TargetNationId` / `Intensity` / `Source` / `TickNumber` / `Description`）与 `ImpactResult`（`NationName` / 六项变化 / `Verdict` / `Type` / `Prototype` / `Outcome`）。被接缝 `IImpactResolver.cs` 与装配层 `WorldTick` 引用；**判定实现（参考实现 `ImpactResolver`）已迁出引擎**（见 §5）。
-- ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已整体迁出引擎**。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁出引擎，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
+- ~~`FactionPosition.cs` **[核心]** — **FactionPosition, FactionPositionWeights**~~ — **2026-XX 评审已整体迁出引擎**。原在引擎侧担任 §15.3 职位权重（`Leader` / `MilitaryLeader` / `AssociationMember` / `Staff` / `Liaison` / `Vacated`）与 `FactionPositionWeights.PositionWeight`；本轮与 `FactionRoster` / `NpcCard` / `NpcRosterConfig` / `NpcRosterGenerator` / `FactionVacancy` / `ISuccessionHost` / `SuccessionConfig` / `SuccessionFacts` / `SuccessionSystem` 等 11 个文件 + `PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段一起迁出引擎，理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
 
 ## 4. 模块间调用关系（要点）
 
 - `EventEngine` 依赖 `WorldHistory` + `WorldStateReader`(含 `IEntityRegistry`) + `ConditionEvaluator`（构造为 `EventEngine(world, history, reader)` 三参）。
-- `MessageBus` 依赖 `WorldHistory` + `DeliveryTable`(**来自 `TuningParams.Delivery`**) + `IMessageRouting` + `worldSeed`。
+- `MessageBus` 依赖 `WorldHistory` + `DeliveryTable`（**由调用方构造并注入**） + `IMessageRouting` + `worldSeed`。
 - `PerceptionDecisionLoop` 是 `EventEngine` 与 `MessageBus` 的**唯一粘合处**（装配 `OnEventOccurred → Publish`）。
 - ~~`AutonomousFactionAgent` 依赖 `EventEngine`（提交决议）+ `IPerceptionInterpreter` + `IResolutionFactory` + `AutonomyTuning`；**不依赖** `WorldState`/`WorldStateReader`。~~ — **2026-XX 评审已迁出引擎**（见上）。
-- `WorldTick` 依赖 `WorldState` + `TuningParams` + `IImpactResolver`；**不依赖** `EventEngine`（按 tick 结算与事件管道是两条并行推进轴，由调用方协调）。
+- `WorldTick` 依赖 `WorldState` + `IImpactResolver`（构造为 `WorldTick(world, resolver)` 二参）；**不依赖** `EventEngine`（按 tick 结算与事件管道是两条并行推进轴，由调用方协调）。
 
 ## 5. 沿革与陈旧标注
 
@@ -190,6 +182,6 @@
 - **2026-09-27 · 公共面纯化（领域层迁移）**：本次变更把引擎内的**领域求解层与游戏内容**（48 个产品文件 + 13 个领域测试）整体迁出引擎——迁出后这些源码由引擎之外的仓库持有，本仓库不再保留其副本（类型名与公式在迁移前后保持不变）。
   - **引擎 `.cs` 由 86 → 44**（42 个原文件 + 2 个新拆分件）；迁出清单与三色分类（红 7 / 黄 31 / 绿 10）见 ADR-0002（外部档案，不在本仓库）。
   - **两处拆分留引擎**：`ImpactTypes.cs`（`ImpactEvent` / `ImpactResult`）——见 §3 I。
-  - **2026-XX 评审新迁出**：`FactionPosition.cs` + `FactionRoster.cs` + `FactionVacancy.cs` + `NpcCard.cs` + `NpcRoster.cs` + `NpcRosterConfig.cs` + `NpcRosterGenerator.cs` + `ISuccessionHost.cs` + `SuccessionConfig.cs` + `SuccessionFacts.cs` + `SuccessionSystem.cs` 共 11 个文件 + `TuningParams.PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段，整体迁出引擎；理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
-  - **成为孤儿（保留不删，清理另立项）**：`KConfig.cs`（迁出后引擎内无消费者）；`TuningParams` 的 `Assassination` / `Alienation` / `ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 等孤儿字段。
+  - **2026-XX 评审新迁出**：`FactionPosition.cs` + `FactionRoster.cs` + `FactionVacancy.cs` + `NpcCard.cs` + `NpcRoster.cs` + `NpcRosterConfig.cs` + `NpcRosterGenerator.cs` + `ISuccessionHost.cs` + `SuccessionConfig.cs` + `SuccessionFacts.cs` + `SuccessionSystem.cs` 共 11 个文件 + `PosWeight_*` 5 字段 + `PublicOpinionCoef` 字段，整体迁出引擎；理由：游戏内容（NPC 名册 / 继位链 / 职位权重）属政策层而非引擎机制。
+  - **成为孤儿（已清理）**：`KConfig.cs` 曾因迁出而成为孤儿（引擎内无消费者），现已随封圣系数一并删除；`TuningParams` 的 `Assassination` / `Alienation` / `ModWave*` / `Person*` / `EmergencyMeeting*` / `GroupStance*` / `CovertAgent*` 等**孤儿字段**曾"保留不删、清理另立项"——该立项已执行：`TuningParams.cs` 整文件于 2026-09 删除（引擎消费数为 0），相关孤儿字段随之清零。
   - **凭据**：ADR-0002（引擎公共面冻结；外部档案，不在本仓库）。

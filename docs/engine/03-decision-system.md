@@ -481,8 +481,8 @@ public sealed class LlamaSharpDriver : LlmDecisionDriverBase
 ### 3.5 模型文件路径 —— ⏳ 未实现
 
 > 草案建议给 `IGameDataPaths` 加 `string LlamaModelPath { get; }`。
-> **该字段未加入引擎**：`IGameDataPaths` 当前只有 `SeedPath` 与 `TuningPath`，
-> 而这两个本身就是**引擎不读文件**的配置声明（见硬约束 1）。
+> **该字段未加入引擎**：`IGameDataPaths` 当前**只有 `SeedPath` 一个成员**（`TuningPath` 已于 2026-09 随调参一并移出），
+> 而它本身就是**引擎不读文件**的配置声明（见硬约束 1）。
 > GGUF 路径属调用方部署细节，由调用方自己持有。
 
 ---

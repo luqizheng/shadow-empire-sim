@@ -80,12 +80,12 @@
 public interface IGameDataPaths
 {
     string SeedPath { get; }      // 世界种子 JSON
-    string TuningPath { get; }    // 调参 JSON
 }
 ```
 
 - **为什么存在**：解耦前引擎常量硬编码了 `"sim/seed/world_v0.6.json"` 这类路径，使引擎**知道游戏仓库长什么样**。现在引擎不持有路径常量、不做文件系统探测——**只负责"拿到一个路径 → 读 → 解析 → 返回对象"**。
-- **便利实现**：`ExplicitGameDataPaths(seedPath, tuningPath)`，两个参数都为空即抛 `ArgumentNullException`。
+- **便利实现**：`ExplicitGameDataPaths(seedPath)`，参数为空即抛 `ArgumentNullException`。
+- **2026-09 · `TuningPath` 已删除**：调参 JSON 从不由引擎读取。`TuningParams` 有 119 个 public 字段而引擎消费 0 个，调参属游戏内容——调用方在自己的 `IImpactResolver` 实现里自行加载。引擎侧只提供 `JsonLoader` 的通用原语（`GetDouble` / `GetInt` / `GetString` / `GetBool` / `Require` / `ParseEnum`）供其解析。
 - **配套入口**：`SeedLoader.Load(seed, IGameDataPaths)` → 转发到 `Load(seed, paths.SeedPath)`。缺文件抛 `FileNotFoundException`，**无兜底**（[SeedLoader.cs](../../ShadowEmpire.Sim/SeedLoader.cs)）。
 - **CI 判据**：引擎的 `.cs` / `.csproj` 中不得出现 `using` 任何调用方命名空间、不得 `ProjectReference` 游戏项目、不得硬编码 `data/` 路径或具体势力名。注释中提及迁移来源不违反本判据（仅作沿革留存）。
 
@@ -146,7 +146,7 @@ public interface IMessageRouting
 - **返回 `null` = 该渠道对这条 listener 不可达**（本消息不投递）。注意这与机密判定不同：机密判定由 `MessageBus` 按 `tier >= secrecy` 做，本接口只管"走哪条路"。
 - `DeliveryChannel` 五档：`Direct` / `Telegraph` / `Newspaper` / `Courier` / `WordOfMouth`（[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs#L23-L39)）。**这是渠道的身份，不是它的参数**——延迟区间与保真度基准全部来自 `DeliveryTable`（tuning JSON），不进代码。
 
-`DeliveryTable` 由调用方从 tuning JSON 构造并注入 `MessageBus`，其行为契约：
+`DeliveryTable` 由调用方自行构造并注入 `MessageBus`，其行为契约：
 
 | 成员 | 语义 | 缺项行为 |
 |---|---|---|
@@ -312,7 +312,9 @@ public abstract class WorldContext
 
 **纪律**：只暴露**强类型查询方法**，**不暴露路径字符串解析**。需要新查询时**新增方法**，而不是扩展一个字符串解析器（往 `WorldContext` 加 `TryRead(string)` 会把扩展性锁死在"路径字符串 + double"的天花板下）。
 
-`NationField` 提供 14 个势力字段名常量（`factionHawkPower` / `factionDovePower` / `minPopSensitivity` / `publicWarSupport` / `fearLevel` / `stability` / `vacHawkSide` / `vacDoveSide` / `totalForces` / `supplyBurden` / `debt` / `threatPerception` / `playerCredibility` / `decisionTendency`）——**字段名属于数据模型（引擎侧），势力名属于游戏数据（调用方层）**。
+> **2026-09 · `NationField` 常量表已删除**：字段名完全由调用方定义。`WorldStateReader` 按调用方传入的字符串反射查同名 public 属性（大小写敏感），引擎不提供任何字段名表，也因此不知道"势力有哪些字段"。
+> 机制中立、引擎确实自己知道的字段名仍保留为 `EntityField`：`Exists` / `Alive`。
+> 这条纪律的收益：换一个政治模型完全不同的游戏，**不需要碰引擎任何一行**。
 
 `ConditionStatus` 三态（[Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs#L69-L122)）：`Match` / `Mismatch` / **`Unknown`**。`Unknown` 的语义是**结构性破坏信号**（引用的目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`。旧实现把"读不到"与"读到 0 但不达标"都返回 false，这正是三态要修的问题。
 
@@ -344,13 +346,11 @@ public Action<OccurredEvent> OnEventOccurred { get; set; }
 using ShadowEmpire.Sim;
 
 // ---- 1. 数据入口（调用方提供路径）----
-IGameDataPaths paths = new ExplicitGameDataPaths(
-    seedPath:   "data/seed/world.json",
-    tuningPath: "data/tuning/core.json");
+IGameDataPaths paths = new ExplicitGameDataPaths("data/seed/world.json");
 
 int worldSeed = 20260927;
 WorldState world   = SeedLoader.Load(worldSeed, paths);
-TuningParams tuning = JsonLoader.LoadTuning(paths.TuningPath);
+// 调参不加载：引擎不持有调参对象。DeliveryTable 等由调用方自行 new + Add 后注入。
 
 // ---- 2. 时间：引擎只认 tick；day / 历法由调用方自行派生（ADR-0001）----
 // （无历法可注入：IGameCalendar / SimpleGameCalendar 已从引擎删除）
@@ -364,13 +364,13 @@ IMessageRouting      routing    = /* 调用方：渠道由地理与技术条件�
 IEntityRegistry      entities   = new EntityRegistry();      // 可选
 
 // ---- 5. 组装管道 ----
-var tick   = new WorldTick(world, tuning, resolver);
+var tick   = new WorldTick(world, resolver);
 var reader = new WorldStateReader(world) { EntityRegistry = entities };
 var engine = new EventEngine(world, history, reader);        // 三参
 engine.MaxPendingPerFaction = 30;                            // 调用方可按 tick 密度覆盖
 
 // ---- 6. 投递层 ----
-DeliveryTable table = /* 从 tuning JSON 的 delivery 段构造 */;
+DeliveryTable table = /* 调用方自行 new 并 Add 各渠道规则 */;
 var bus = new MessageBus(history, table, routing, worldSeed);
 
 // ---- 7. 闭环（每个 engine 只装配一个）----

@@ -111,7 +111,7 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisi
 引擎按"离世界真相的远近"分层，**上层可调下层，下层禁止反向依赖**：
 
 ```
-J 装配层    WorldTick · SeedLoader · JsonLoader · TuningParams
+J 装配层    WorldTick · SeedLoader · JsonLoader
 I 调用方接缝  IGameDataPaths · IImpactResolver · IMessageRouting · IRoutePlanner
             IAiDriver · ITargetLookup · IActionTranslator · IStrategicScheduler
             IStrategicCadence · IEntityRegistry · IEventFormatter/Classifier
@@ -122,9 +122,11 @@ B 世界状态  WorldState · SimWorld · WorldFact · RelationKey
 A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 ```
 
-> **已迁出引擎的接缝**（源码中仅剩注释残留，勿再按它们写代码）：
-> `ITargetStateProvider`（引擎不评估目标是否有效）、`IResolutionFactory`、
-> `IPerceptionInterpreter`（现为 `IPerceptionViewCache`）。
+> **已迁出引擎的接缝与数据模型**（源码中仅剩注释留痕，勿再按它们写代码）：
+> - 接缝：`ITargetStateProvider`（引擎不评估目标是否有效）、`IResolutionFactory`、
+>   `IPerceptionInterpreter`（现为 `IPerceptionViewCache`）
+> - 数据模型：`TuningParams`（119 字段、引擎消费 0，连带 `IGameDataPaths.TuningPath` 与
+>   `JsonLoader.LoadTuning` 一起删除）、`NationField`（势力字段名常量表 —— 字段名现由调用方自定）
 
 完整逐文件手册见 [docs/engine/architecture.md](docs/engine/architecture.md) §3。
 
@@ -196,11 +198,27 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 - `ConditionStatus.Unknown` 是**结构性破坏信号**（目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`
 - `ICondition` 实现必须：**纯函数**、**不消耗 PRNG**、不改 `ctx`
 
+## 通用性纪律
+
+**引擎只认机制，不认任何一款游戏的词汇。** 这条与"只认 tick"同级：tick 是唯一时间基元，
+而**势力字段名、数值调参、渠道配置、历法**统统不在引擎里。
+
+| 通用性纪律 | 正确做法 | 反例（2026-09 已删除） |
+|---|---|---|
+| 字段名由**调用方自定** | `WorldContext.TryGetNationValue(id, "我的字段名", out v)`，引擎按字符串反射 | `NationField.FactionHawkPower` —— 引擎预设了鹰/鸽派 |
+| 数值调参不在引擎 | 调用方在自己的 `IImpactResolver` 里加载并使用 | `TuningParams` —— 119 个 `FengShengK` / `EthnicCoef_*` / `CanguPolicyModifierScale` |
+| 路径由调用方给 | `IGameDataPaths` 只留 `SeedPath` | `TuningPath` —— 引擎从不读 |
+| 引擎只暴露**通用原语** | `JsonLoader.GetDouble / GetInt / Require / ParseEnum` | `JsonLoader.LoadTuning` —— 引擎持有调参 JSON 的结构知识 |
+
+**判据**：换一个政治模型完全不同的游戏接入，**引擎应零改动**。
+新增任何 public 字段/类型前，先问：这个名字换一个游戏还成立吗？
+
 ## 修改代码前检查清单
 
 ```
 □ 引入了调用方依赖？（using 调用方命名空间 / ProjectReference）—— 禁止
 □ 硬编码了游戏数据路径或具体势力名？—— 禁止
+□ 新增的 public 字段/类型，换一个游戏还成立吗？—— 不成立就别进引擎（见「通用性纪律」）
 □ 用了 C# 10+ 语法或可空引用标注？—— 禁止（LangVersion=9 / Nullable disable）
 □ 引入了新的外部包？—— 禁止
 □ 新增随机调用走了分域流且流被持久持有？
