@@ -1,4 +1,4 @@
-﻿// TestImpactPipeline.cs · ShadowEmpire.Sim.Tests · Impact 结算管线测试
+// TestImpactPipeline.cs · ShadowEmpire.Sim.Tests · Impact 结算管线测试
 //
 // 覆盖 ADR-0012 阶段④ 的不变量：
 //   * 引擎不提供 resolver 默认实现（必须注入）
@@ -96,14 +96,13 @@ namespace ShadowEmpire.Sim.Tests
             };
         }
 
-        private static ImpactResult Ok(string nation = "N1", float deltaHawk = 10f)
+        private static ImpactResult Ok(string nation = "N1", float delta = 10f)
         {
             return new ImpactResult
             {
                 NationName = nation,
-                PrevHawk = 50f,
-                NewHawk = 50f + deltaHawk,
-                DeltaHawk = deltaHawk,
+                // 字段名由替身自定 —— 引擎只按键写事实，不解释键
+                Changes = new[] { new FieldChange("alpha", 50f, 50f + delta) },
                 Verdict = "ok",
             };
         }
@@ -280,7 +279,7 @@ namespace ShadowEmpire.Sim.Tests
             var world = new SimWorld(42);
             var pipe = new ImpactPipeline(world,
                 new StubTranslator(a => Ev("7")),
-                new StubResolver((n, e) => Ok("N1", deltaHawk: 25f)),
+                new StubResolver((n, e) => Ok("N1", delta: 25f)),
                 new StubTargets().Add(7, "N1"));
 
             var batch = pipe.ResolveBatch(new[] { Act(1, "attack", 0) });

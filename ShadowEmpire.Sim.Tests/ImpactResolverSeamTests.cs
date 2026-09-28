@@ -36,7 +36,7 @@ namespace ShadowEmpire.Sim.Tests
         {
             private readonly string _verdict;
             private readonly string _outcome;
-            private readonly float _hawkDelta;
+            private readonly float _betaDelta;
             private readonly WorldState _world;
 
             public int Calls;
@@ -47,36 +47,35 @@ namespace ShadowEmpire.Sim.Tests
                 _world = world;
                 _verdict = verdict;
                 _outcome = outcome;
-                _hawkDelta = hawkDelta;
+                _betaDelta = hawkDelta;
             }
 
             public ImpactResult ApplyImpact(ITarget nation, ImpactEvent impact)
             {
                 Calls++;
-                // 2026-XX 抽象清理：引擎只传 ITarget —— 数值读取由调用方自己完成。
+                // 引擎只传 ITarget —— 数值读取与变化登记由调用方自己完成。
                 // 真实调用方的 ImpactResolver 通过 _world.GetNation(nation.Id) 拿 nation 实例、
-                // 反射读字段（条款值: fOW CurrentFactionHawkPower / ...）。
-                // 本测试桩模拟这条路径:
+                // 反射读字段。本测试桩模拟这条路径:
                 string name = nation?.Id ?? "unknown";
                 NationsSeen.Add(name);
 
                 var nationObj = _world.GetNation(name) as TestNationState;
-                float prevHawk = nationObj != null ? nationObj.beta : 0f;
-                float prevDove = nationObj != null ? nationObj.gamma : 0f;
+                float prevBeta = nationObj != null ? nationObj.beta : 0f;
+                float prevGamma = nationObj != null ? nationObj.gamma : 0f;
                 if (nationObj != null)
                 {
-                    nationObj.beta = prevHawk + _hawkDelta;
+                    nationObj.beta = prevBeta + _betaDelta;
                 }
 
                 return new ImpactResult
                 {
                     NationName = name,
-                    PrevHawk = prevHawk,
-                    NewHawk = prevHawk + _hawkDelta,
-                    PrevDove = prevDove,
-                    NewDove = prevDove,
-                    DeltaHawk = _hawkDelta,
-                    DeltaDove = 0f,
+                    // 字段名由本测试桩自定 —— 引擎不提供字段名表（见通用性纪律）
+                    Changes = new[]
+                    {
+                        new FieldChange("beta", prevBeta, prevBeta + _betaDelta),
+                        new FieldChange("gamma", prevGamma, prevGamma),
+                    },
                     Verdict = _verdict,
                     Outcome = _outcome,
                     Type = impact.Type,
@@ -137,7 +136,7 @@ namespace ShadowEmpire.Sim.Tests
             var r = Assert.Single(results);
             Assert.Equal("game-layer-verdict", r.Verdict);
             Assert.Equal("game-layer-outcome", r.Outcome);
-            Assert.Equal(45f, r.NewHawk, 4);
+            Assert.Equal(45f, r.Changes[0].After, 4);
         }
 
         // ====================================================================
@@ -151,7 +150,7 @@ namespace ShadowEmpire.Sim.Tests
             var failure = RunWith(world => new ScriptedResolver(world, "failed", "target-escaped", +3f));
 
             Assert.NotEqual(success.Verdict, failure.Verdict);
-            Assert.NotEqual(success.NewHawk, failure.NewHawk);
+            Assert.NotEqual(success.Changes[0].After, failure.Changes[0].After);
 
             // 关键：两个结论都不是引擎给的（引擎已不再持有判定入口）
             Assert.Equal("succeeded", success.Verdict);
@@ -181,10 +180,14 @@ namespace ShadowEmpire.Sim.Tests
             tick.ResolveTick(new List<ImpactEvent> { Assassinate("beiming") });
 
             var node = Assert.Single(tick.History.GetAllNodes());
-            // impact.Type 已迁至 policy 端（int 协议字段）。
-            // sim 引擎写入历史用 ToString() 整数值；具体语义由 policy 端消费。
+            // impact.Type 已迁至调用方（int 协议字段）。
+            // 引擎写入历史用 ToString() 整数值；具体语义由调用方消费。
             Assert.Equal("0", node.EventType);
-            Assert.Equal("55.0 -> 43.0", node.StateChanges["hawk"]);
+            // 键来自调用方的 ImpactResult.Changes —— 引擎不产生任何预设词汇。
+            // 本替身把 TestNationState.beta 的变化登记为 "beta"，历史里就出现 "beta"，
+            // 而不再是引擎写死的 "hawk"。
+            Assert.Equal("55 -> 43", node.StateChanges["beta"]);
+            Assert.False(node.StateChanges.ContainsKey("hawk"));
             Assert.Equal("target-dead", node.StateChanges["outcome"]);
         }
 

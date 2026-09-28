@@ -70,34 +70,55 @@ namespace ShadowEmpire.Sim
                 var nation = _world.GetNation(GetNationNameFromImpact(impact));
                 if (nation == null) continue;
 
-                // 2026-XX 抽象清理：原 nation.Clone() + snapshot.FactionHawkPower 等都依赖
-                // game-rule 类型 NationState。sim 引擎改用 ICloneable 协议 + 让
-                // ImpactResult 自带的 PrevHawk/NewHawk 字段承担"数值变化入史"职责。
-                //
-                // 2026-XX 进一步：resolver.ApplyImpact 第一参数改为 ITarget —— 引擎不再
-                // 接受 object。NationAdapter 把调用方对象包成 ITarget(只取 Id)。
-                var snapshot = nation is ICloneable clonable ? clonable.Clone() : nation;
+                // 引擎不解释调用方的状态对象，也不持有快照副本语义：
+                // 结算前后的数值由调用方在 ImpactResult.Changes 里给出。
+                // resolver.ApplyImpact 第一参数是 ITarget —— 引擎只读 Id。
                 var result = _resolver.ApplyImpact(TargetAdapter.AsTarget(nation), impact);
                 results.Add(result);
-
-                var stateChanges = new Dictionary<string, string>
-                {
-                    { "hawk", $"{result.PrevHawk:F1} -> {result.NewHawk:F1}" },
-                    { "dove", $"{result.PrevDove:F1} -> {result.NewDove:F1}" },
-                    { "tendency", $"{result.PrevTendency:F3} -> {result.NewTendency:F3}" },
-                    { "fengsheng", $"{result.FengSheng:F1} (triggered={result.FengShengTriggered})" },
-                    { "prototype", result.Prototype },
-                    { "outcome", result.Outcome },
-                };
 
                 _history.RecordEvent(
                     tick,
                     impact.Type.ToString(),
                     impact.Description,
-                    stateChanges: stateChanges);
+                    stateChanges: BuildStateChanges(result));
             }
 
             return results;
+        }
+
+        /// <summary>
+        /// 把结算结果摊成世界史的状态变化行。
+        ///
+        /// <para>
+        /// <b>2026-09 · 通用化</b>：原实现在此硬编码
+        /// <c>hawk</c> / <c>dove</c> / <c>tendency</c> / <c>fengsheng</c> 四个键，
+        /// 取值来自 <c>ImpactResult</c> 的具名字段。后果是任何游戏接进来，
+        /// 它的 append-only 世界史里都会出现这些不属于该世界的行。
+        /// 现改为：键全部来自 <see cref="ImpactResult.Changes"/>（调用方自定义），
+        /// 引擎不产生任何预设词汇；未提供 <c>Text</c> 时按 <c>"前 -&gt; 后"</c> 格式化。
+        /// </para>
+        /// </summary>
+        private static Dictionary<string, string> BuildStateChanges(ImpactResult r)
+        {
+            var map = new Dictionary<string, string>();
+
+            if (r.Changes != null)
+            {
+                foreach (var c in r.Changes)
+                {
+                    if (string.IsNullOrEmpty(c.Field)) continue;
+                    map[c.Field] = c.Text
+                        ?? (c.Before.ToString("0.###") + " -> " + c.After.ToString("0.###"));
+                }
+            }
+
+            // 这三个是引擎真正认识的"角色"概念（判定语 / 形态标签 / 结果标签），
+            // 取值仍是调用方给的任意字符串；为空则不写行，避免历史里堆空键。
+            if (!string.IsNullOrEmpty(r.Verdict))   map["verdict"]   = r.Verdict;
+            if (!string.IsNullOrEmpty(r.Prototype)) map["prototype"] = r.Prototype;
+            if (!string.IsNullOrEmpty(r.Outcome))   map["outcome"]   = r.Outcome;
+
+            return map;
         }
 
         private string GetNationNameFromImpact(ImpactEvent impact)

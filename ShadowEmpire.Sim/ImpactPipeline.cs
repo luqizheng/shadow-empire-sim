@@ -1,4 +1,4 @@
-﻿// ImpactPipeline.cs · ShadowEmpire.Sim · Impact 阶段桥接层
+// ImpactPipeline.cs · ShadowEmpire.Sim · Impact 阶段桥接层
 //
 // 设计来源：docs/engine/05-sim-loop.md §2 阶段④ / ADR-0012 D1
 //
@@ -259,19 +259,18 @@ namespace ShadowEmpire.Sim
 
         private void AppendStateChanges(ImpactResult result, FactId actionFactId)
         {
+            if (result.Changes == null) return;
+
             var cause = CauseRef.FromFact(actionFactId);
             int at = _world.CurrentTick;
 
             // 净结果变化 → StateChangedFact（Set 语义：结算后的绝对值）
-            if (result.DeltaHawk != 0f)
-                AppendState(at, cause, FieldPath(result.NationName, "hawk"), result.NewHawk);
-
-            if (result.DeltaDove != 0f)
-                AppendState(at, cause, FieldPath(result.NationName, "dove"), result.NewDove);
-
-            if (result.PhysicalLoss != 0f)
-                AppendState(at, cause, FieldPath(result.NationName, "physical_loss"),
-                    result.PhysicalLoss);
+            // 字段名由调用方给定，引擎只按键写事实，不解释、不产生任何预设词汇。
+            foreach (var c in result.Changes)
+            {
+                if (!c.Changed) continue;
+                AppendState(at, cause, FieldPath(result.NationName, c.Field), c.After);
+            }
         }
 
         /// <summary>

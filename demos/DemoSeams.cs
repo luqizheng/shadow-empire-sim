@@ -353,6 +353,9 @@ namespace ShadowEmpire.Sim.Demos
 
             // 净倾向变化 = Intensity / 25 - 2（线性）；正数记 hawk，负数记 dove
             // —— 保证每次成功结算只产生 1 条 StateChangedFact。
+            //
+            // 注意：hawk / dove 这两个字段名是 **demo 自己的词汇**。引擎不认识它们，
+            // 只是把 Changes 的键原样写进世界史（ImpactResult 的通用化见 2026-09 留痕）。
             float shift = impact.Intensity / 25f - 2f;
 
             var result = new ImpactResult
@@ -367,22 +370,24 @@ namespace ShadowEmpire.Sim.Demos
 
             if (shift >= 0f)
             {
-                result.PrevHawk = _scenario.HawkOf(targetId);
-                result.NewHawk = result.PrevHawk + shift;
-                result.DeltaHawk = shift;
-                result.PrevDove = _scenario.DoveOf(targetId);
-                result.NewDove = result.PrevDove;
+                float before = _scenario.HawkOf(targetId);
                 _scenario.AddHawk(targetId, shift);
+                result.Changes = new[]
+                {
+                    new FieldChange("hawk", before, before + shift),
+                    new FieldChange("dove", _scenario.DoveOf(targetId), _scenario.DoveOf(targetId)),
+                };
             }
             else
             {
                 float magnitude = -shift;
-                result.PrevDove = _scenario.DoveOf(targetId);
-                result.NewDove = result.PrevDove + magnitude;
-                result.DeltaDove = magnitude;
-                result.PrevHawk = _scenario.HawkOf(targetId);
-                result.NewHawk = result.PrevHawk;
+                float before = _scenario.DoveOf(targetId);
                 _scenario.AddDove(targetId, magnitude);
+                result.Changes = new[]
+                {
+                    new FieldChange("dove", before, before + magnitude),
+                    new FieldChange("hawk", _scenario.HawkOf(targetId), _scenario.HawkOf(targetId)),
+                };
             }
 
             return result;
