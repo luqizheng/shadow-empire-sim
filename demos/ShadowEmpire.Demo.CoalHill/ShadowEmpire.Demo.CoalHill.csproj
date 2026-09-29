@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    煤山那一夜 · ShadowEmpire.Sim 引擎演示程序
+    ==============================================================
+    这是一个**调用方**（caller）项目，不属于引擎本体：
+      * 它只通过 ProjectReference 单向依赖引擎；
+      * 引擎里没有任何本项目的知识（无崇祯、无煤山、无人名地名）—— 满足引擎硬约束 1「零反向依赖」。
+    因此本项目**不加入** ShadowEmpire.Sim.sln（那个 sln 只装引擎自身与引擎测试）。
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>ShadowEmpire.Demo.CoalHill</AssemblyName>
+    <RootNamespace>ShadowEmpire.Demo.CoalHill</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+  </ItemGroup>
+
+</Project>
