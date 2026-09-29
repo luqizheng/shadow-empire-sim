@@ -1,0 +1,19 @@
+{
+  "name": "shadow-empire-sim-tutorial",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ShadowEmpire.Sim 引擎教学文档（VitePress）",
+  "scripts": {
+    "dev": "vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview .",
+    "clean": "node -e \"fs.rmSync('.vitepress/dist',{recursive:true,force:true});fs.rmSync('.vitepress/cache',{recursive:true,force:true})\""
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
