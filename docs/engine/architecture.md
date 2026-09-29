@@ -101,6 +101,7 @@
 - **ITarget 接口化的意义**：npc / 集团 / 国家 / 城市 在引擎视角下**就是同一物** —— 都是"可被引用、可被判定、可被投递、可被影响"的实体。游戏层语义（如"哪一方是主要目标"）由调用方在 ITarget 上加属性。
 - 复合目标下沉：调用方要表达"A ↔ B 关系"用两个 ITarget，引擎对每个单独判定（任一失效则整体失效，与旧版对称性一致）
 - ListenerRegistration 改为持 ITarget，listener 与 target 同一接口契约
+- ⚠ **`ITarget` ≠ `IAgent`，两者不可合并**：`ITarget` 是**身份**切面（只有 `string Id`，引擎只读它，可退化成纯壳——地点也是 `ITarget`），`IAgent` 是**行为**切面（引擎主动回调 `OnPerception` / `TickIntent`，`ListenerRegistration.Agent` 允许为 `null` 表示纯观察者）。二者 id 空间不同（`string` vs `int`），中间的桥是接缝 `ITargetLookup`。完整论证见 [03-decision-system.md §2.1.5](03-decision-system.md#215-iagent--itarget--两个切面不是同一个东西不要合并)
 
 - `Events/EventSkeleton.cs` **[核心]** — **ConditionMode, ConditionOp, ResolutionStatus, Condition, ConditionSet, ConditionEvidence, EventSkeleton, GeoRef, Resolution, ResolutionOutcome** — 管道的数据形状总集。
   - `ResolutionStatus`：**只有三态** Waiting / Triggered / Cancelled（终态 = Triggered / Cancelled；超期与撤销同样记为 `Cancelled`，仅 `ClosedBy` 文案区分）。
@@ -139,7 +140,7 @@
 
 ### F 自治决策
 
-- `Decision/IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出引擎**（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；调用方侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。
+- `Decision/IAgent.cs` **[核心]** — **IAgent, ITickAwareAgent, BehaviorCatalog, PerceptionEvent** — 主体契约最小集（2026-XX 重构版）。`IAAgent` 只声明引擎感知主体所需的最小面：`Id / Catalog / RngStream / OnPerception / TickIntent`。曾有的 4 层主体契约（`AgentLayer` 枚举 + `IFactionAgent` / `IGroupAgent` / `INpcAgent` 三个子接口 + `Behavior` 类 + `Alertness` / `RelationshipSet` / `PersonalAgenda` / `PurgeAttempt` / `VipNpc` / `Proposal` / `VipNpcPosition` / `RelationshipType`）已**物理迁出引擎**（2026-XX），因为"宣战 / 投票 / 人际关系"等方法属领域语义而非引擎契约。`BehaviorCatalog` 引擎侧只留空壳（`Count` + `Add()`，无 23×3 上限）；调用方侧的 `BehaviorCatalog` 仍保留 23×3 = 69 上限（ADR-0005 D5 沿用）。`PerceptionEvent` 必须携带 `Message`（eventId / tArrive / fidelity / channel）——纪律：主体感知**只能**来自 `MessageBus` 投递，`Message=null` 仅表示内部触发。`ITickAwareAgent.OnTick(tick)` 为可选扩展（先于 `TickIntent` 调用，让主体在决策前先知道"当前 tick"）。⚠ **`IAgent`（行为切面）与 `Core/ITarget.cs` 的 `ITarget`（身份切面）不是同一个东西，不要合并** —— 见 D 层总览与 [03-decision-system.md §2.1.5](03-decision-system.md#215-iagent--itarget--两个切面不是同一个东西不要合并)。
 - ~~`AutonomousFactionAgent.cs` / `AutonomyTuning.cs` / `PerceptionLedger.cs` / `KConfig.cs`~~ — **2026-XX 评审已整体迁出引擎**：
   - `AutonomousFactionAgent`（含 `StrategicIntent` / `IResolutionFactory` / `StrategyKind`）——自治主体的具体实现，不属引擎机制。
   - `AutonomyTuning`（含 `SignalRelation`）——自治策略阈值，属游戏内容。

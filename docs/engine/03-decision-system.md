@@ -224,6 +224,95 @@ public sealed class AgentRegistry
 > **命名留痕**：`All()` 每次调用都新建 `List<int>` 并 `Sort()`，**不**依赖 `Dictionary`
 > 的枚举序（硬约束 6）。`LlmCandidates()` 返回内部 `List` 的只读视图，不做拷贝。
 
+#### 2.1.5 `IAgent` ≠ `ITarget` —— 两个切面，不是同一个东西，**不要合并**
+
+> **本节回答一个反复出现的误读**：
+> 「`IAgent` 是发起决策、影响世界的主体，`ITarget` 是承受影响的主体，
+> 所以两者应该是同一个东西；`ITarget` 收到影响后本来就要反馈，合并掉一个接口正好。」
+
+**结论：同一批实体、两个正交切面 —— 身份（`ITarget`）与行为（`IAgent`）。不合并。**
+
+| | `ITarget` | `IAgent` |
+|---|---|---|
+| 位置 | `Core/ITarget.cs` | `Decision/IAgent.cs` |
+| 成员 | `string Id` —— **仅此一个** | `int Id` / `Catalog` / `RngStream` / `OnPerception` / `TickIntent` |
+| 引擎怎么用 | **只读 Id**：比对 listener、归并发起人、交给 resolver | **主动回调**：`OnPerception` / `TickIntent` |
+| 生命周期 | **可以退化成纯壳** —— `TargetAdapter.AsTarget` 接受任意 `object` | **必须是活的** —— 域流要长期持有 |
+| 出现在哪 | `Resolution.Initiator` / `.Targets`、`PendingOccurrence` / `OccurredEvent` 的 `Targets`、`ListenerRegistration.Listener`、`IImpactResolver.ApplyImpact` 与 `IInitiatorClassifier.Classify` 的入参 | `AgentRegistry` / `SimLoop` 候选集 / `ListenerRegistration.Agent` / `SimRngWarmer.PrimeAll` |
+
+**第 ① 条：id 空间不同，且中间的映射是一条接缝。**
+`IAgent.Id` 是 `int`（`AgentRegistry` 按 `Dictionary<int, IAgent>` 索引），
+`ITarget.Id` 是 `string`。两者的桥是调用方接缝
+`ITargetLookup.Get(int agentId)`（`ImpactPipeline` 构造第四参）。
+**若两者本是一物，这条接缝根本不需要存在。**
+
+**第 ② 条：覆盖集合互不包含 —— 这是"不是同一个东西"的硬证据。**
+
+| 代码事实 | 位置 |
+|---|---|
+| 地点（如"京师/宁远"）是 `ITarget`，**永远不会** `TickIntent` | demo `CourtAgent.Commit`：`Targets = { new CourtRef(step.Place) }` |
+| **发起人**也是 `ITarget`（`Resolution.Initiator : ITarget`）——按"影响方 vs 承受方"的说法，发起方该是 `IAgent`，代码里恰恰是 `ITarget` | `Events/EventSkeleton.cs` |
+| `ListenerRegistration.Agent` **合法为 `null`** —— 纯观察者只登记可见性、不接投递：它是 `ITarget` 但没有 `IAgent` | `Events/MessageBus.cs` 头注 |
+| `TargetAdapter.AsTarget(object)` 能把**任意**对象包成 `ITarget`，甚至不要求它有状态 | `Core/TargetAdapter.cs` |
+
+> 注意第 ② 行：所谓"影响方 vs 承受方"这条线**根本不是**这两个接口的分野线 ——
+> 引擎把发起人、承受者、听众三者**统一**成了 `ITarget`（这正是 2026-XX 抽象清理的成果），
+> 把"会不会决策"**单独**留给了 `IAgent`。
+
+**第 ③ 条："`ITarget` 收到影响后要反馈"这条推理不成立 —— 反馈路径不经过 `ITarget`。**
+
+```
+事件落地 ──▶ MessageBus.Publish ──▶ Message ──▶ DeliverDue
+                                                 │
+        ITarget 在此只贡献一个字符串 ──────────────┤  按 ListenerId 匹配
+                                                 ▼
+                                    listener.Agent.OnPerception(...)   ← 反馈的接收端是 IAgent
+```
+
+引擎**从不回调 `ITarget`**。而且"数值变了"与"主体知道了"本来就是两件事：
+`IImpactResolver.ApplyImpact(ITarget, ImpactEvent)` 是**调用方的裁决器**拿着这个
+`ITarget` 去算数值、填 `ImpactResult.Changes`；引擎在这个环节是旁路的。
+一个城市的 GDP 掉了不会"反思" —— 它没有 `OnPerception`。
+
+**代码里已经把这个"配对"表达出来了，而不是"合一"。**
+`ListenerRegistration(ITarget listener, ListenerTier tier, IAgent agent)`
+—— 一个登记项同时挂两者；demo 的注册调用传的是**两个不同对象**：
+
+```csharp
+bus.Register(new CourtRef(name), agent.Tier, agent);   // CourtRef : ITarget + CourtAgent : IAgent
+```
+
+#### 合并的代价（如果真要 `interface IAgent : ITarget`）
+
+| 代价 | 说明 |
+|---|---|
+| **世界史拖着活对象** | `OccurredEvent.Targets` 会变成 `List<IAgent>` —— append-only 的历史事实从此持有行为体引用，直接违反硬约束 3 与可重放性。`ITarget` 退化到纯壳是**刻意**的 |
+| **接口污染** | 地点、纯观察者被迫实现 `OnPerception` / `TickIntent` —— 这正是 `MessageBus.cs` 头注在防的事（"把投递/行为语义塞进决策接口"） |
+| **合法状态消失** | `ListenerRegistration.Agent == null`（纯观察者）不再是合法形状 |
+| **id 类型打架** | `int Id` vs `string Id`；强行统一会废掉 `AgentRegistry` 的 int 键或逼 `IAgent` 额外带一个 string |
+| **接缝失去存在理由** | `ITargetLookup`（int → `ITarget`）正是两个 id 空间之间的桥；合并即等于把两个空间焊死 |
+
+#### 如果你真的想要"`ITarget` 也能对影响作出反应"
+
+正确形状是**可选接口**，正如 `ITickAwareAgent`（§2.1）那样 —— 而不是一个合并后的接口：
+
+```csharp
+// 调用方自定义，引擎不预设立场
+public interface ITargetResponder   // ← 名字也是示例，由调用方决定
+{
+    void OnImpacted(ImpactEvent impact);
+}
+```
+
+引擎侧已留的口子是 `PerceptionEvent.Message == null`（表示"非投递来源的内部触发"），
+但**引擎从不主动产生它**，也不得把它当作读取世界真相的入口。
+接入方式按 [`seams.md` §6.1](seams.md#61-新增一条接缝新契约) 走。
+
+> **命名留痕**：本节所论证的"两者不合并"与 `ITarget.cs` 头注记录的
+> 2026-XX 抽象清理是**同一次裁决的两面** —— 那一轮把 `SubjectRef` / `TargetRef`
+> 合并成了 `ITarget`（身份统一），并把层化主体契约收口成了 `IAgent`（行为收口）。
+> 两者是互补的两步，不是重复的两步。
+
 ### 2.2 主体感知视图 `PerceptionView`
 
 主体不可读 `SimWorld` 的全部 —— 它只能读**它应该读到的**。

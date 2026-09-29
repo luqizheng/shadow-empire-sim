@@ -102,10 +102,18 @@ ShadowEmpire.Sim.sln
 | 计划态 | `PendingOccurrence` | 决议的持有可能态；可撤销、可挂起、可被取代 |
 | 已发生事件 | `OccurredEvent` | 落地事实；append-only，不可撤 |
 | 消息 | `Message` | 一条事件抵达**某一个**听众的副本；TArrive/Fidelity 独立 |
-| 主体 | `IAgent` | 决策单元（最小集：`Id / Catalog / RngStream / OnPerception / TickIntent`） |
+| 主体 | `IAgent` | **行为**切面：会决策的活体（最小集：`Id / Catalog / RngStream / OnPerception / TickIntent`） |
+| 目标 | `ITarget` | **身份**切面：`string Id` 一个成员的引用壳（发起人 / 承受者 / 听众统一用它） |
 | 感知账本 | ~~`PerceptionLedger`~~（已随「公共面纯化」迁出引擎） | 主体的私有记忆：记仇/计策模式/威胁 |
 | 接缝 | seam | 引擎与调用方之间的接口契约；调用方实现，引擎注入 |
 | 世界史 | `WorldHistory` | append-only 的因果节点 + 投递台账 |
+
+> ⚠ **`IAgent` 与 `ITarget` 不是同一个东西，别合并。**
+> 它们常指向同一批实体，但是**两个正交切面**：`ITarget` 只有 `string Id`（引擎只读它，
+> 可退化成纯壳，地点也是 `ITarget`）；`IAgent` 是引擎**主动回调**的行为体（`int Id`，
+> `Agent` 允许为 `null` 表示纯观察者）。"ITarget 收到影响后要反馈"这条推理不成立 ——
+> 反馈的接收端是 `IAgent.OnPerception`，引擎从不回调 `ITarget`。
+> 完整论证见 [03-decision-system.md §2.1.5](03-decision-system.md#215-iagent--itarget--两个切面不是同一个东西不要合并)。
 
 ## 沿革与命名（重要）
 

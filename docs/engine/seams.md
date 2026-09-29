@@ -42,6 +42,7 @@
 | `IImpactResolver` | `WorldTick` 构造 | **是** | 动作成不成功、数值怎么变 | [§2](#iimpactresolver) |
 | `IMessageRouting` | `MessageBus` 构造 | **是** | 这条消息走哪条渠道 | [§2](#imessagerouting) |
 | `IEntityRegistry` | `WorldStateReader.EntityRegistry` | 否（可选） | 实体是否曾登记 / 存活 / 解散 | [§2](#ientityregistry) |
+| `IFieldBinder` | `WorldStateReader.FieldBinder` | 否（可选） | 「剧本字段名 → 强类型读取」的绑定表 | [§2](#ifieldbinder) |
 | `ICondition` / `IConditionDetail` | 放进 `ConditionSet.Conditions` | 否（按需） | 一条自定义条件语义 | [§2](#icondition--iconditiondetail) |
 
 > **2026-09 抽象清理**：原 `ITargetStateProvider` / `IPerceptionInterpreter` / `IResolutionFactory` 三条接缝**已从引擎移除**——目标有效性判定、事件解读、意图转决议已随「公共面纯化」整体迁出引擎（2026-09）。引擎不评估目标是否有效，也不再持有自治主体类。**写新代码不要引用这三个名字。**
@@ -102,6 +103,7 @@ public interface IImpactResolver
 
 - **调用方负责**：数值怎么算、`ImpactResult.Verdict` / `Outcome` / `Prototype` 怎么定、以及**是否就地修改 `nation`**。
 - **`nation` 是 `ITarget` 不是 `NationState`**：引擎已不再持有势力承载类型（已随「公共面纯化」迁出引擎，2026-09）；调用方若需具体字段自行向下转型。
+- ⚠ **`ITarget` 不是 `IAgent`，两者不要合并**：`ITarget` 只有 `string Id`（**身份**切面，引擎只读它，可退化成纯壳——地点也是 `ITarget`）；`IAgent` 是引擎**主动回调**的**行为**切面。"目标收到影响后要反馈"这条推理不成立——引擎从不回调 `ITarget`，反馈的接收端是 `IAgent.OnPerception`。完整论证见 [03-decision-system.md §2.1.5](03-decision-system.md#215-iagent--itarget--两个切面不是同一个东西不要合并)。
 - **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveTick` 调用 resolver，再把 `ImpactResult.Changes` 摊成历史行（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs)）。
 - **diff 不靠快照算**：历史节点里的新旧值取自 `ImpactResult.Changes`（调用方给的 `FieldChange.Before/After`）；未提供 `Text` 时引擎按 `"前 -> 后"` 格式化。**键由调用方定义**，引擎不产生任何预设词汇。
 - **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示，并作为事实路径的 `势力名.` 前缀；真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**——新代码一律填 `TargetNationId`。
@@ -280,6 +282,51 @@ public interface IEntityRegistry
 - **语义坑**：`Contains` 是"曾登记过"（死亡后仍 true）；生死判定**必须**用 `IsAlive`。这条在注释里被反复强调（[WorldStateReader.cs](../../ShadowEmpire.Sim/WorldStateReader.cs#L22-L25)）。
 - **便利实现**：`EntityRegistry`（内存版，`Register` 为额外方法）。
 
+### `IFieldBinder`
+
+[FieldKey.cs](../../ShadowEmpire.Sim/Core/FieldKey.cs) · [IFieldBinder.cs](../../ShadowEmpire.Sim/Core/IFieldBinder.cs)
+
+```csharp
+public interface IFieldBinder
+{
+    bool TryRead(object entity, string field, out double value);
+    bool KnowsField(string field);        // 仅供装配期校验使用
+}
+```
+
+- **必填性**：**可选**。挂在 `WorldStateReader.FieldBinder`；为 `null` 时 `TryGetEntityValue` 走原反射路径，行为与本接缝引入前**逐位一致**。
+- **用途**：把「剧本 JSON 里的字段名字符串」翻译成「对实体的强类型读取」。`PathCondition` 从数据读 `entities.<id>.<field>`，运行时才知道字段名；泛型键无法从运行时字符串构造，所以需要这张表。
+- **装配**：调用方用自己的 `FieldKey<T>` 声明全部字段键，再用 `FieldCatalog.Erase` 转成 `FieldBinding` 交给 `DelegateFieldBinder`：
+
+```csharp
+// 调用方侧：全部字段名由本游戏定义，引擎不提供任何一张
+public static class NationField
+{
+    public static readonly FieldKey<NationState> Order = new FieldKey<NationState>("Order", x => x.Order);
+    public static readonly FieldKey<NationState> EffectiveTroops =
+        new FieldKey<NationState>("EffectiveTroops", x => x.Troops / Math.Max(1, x.Cities));
+}
+
+reader.FieldBinder = new DelegateFieldBinder(new[]
+{
+    FieldCatalog.Erase(NationField.Order),
+    FieldCatalog.Erase(NationField.EffectiveTroops),
+});
+```
+
+- **与 `PathResolver` 的分工**：`PathResolver` 认识 `entities.<id>.<field>` 这套**路径语法**；`IFieldBinder` 只认纯粹的**字段名**，不知道路径长什么样。两层都不知道对方词汇。
+- **纪律**：`DelegateFieldBinder` **不是"引擎默认实现"**（接缝纪律 S-3）——它对具体游戏零知识，绑定表完全来自调用方。引擎提供的是**容器**，不是**词汇**。重复字段名一律抛 `SimConfigurationException`（硬约束 5）。
+- **装配期校验**：`FieldBinderValidator.ValidateConditions(binder, conditions, sourceName)` 把「剧本字段名拼错 → 求值期静默 `Unknown` → 计划被判 `Cancelled`」这条静默降级（违反硬约束 5）提前到**启动时**抛错。**只校验字段名，不校验实体 id**——实体是动态的（势力会解散、NPC 会死），按 id 校验会产生假阳性。`EntityField.Exists` / `Alive` 是引擎自带伪字段，由 `ctx.Exists()` / `ctx.IsAlive()` 供给，豁免校验。
+- **实测收益**（net8.0 Release，200 万次，走**真实引擎路径** `WorldStateReader.TryGetEntityValue` vs `ctx.TryGet(FieldKey,…)`）：
+
+  | 路径 | 耗时 | 分配 |
+  |---|---|---|
+  | 反射退路 | ~165 ns/op | **24 B/op** |
+  | `FieldKey<T>` | ~35 ns/op | **0 B/op** |
+
+  即 **~4.7× 提速 + 消除全部 GC 压力**。那 24 B/op 是 `PropertyInfo.GetValue` 对 `double` 的装箱，缓存 `PropertyInfo` 省不掉，只有强类型签名能根治。（上表是端到端、含 `GetEntity` 字典查找的真实数字；只隔离「读字段本身」时差距更大。）
+- **它修掉的两个静默缺陷**：反射路径 (a) 字段名拼错、(b) 类型不是 `float`/`double`/`int`（如 `long`）——**都静默返回 false**，最终表现为 `ConditionStatus.Unknown` → 计划被判 `Cancelled`，全程零报错。`FieldKey<T>` 下两者都是编译错误。
+
 ### `ICondition` / `IConditionDetail`
 
 [Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs)
@@ -331,7 +378,23 @@ public abstract class WorldContext
 > 机制中立、引擎确实自己知道的字段名仍保留为 `EntityField`：`Exists` / `Alive`。
 > 这条纪律的收益：换一个政治模型完全不同的游戏，**不需要碰引擎任何一行**。
 
-`ConditionStatus` 三态（[Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs#L69-L122)）：`Match` / `Mismatch` / **`Unknown`**。`Unknown` 的语义是**结构性破坏信号**（引用的目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`。旧实现把"读不到"与"读到 0 但不达标"都返回 false，这正是三态要修的问题。
+`ConditionStatus` 三态（[Conditions.cs](../../ShadowEmpire.Sim/Core/Conditions.cs)）：`Match` / `Mismatch` / **`Unknown`**。`Unknown` 的语义是**结构性破坏信号**（引用的目标不存在 / 情报未探知 / 数据缺失），引擎据此判 `Cancelled` 而非 `Waiting`。旧实现把"读不到"与"读到 0 但不达标"都返回 false，这正是三态要修的问题。
+
+#### 强类型查询面（2026-XX 新增）
+
+`WorldContext` 在抽象成员之外另有**一整段非抽象泛型查询面**（[Conditions.cs](../../ShadowEmpire.Sim/Core/Conditions.cs)）：
+
+```csharp
+public virtual object GetEntityObject(string entityId);                 // 默认 null；WorldStateReader 覆写
+public T            Get<T>(string entityId) where T : class;
+public bool         TryGet<T>(FieldKey<T> field, string entityId, out double value) where T : class;
+public bool         ValueAtLeast<T>(FieldKey<T> field, string entityId, double threshold) where T : class;
+public bool         ValueAtMost<T>(FieldKey<T> field, string entityId, double threshold) where T : class;
+```
+
+**为什么泛型只落在方法上，不落在类上**：把 `WorldContext` 写成 `WorldContext<T>` 会沿 `ICondition` → `IConditionDetail` → `ConditionCombinators` → `ConditionEvaluator` → `PathResolver` → `EventEngine` 全链泛型化，且调用方每条条件都得写死自己的世界类型（条件类从此不能跨世界复用）。而 C# 泛型参数**运行时擦除**，引擎拿到 `T` 也只能当 `object` 用——泛型化**类**给引擎内部零收益。泛型**方法**由调用点提供类型参数，编译期安全一样拿得到，传染成本为零。
+
+**零破坏**：该段全部非抽象，既有 `WorldContext` 子类（含 `WorldStateReader` 与任何外部实现）不需改动即可编译。不覆写 `GetEntityObject` 的既有实现跑 `TryGet` 只得到 `false`，不抛异常。
 
 ---
 
@@ -476,5 +539,7 @@ Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 | `fidelity.<listenerId>` 抽样域 | **未实现**（当前为确定性查表） | [time-and-determinism.md §6](time-and-determinism.md) |
 | 无界增殖三闸 D9 / 中断配额 D6 / 涟漪密度 D10 | **未实现** | `MessageBus.cs` 头注「不负责」段 |
 | 玩家投票 / 确认（`HasPassedVote` / `HasPlayerConfirmation`） | **已移出引擎**（`VoteRequirement` / `PlayerConfirmation` 类型已删） | 调用方交互层 |
+| LLM 决策的**回退**实现（[§3.4](#34-两层决策) 刻意留给调用方） | **已提供**：调用方侧库 [`ShadowEmpire.AiFramework`](../ShadowEmpire.AiFramework/README.md) 实现 `LlmDecisionDriverBase`（LLamaSharp）+ 可观测降级 | `ShadowEmpire.AiFramework` |
+| `docs/engine/03-decision-system.md` 里的 `LlamaSharpDriver` 草图 | **已过时**：草图用的是 `InstructExecutor.Infer`（已废弃）与 `AntiPrompts` 位置错误；以 `ShadowEmpire.AiFramework/Driver/LlamaSharpDecisionDriver.cs` 源码为准 | 引擎草图不修，指向新库 |
 
 > 沿革说明：源码注释中引用的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` 等编号是**外部档案**，多数不在本仓库内。本文在引用它们时都同时自述了机制；不要假设读者持有那些档案（见 [README](README.md) 的"沿革与命名"）。
