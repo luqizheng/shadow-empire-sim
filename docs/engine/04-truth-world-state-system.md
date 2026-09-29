@@ -334,7 +334,8 @@ public WorldView View
 即使 `RunImpact()` 写了 13 条新事实也一样。原因有二：① 冻结快照优先返回；
 ② `StateChangedFact` 本就不进投影（§4）。
 
-详见 [05-sim-loop.md](05-sim-loop.md) §3.5 与 `demos/` 的实测输出。
+详见 [05-sim-loop.md](05-sim-loop.md) §3.5 与 `ShadowEmpire.Sim.Tests` 里
+`TestSimLoopCouncil` 这类用例的实测输出。
 
 ---
 

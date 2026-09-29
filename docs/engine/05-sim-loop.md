@@ -71,7 +71,7 @@ Impact / StrategicDecision / Decay` —— **六个，不是五个**。
 PRNG 流由调用方按需持有，命名约定见
 [`time-and-determinism.md` §3.3](./time-and-determinism.md)。
 
-`demos/DemoRig.cs` 给出的**一种**分域选择（示例，不是引擎契约）：
+一种常见的**分域选择**（示例，不是引擎契约）：
 
 ```
 Routing           →  "routing"

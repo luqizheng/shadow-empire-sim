@@ -69,6 +69,12 @@ Ck 'new ImpactResolver\(' "$e/WorldTick.cs"                    # 接缝不 new  
 | `NoWarn` | `CS1591` | 仅抑制"缺少 XML 注释" |
 | 外部依赖 | **无** | 不得添加 `PackageReference` |
 
+> **调用方侧补充**：[`ShadowEmpire.AiFramework`](ShadowEmpire.AiFramework/README.md) 是引擎的**消费者**
+> （调用方侧库，不是引擎的一部分），封装 LLamaSharp 驱动的 LLM 决策、模型自动定位与可观测降级。
+> 它**允许**有 `PackageReference` —— 硬约束 1 只约束 `ShadowEmpire.Sim`。
+> 引擎侧因此仍满足「零 vendor 类型」：LLamaSharp 类型止步于该库内部。
+> ⚠ 它**不在** `ShadowEmpire.Sim.sln` 里（该 sln 只含引擎自身与引擎测试）。
+
 **最常见的构建失败**：未使用的私有字段 / 未使用的方法参数。加接缝参数但暂不消费时，用 `_` 前缀命名或显式消费。
 
 `LangVersion=9` 不得擅自放宽——沿革理由见 [docs/engine/build-and-testing.md](docs/engine/build-and-testing.md) §3。
@@ -169,7 +175,7 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 | `deliver.<listenerId>` | 消息投递抽样 | [MessageBus.cs](ShadowEmpire.Sim/MessageBus.cs) |
 | `agent.<agentId>.<streamName>` | 主体分域（由 `SimRngWarmer.Prime` 预热） | [SimRngWarmer.cs](ShadowEmpire.Sim/SimRngWarmer.cs) |
 
-> 第三个的**域名由调用方定**——引擎不规定 `routing` / `perception` / `impact` 之类。`demos/DemoRig.cs:219` 选了 5 个，那只是 demo 的选择。
+> 第三个的**域名由调用方定**——引擎不规定 `routing` / `perception` / `impact` 之类。`demos/ShadowEmpire.Demo.CoalHill/CourtAgent.cs:41` 每个主体只租了一条 `agent.<id>.<name>`，那只是 demo 的选择。
 > `SimRngWarmer.Prime` 只触发构造、不调 `NextRaw()`，因此**预热不消耗熵**，且对同一 `(agentId, streamName)` 幂等。
 
 **分域流必须长期持有，不可每次调用重建** —— 重建即破坏可复现性。

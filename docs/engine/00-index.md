@@ -11,7 +11,7 @@
 | 03 | [决策系统](03-decision-system.md) | 内置 AI + LLM 双层、RelationDrivenNode、性能预算 |
 | 04 | [世界状态系统](04-truth-world-state-system.md) | append-only 事实流、因果链、view 冻结 |
 | 05 | [Sim Loop](05-sim-loop.md) | 六阶段循环、朝会状态机 |
-| — | [Demo 装配说明](demo-assembly-guide.md) | 接缝装配清单、demo 场景与验收标准（demo 代码已落地，偏差见该文 §9） |
+| — | [煤山那一夜 demo](../../demos/ShadowEmpire.Demo.CoalHill/README.md) | 唯一在库 demo：事件-消息-决策闭环的可运行装配（调用方侧，不进 `.sln`） |
 
 ## 架构决策记录（ADR）
 

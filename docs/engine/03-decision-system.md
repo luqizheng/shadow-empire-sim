@@ -560,8 +560,8 @@ internal sealed class StubCadence : IStrategicCadence
 }
 ```
 
-> **这是真实的调用方侧陷阱**，不是理论风险：`demos/DemoSeams.cs` 与
-> `ShadowEmpire.Sim.Tests/TestSimLoopCouncil.cs` **两个实现都显式转发了**。
+> **这是真实的调用方侧陷阱**，不是理论风险：引擎测试
+> `ShadowEmpire.Sim.Tests/TestSimLoopCouncil.cs` 里的 `StubCadence` **显式转发了**。
 > 漏写不会编译报错，只会在运行到战略 tick 时炸 —— 写完 `IStrategicCadence` 实现，
 > **第一件事就是检查 `IsStrategicTick` 有没有转发**。
 
