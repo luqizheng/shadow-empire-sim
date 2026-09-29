@@ -5,6 +5,10 @@ obj/
 *.suo
 .vs/
 
+# 教学文档站点（site/）的 npm 本地缓存。
+# site/.npmrc 把 cache 指向 .npm-cache，而 npm 会按 git 仓库根解析该相对路径。
+.npm-cache/
+
 # 本地 agent 配置（不属于共享引擎仓）
 .reasonix/
 .claude/

@@ -11,6 +11,7 @@
 
 - `ShadowEmpire.Sim/` — net8.0 类库，纯逻辑内核（无第三方依赖、无任何平台 SDK 依赖）
 - `ShadowEmpire.Sim.Tests/` — 引擎测试（只测机制，不读任何数据文件）
+- `site/` — **教学文档**（VitePress）：`cd site && npm install && npm run dev` 起本地预览
 - `docs/engine/` — 引擎开发文档集
 - `ShadowEmpire.Sim.sln` — 只含引擎自身与引擎测试两个项目
 
