@@ -439,7 +439,7 @@ C# 9 没有 `init`）。
 ### 3.2 `LlmDecisionDriverBase` 抽象基类
 
 ```csharp
-// 引擎侧（ShadowEmpire.Sim/IAiDriver.cs）—— 不含任何 vendor SDK 类型
+// 引擎侧（ShadowEmpire.Sim/Decision/IAiDriver.cs）—— 不含任何 vendor SDK 类型
 public sealed class LlmCallOptions
 {
     public int     MaxTokens     { get; set; } = 1024;

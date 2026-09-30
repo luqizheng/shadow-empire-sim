@@ -336,7 +336,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 **判据一句话：领域求解不进本引擎。**
 
 - 若模块消费势力状态或产出 `ImpactResult`，它就是**领域求解**，应实现为 `IImpactResolver` 的实现放在引擎外，**不要**加进引擎。
-- 引擎侧只保留接缝与 `ImpactEvent` / `ImpactResult` 数据形状（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）。新增领域求解时**引擎代码不需要改动**。
+- 引擎侧只保留接缝与 `ImpactEvent` / `ImpactResult` 数据形状（[ImpactTypes.cs](../../ShadowEmpire.Sim/Core/ImpactTypes.cs)）。新增领域求解时**引擎代码不需要改动**。
 - 引擎侧**不得**出现具体势力名 / 人名 / 剧本数值（承 csproj 头注硬约束）。
 
 ### 7.3 新增一个枚举值
@@ -357,7 +357,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 
 1. **先问它是不是该在引擎里。** 引擎已于 2026-09 删除 `TuningParams`（119 个字段、消费数为 0），也不再读调参 JSON。若该数值只服务于游戏内容，直接在调用方侧定义，引擎无需参与。
 2. 若它**确实**是引擎机制的一部分（如 `EventEngine.MaxPendingPerFaction`），在**引擎类型**上加 `public` 属性并**给默认值**；
-3. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**，让构造 / 装载处缺项即抛错——范例是 `DeliveryTable`：调用方若未对某渠道 `Add` 规则，`MessageBus` 在投递时抛错（[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs)），**不做静默兜底**；
+3. 若**必须显式配置**（无合理默认），刻意**不给 C# 默认值**，让构造 / 装载处缺项即抛错——范例是 `DeliveryTable`：调用方若未对某渠道 `Add` 规则，`MessageBus` 在投递时抛错（[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs)），**不做静默兜底**；
 4. 在字段注释里标注状态：`[LIVE]`（有消费点）/ `[DEAD]`（声明但无消费）/ `[PLACEHOLDER·R5]`（数值待校准）。这套标注是既有的**死参数清算**机制，沿用即可。
 5. 引擎测试**不读**任何数据文件——需要时在测试里显式 `new` 出对象。
 

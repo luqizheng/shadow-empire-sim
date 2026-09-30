@@ -15,7 +15,7 @@ Sim Loop **不是**游戏，也不是"主循环"。它是**编排器（orchestra
 - 它暴露**分阶段** API（`RunRouting` / `RunPerception` / `RunTacticalDecisionAsync` /
   `RunImpact` / `RunDecay`），让上层调用方按需挂起 / 慢放 / 注入
 
-> 真实的公开面只有一个类：[`ShadowEmpire.Sim/SimLoop.cs`](../../ShadowEmpire.Sim/SimLoop.cs)。
+> 真实的公开面只有一个类：[`ShadowEmpire.Sim/Core/SimLoop.cs`](../../ShadowEmpire.Sim/Core/SimLoop.cs)。
 > 本册不重复抄它的签名；需要逐字对照时直接读那个文件。
 
 ---
@@ -311,7 +311,7 @@ public sealed class SimLoop
 ```
 
 > `SimPhase` / `SimLoopState` 两个枚举也声明在同一个文件里（§4）。
-> 完整构造签名见 [`SimLoop.cs`](../../ShadowEmpire.Sim/SimLoop.cs)。
+> 完整构造签名见 [`SimLoop.cs`](../../ShadowEmpire.Sim/Core/SimLoop.cs)。
 
 **一次朝会的完整序列**：
 
@@ -490,7 +490,7 @@ public enum SimLoopState
 > （`RunRouting` 返回 `id → envelopes`、`RunPerception` 返回 `id → view`、
 > `RunImpact` 返回 `ActionResolvedFact[]`），调用方在自己那一层订阅即可。
 >
-> 完整公开面见 [`ShadowEmpire.Sim/SimLoop.cs`](../../ShadowEmpire.Sim/SimLoop.cs)
+> 完整公开面见 [`ShadowEmpire.Sim/Core/SimLoop.cs`](../../ShadowEmpire.Sim/Core/SimLoop.cs)
 > 或本册 §3.5.3 的签名摘要。
 
 ---

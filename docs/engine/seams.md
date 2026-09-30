@@ -25,7 +25,7 @@
 | # | 纪律 | 后果 |
 |---|---|---|
 | **S-1** | 接缝**必须注入**，不注入 = **编译不过** | 而不是静默退化到引擎自带的算法 |
-| **S-2** | 引擎侧编排代码**不得 `new` 任何具体实现** | 可被 grep 检查：`rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 |
+| **S-2** | 引擎侧编排代码**不得 `new` 任何具体实现** | 可被 grep 检查：`rg "new ImpactResolver\(" ShadowEmpire.Sim/Core/WorldTick.cs` → 0 命中 |
 | **S-3** | 引擎**不提供默认实现**（`ImpactResolver` 是**参考实现**，不是默认值） | 换人 = 换注入对象，不改引擎代码 |
 
 违反 S-1 的合理解释只有一种：**这个信息引擎真的自己知道**（如 `WorldState`、`ResolvedTick`）。除此之外一律走接缝。
@@ -55,7 +55,7 @@
 
 > 它同时是**投递链的起点**：`PerceptionDecisionLoop` 构造时把它接到 `MessageBus.Publish`，于是"事件落地"自动产生消息（见 [seams.md §4](#4-最小装配示例)）。
 
-> **2026-09 抽象清理**：原 `OnNotOccurred` / `OnPlayerConfirmationRequested` / `OnVoteReconfirmRequested` 三个回调**已从 `EventEngine` 移除**——玩家交互属游戏逻辑。`EventEngine` 公开回调目前只剩 `OnEventOccurred` 一个（见 [EventEngine.cs](../../ShadowEmpire.Sim/EventEngine.cs) 头注）。
+> **2026-09 抽象清理**：原 `OnNotOccurred` / `OnPlayerConfirmationRequested` / `OnVoteReconfirmRequested` 三个回调**已从 `EventEngine` 移除**——玩家交互属游戏逻辑。`EventEngine` 公开回调目前只剩 `OnEventOccurred` 一个（见 [EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs) 头注）。
 
 ### 1.3 引擎侧可选接缝（**非必填** · 2026-XX 抽象清理新增）
 
@@ -75,7 +75,7 @@
 
 ### `IGameDataPaths`
 
-[IGameDataPaths.cs](../../ShadowEmpire.Sim/IGameDataPaths.cs)
+[IGameDataPaths.cs](../../ShadowEmpire.Sim/Core/IGameDataPaths.cs)
 
 ```csharp
 public interface IGameDataPaths
@@ -87,12 +87,12 @@ public interface IGameDataPaths
 - **为什么存在**：解耦前引擎常量硬编码了 `"sim/seed/world_v0.6.json"` 这类路径，使引擎**知道游戏仓库长什么样**。现在引擎不持有路径常量、不做文件系统探测——**只负责"拿到一个路径 → 读 → 解析 → 返回对象"**。
 - **便利实现**：`ExplicitGameDataPaths(seedPath)`，参数为空即抛 `ArgumentNullException`。
 - **2026-09 · `TuningPath` 已删除**：调参 JSON 从不由引擎读取。`TuningParams` 有 119 个 public 字段而引擎消费 0 个，调参属游戏内容——调用方在自己的 `IImpactResolver` 实现里自行加载。引擎侧只提供 `JsonLoader` 的通用原语（`GetDouble` / `GetInt` / `GetString` / `GetBool` / `Require` / `ParseEnum`）供其解析。
-- **配套入口**：`SeedLoader.Load(seed, IGameDataPaths)` → 转发到 `Load(seed, paths.SeedPath)`。缺文件抛 `FileNotFoundException`，**无兜底**（[SeedLoader.cs](../../ShadowEmpire.Sim/SeedLoader.cs)）。
+- **配套入口**：`SeedLoader.Load(seed, IGameDataPaths)` → 转发到 `Load(seed, paths.SeedPath)`。缺文件抛 `FileNotFoundException`，**无兜底**（[SeedLoader.cs](../../ShadowEmpire.Sim/Core/SeedLoader.cs)）。
 - **CI 判据**：引擎的 `.cs` / `.csproj` 中不得出现 `using` 任何调用方命名空间、不得 `ProjectReference` 游戏项目、不得硬编码 `data/` 路径或具体势力名。注释中提及迁移来源不违反本判据（仅作沿革留存）。
 
 ### `IImpactResolver`
 
-[IImpactResolver.cs](../../ShadowEmpire.Sim/IImpactResolver.cs)
+[IImpactResolver.cs](../../ShadowEmpire.Sim/Core/IImpactResolver.cs)
 
 ```csharp
 public interface IImpactResolver
@@ -125,9 +125,9 @@ public class ImpactEvent
 }
 ```
 
-`Type` 与 `TargetFaction` 都是 **`int`**，不是枚举：原本的 `ImpactType` / `FactionType` 枚举属游戏内容，已随「公共面纯化」迁出引擎（2026-09），引擎侧只保留接缝协议字段本身（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs#L9-L35)）。**引擎只搬运这个整数，不解释它的含义**——具体数值语义由 resolver 实现的接缝方负责。
+`Type` 与 `TargetFaction` 都是 **`int`**，不是枚举：原本的 `ImpactType` / `FactionType` 枚举属游戏内容，已随「公共面纯化」迁出引擎（2026-09），引擎侧只保留接缝协议字段本身（[ImpactTypes.cs](../../ShadowEmpire.Sim/Core/ImpactTypes.cs#L9-L35)）。**引擎只搬运这个整数，不解释它的含义**——具体数值语义由 resolver 实现的接缝方负责。
 
-`ImpactResult` 字段（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）：`NationName` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
+`ImpactResult` 字段（[ImpactTypes.cs](../../ShadowEmpire.Sim/Core/ImpactTypes.cs)）：`NationName` / `Changes` / `Verdict` / `Type` / `Prototype` / `Outcome`。全部为**数据形状**，引擎只读不解释。
 
 > **2026-09 · 通用化**：原类持有 14 个具名字段（`PrevHawk` / `NewDove` / `VacHawkGain` / `FengSheng` / `PhysicalLoss` / `DeltaHawk` / `PrevTendency` …），编码的是某一款游戏的"鹰/鸽二元党派 + 封圣 + 继位空位"模型；`WorldTick` 与 `ImpactPipeline` 更把这些名字**硬编码成世界史事实键**。现改为 `IReadOnlyList<FieldChange>`：
 
@@ -144,15 +144,15 @@ public struct FieldChange
 
 `Changes` 的键**完全由调用方定义**：引擎只负责"按键写 `StateChangedFact` + 按键写历史行"。`Verdict` 是引擎唯一真正需要知道的概念（动作成败的理由，进 `ActionResolvedFact.Reason`）；`Prototype` / `Outcome` 是纯字符串标签，为空则不写行。
 
-**`ImpactType` 枚举已不在引擎内**：[Enums.cs](../../ShadowEmpire.Sim/Enums.cs) 共 56 行，只含两个枚举——`EventSource`（4 档）与 `PriorityLevel`（5 档）——**不含 `ImpactType`**。因此新增一种影响类型 = 由接缝方约定一个新的 `int` 取值 + 在 resolver 实现里加分支，**引擎侧不改代码**。
+**`ImpactType` 枚举已不在引擎内**：[Enums.cs](../../ShadowEmpire.Sim/Core/Enums.cs) 共 56 行，只含两个枚举——`EventSource`（4 档）与 `PriorityLevel`（5 档）——**不含 `ImpactType`**。因此新增一种影响类型 = 由接缝方约定一个新的 `int` 取值 + 在 resolver 实现里加分支，**引擎侧不改代码**。
 
-> **参考实现与领域求解文件已整体迁出引擎（✅ 已收口 · 2026-09）**：`ImpactResolver` 的参考实现与其余领域求解文件（`FactionPowerModel` / `PropagationEngine` / `ReactionMatrix` / `PersonGenerator` 等）已随「公共面纯化」**整体迁出引擎**。引擎侧**只保留本接缝与 `ImpactEvent` / `ImpactResult` 数据形状**（[ImpactTypes.cs](../../ShadowEmpire.Sim/ImpactTypes.cs)）；`WorldTick` 构造不注入仍抛错。
+> **参考实现与领域求解文件已整体迁出引擎（✅ 已收口 · 2026-09）**：`ImpactResolver` 的参考实现与其余领域求解文件（`FactionPowerModel` / `PropagationEngine` / `ReactionMatrix` / `PersonGenerator` 等）已随「公共面纯化」**整体迁出引擎**。引擎侧**只保留本接缝与 `ImpactEvent` / `ImpactResult` 数据形状**（[ImpactTypes.cs](../../ShadowEmpire.Sim/Core/ImpactTypes.cs)）；`WorldTick` 构造不注入仍抛错。
 >
 > 该裁定的口径是「**引擎 = 纯机制**」：凡含专有名、含领域公式、含需按剧本校准的数值的模块都不进引擎。**这是一条本仓库自身的边界决定**，不因调用方的项目结构而变——不要因为"反正那边已有现成实现"就把领域求解重新加回引擎。
 
 ### `IMessageRouting`
 
-[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs#L265-L272)
+[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs#L265-L272)
 
 ```csharp
 public interface IMessageRouting
@@ -163,7 +163,7 @@ public interface IMessageRouting
 
 - **调用方负责**：渠道选择需要"城市间位置关系 / 电报局分布 / 通商口岸"这类**游戏层**数据，而引擎不认识具体地名。
 - **返回 `null` = 该渠道对这条 listener 不可达**（本消息不投递）。注意这与机密判定不同：机密判定由 `MessageBus` 按 `tier >= secrecy` 做，本接口只管"走哪条路"。
-- `DeliveryChannel` 五档：`Direct` / `Telegraph` / `Newspaper` / `Courier` / `WordOfMouth`（[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs#L23-L39)）。**这是渠道的身份，不是它的参数**——延迟区间与保真度基准全部来自 `DeliveryTable`（tuning JSON），不进代码。
+- `DeliveryChannel` 五档：`Direct` / `Telegraph` / `Newspaper` / `Courier` / `WordOfMouth`（[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs#L23-L39)）。**这是渠道的身份，不是它的参数**——延迟区间与保真度基准全部来自 `DeliveryTable`（tuning JSON），不进代码。
 
 `DeliveryTable` 由调用方自行构造并注入 `MessageBus`，其行为契约：
 
@@ -186,7 +186,7 @@ fidelity = clamp( fidelityBase[channel] × listenerDecay[tier], 0, 1 )
 
 **入队判定**：`listenerTier >= event.secrecy`，**自涉豁免**——发起者无条件入队（"我做的事我不用等报纸"）。
 
-`ListenerTier` 与事件 `Secrecy` **共用同一 0–4 标尺**（[MessageDelivery.cs](../../ShadowEmpire.Sim/MessageDelivery.cs#L41-L65)）：
+`ListenerTier` 与事件 `Secrecy` **共用同一 0–4 标尺**（[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs#L41-L65)）：
 
 | 值 | Tier（渗透度） | Secrecy（机密程度） |
 |---|---|---|
@@ -200,11 +200,11 @@ fidelity = clamp( fidelityBase[channel] × listenerDecay[tier], 0, 1 )
 
 ### 历法：已不属于接缝
 
-`IGameCalendar` / `SimpleGameCalendar`（原含月长、`ToDate`、`ToAbsolute` 等历法方法）已随 **ADR-0001 从引擎整块删除**——**引擎不持有历法，也不再注入历法**。引擎里也没有任何"按间隔复检"的时间锚点：`CheckAnchor` / `CheckProgress` / `CheckRecord` 已随「公共面纯化」删除（[EventSkeleton.cs](../../ShadowEmpire.Sim/EventSkeleton.cs#L13-L19) 头注）。因此本册不再有历法接缝；`EventEngine` / `WorldStateReader` 的构造签名里也不再有历法参数（[EventEngine.cs](../../ShadowEmpire.Sim/EventEngine.cs#L62-L71) 为三参构造）。
+`IGameCalendar` / `SimpleGameCalendar`（原含月长、`ToDate`、`ToAbsolute` 等历法方法）已随 **ADR-0001 从引擎整块删除**——**引擎不持有历法，也不再注入历法**。引擎里也没有任何"按间隔复检"的时间锚点：`CheckAnchor` / `CheckProgress` / `CheckRecord` 已随「公共面纯化」删除（[EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs#L13-L19) 头注）。因此本册不再有历法接缝；`EventEngine` / `WorldStateReader` 的构造签名里也不再有历法参数（[EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L62-L71) 为三参构造）。
 
 ### `IEventFormatter`（**可选** · 2026-XX 抽象清理新增）
 
-[IEventFormatter.cs](../../ShadowEmpire.Sim/IEventFormatter.cs)
+[IEventFormatter.cs](../../ShadowEmpire.Sim/Core/IEventFormatter.cs)
 
 ```csharp
 public interface IEventFormatter
@@ -217,7 +217,7 @@ public interface IEventFormatter
 ```
 
 - **必填性**：**可选**。`EventEngine.Formatter` 默认 `new DefaultEventFormatter()`。
-- **`RetractionChanges` 已删除** —— 引擎不持有目标撤回判定（已迁出引擎），该方法没有数据可格式化。`BuildEvidenceChanges` 相应移除了 retraction / progress 字段（见 [IEventFormatter.cs](../../ShadowEmpire.Sim/IEventFormatter.cs) 头注）。
+- **`RetractionChanges` 已删除** —— 引擎不持有目标撤回判定（已迁出引擎），该方法没有数据可格式化。`BuildEvidenceChanges` 相应移除了 retraction / progress 字段（见 [IEventFormatter.cs](../../ShadowEmpire.Sim/Core/IEventFormatter.cs) 头注）。
 - **抽出动机**：原本 EventEngine 内联了字符串拼接方法，把字典键名直接落到世界史节点。这**展示职责**与"事件管道"机制耦合，违反零反向依赖的"判定权外置"精神。
 - **抽象边界**：本接缝只负责**字符串与字典的产出形状**（键名约定、字段顺序、数值精度）。游戏层可注入实现来适配自家日志 / 纪要风格，但**不应**借此往世界史写游戏专有术语（那是数据形状的扩展，不在本接缝范围）。
 - **默认实现保留在引擎内**——它与游戏内容无关（仍是 tOccur / resolvedTick / leadTime / closedBy 等机制键名），不破"零反向依赖"硬约束。
@@ -225,7 +225,7 @@ public interface IEventFormatter
 
 ### `IEventClassifier`（**可选** · 2026-XX 抽象清理新增）
 
-[IEventClassifier.cs](../../ShadowEmpire.Sim/IEventClassifier.cs)
+[IEventClassifier.cs](../../ShadowEmpire.Sim/Core/IEventClassifier.cs)
 
 ```csharp
 public interface IEventClassifier
@@ -247,7 +247,7 @@ public interface IEventClassifier
 
 ### `IInitiatorClassifier`（**可选** · 2026-XX 抽象清理新增）
 
-[IInitiatorClassifier.cs](../../ShadowEmpire.Sim/IInitiatorClassifier.cs)
+[IInitiatorClassifier.cs](../../ShadowEmpire.Sim/Core/IInitiatorClassifier.cs)
 
 ```csharp
 public interface IInitiatorClassifier
@@ -265,7 +265,7 @@ public interface IInitiatorClassifier
 
 ### `IEntityRegistry`
 
-[WorldStateReader.cs](../../ShadowEmpire.Sim/WorldStateReader.cs#L255-L262)
+[WorldStateReader.cs](../../ShadowEmpire.Sim/World/WorldStateReader.cs#L255-L262)
 
 ```csharp
 public interface IEntityRegistry
@@ -279,9 +279,9 @@ public interface IEntityRegistry
 ```
 
 - **必填性**：可选。`EventEngine` 构造的 `entities` 参数默认 `null`；传入时会同时挂到 `WorldStateReader.EntityRegistry` 上。
-- **用途**：供给 `WorldContext` 的 `entities.X.alive` / `entities.X.exists` 路径条件（[Conditions.cs `EntityField`](../../ShadowEmpire.Sim/Conditions.cs#L236-L240)）。
+- **用途**：供给 `WorldContext` 的 `entities.X.alive` / `entities.X.exists` 路径条件（[Conditions.cs `EntityField`](../../ShadowEmpire.Sim/Core/Conditions.cs#L236-L240)）。
 - **与 `ITargetStateProvider` 的分工**（易混）：前者供**条件求值**读实体状态；后者供**目标撤回判定**给出成因分类。**不要用一个替代另一个**。
-- **语义坑**：`Contains` 是"曾登记过"（死亡后仍 true）；生死判定**必须**用 `IsAlive`。这条在注释里被反复强调（[WorldStateReader.cs](../../ShadowEmpire.Sim/WorldStateReader.cs#L22-L25)）。
+- **语义坑**：`Contains` 是"曾登记过"（死亡后仍 true）；生死判定**必须**用 `IsAlive`。这条在注释里被反复强调（[WorldStateReader.cs](../../ShadowEmpire.Sim/World/WorldStateReader.cs#L22-L25)）。
 - **便利实现**：`EntityRegistry`（内存版，`Register` 为额外方法）。
 
 ### `IFieldBinder`
@@ -331,7 +331,7 @@ reader.FieldBinder = new DelegateFieldBinder(new[]
 
 ### `ICondition` / `IConditionDetail`
 
-[Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs)
+[Conditions.cs](../../ShadowEmpire.Sim/Core/Conditions.cs)
 
 ```csharp
 public interface ICondition
@@ -354,9 +354,9 @@ public interface IConditionDetail          // 可选实现：能给出完整证�
 3. 同一世界状态下重复调用结果一致；
 4. 引用的状态必须可被至少一个情报渠道探知。
 
-**扩写方式**：新增条件 = **新增一个 `ICondition` 实现类**，而不是往枚举 / 解析器里加分支。这条被写成"反设计警告"（[Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs#L20-L25)）。
+**扩写方式**：新增条件 = **新增一个 `ICondition` 实现类**，而不是往枚举 / 解析器里加分支。这条被写成"反设计警告"（[Conditions.cs](../../ShadowEmpire.Sim/Core/Conditions.cs#L20-L25)）。
 
-**`WorldContext` 是条件与游戏世界之间的唯一通道**（[Conditions.cs](../../ShadowEmpire.Sim/Conditions.cs#L152-L214)）：
+**`WorldContext` 是条件与游戏世界之间的唯一通道**（[Conditions.cs](../../ShadowEmpire.Sim/Core/Conditions.cs#L152-L214)）：
 
 ```csharp
 public abstract class WorldContext
@@ -408,12 +408,12 @@ public bool         ValueAtMost<T>(FieldKey<T> field, string entityId, double th
 public Action<OccurredEvent> OnEventOccurred { get; set; }
 ```
 
-计划落地成事件时触发。**它是投递链的起点**——`PerceptionDecisionLoop` 构造时把它接到 `MessageBus.Publish`，于是"事件落地"自动产生消息（[PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/PerceptionDecisionLoop.cs#L78-L79)）。
+计划落地成事件时触发。**它是投递链的起点**——`PerceptionDecisionLoop` 构造时把它接到 `MessageBus.Publish`，于是"事件落地"自动产生消息（[PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L78-L79)）。
 
 **唯一约束**：每个 `EventEngine` 只应装配一个 `PerceptionDecisionLoop`（重复装配会重复入队，被重复键检查抛错拦下）。调用方可在此回调用 `+=` 追加自己的观察逻辑。
 
 > **2026-09 抽象清理**：原 §3.2 `OnNotOccurred` / §3.3 `OnPlayerConfirmationRequested` / §3.4 `OnVoteReconfirmRequested` 三节**已整节删除**——三个回调均已从 `EventEngine` 移除。"什么没有发生"与"玩家是否作答"属**游戏交互与叙事反馈**，已随「公共面纯化」整体迁出引擎（2026-09）。
-> 连带移除的机制：`ResolvePlayerConfirmation` / `SupersedeAndRetrigger` / `ResumeFromConfirmation` / `CheckAnchor` / `ConditionSet.Validate` 的 `RevalMode`×`PlayerReq` 互斥校验，以及 `RetractionTrigger` / `RetractionTargetId` / `PlayerReq` / `VoteReq` / `RevalMode` 等字段（见 [EventSkeleton.cs](../../ShadowEmpire.Sim/EventSkeleton.cs) 与 [EventEngine.cs](../../ShadowEmpire.Sim/EventEngine.cs) 头注）。
+> 连带移除的机制：`ResolvePlayerConfirmation` / `SupersedeAndRetrigger` / `ResumeFromConfirmation` / `CheckAnchor` / `ConditionSet.Validate` 的 `RevalMode`×`PlayerReq` 互斥校验，以及 `RetractionTrigger` / `RetractionTargetId` / `PlayerReq` / `VoteReq` / `RevalMode` 等字段（见 [EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs) 与 [EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs) 头注）。
 > 引擎侧仍保留的两条等价能力：`EventEngine.CancelPending` / `ExpirePending`（引擎主动撤销），以及 `ResolutionStatus.Cancelled`。
 
 ---
@@ -506,7 +506,7 @@ Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 ## 4.1 最小装配示例（栈二 · `SimWorld` 系）
 
 > 这是**要有影响阶段**的游戏的装配形状。
-> 参考活体：[`games/ShadowEmpire.WarCore/Battle.cs`](../../games/ShadowEmpire.WarCore/Battle.cs:116)。
+> 参考活体：[`games/ShadowEmpire.WarCore/Battle.cs`](../../games/ShadowEmpire.WarCore/Battle.cs)（`116-138` 行）。
 
 ```csharp
 using ShadowEmpire.Sim;
@@ -577,7 +577,7 @@ loop.RunDecay();           // 推进 tick，并自动 BeginTick 下一个
 
 | 检查项 | 命令 / 方式 | 期望 |
 |---|---|---|
-| 引擎不硬编码具体实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` | 0 命中 |
+| 引擎不硬编码具体实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/Core/WorldTick.cs` | 0 命中 |
 | 引擎不认识任何上层命名空间 | `rg "^\s*using\s+[A-Za-z0-9_.]+\." ShadowEmpire.Sim \| rg -v "using System"` | 0 命中（注释除外） |
 | 引擎不引用游戏项目 | 检查 `ShadowEmpire.Sim.csproj` 无 `ProjectReference` | 无 |
 | 引擎无外部包依赖 | 检查 `*.csproj` 无 `PackageReference` | 无 |
@@ -633,7 +633,7 @@ loop.RunDecay();           // 推进 tick，并自动 BeginTick 下一个
 | `fidelity.<listenerId>` 抽样域 | **未实现**（当前为确定性查表） | [time-and-determinism.md §6](time-and-determinism.md) |
 | 无界增殖三闸 D9 / 中断配额 D6 / 涟漪密度 D10 | **未实现** | `MessageBus.cs` 头注「不负责」段 |
 | 玩家投票 / 确认（`HasPassedVote` / `HasPlayerConfirmation`） | **已移出引擎**（`VoteRequirement` / `PlayerConfirmation` 类型已删） | 调用方交互层 |
-| LLM 决策的**回退**实现（[§3.4](#34-两层决策) 刻意留给调用方） | **已提供**：调用方侧库 [`ShadowEmpire.AiFramework`](../ShadowEmpire.AiFramework/README.md) 实现 `LlmDecisionDriverBase`（LLamaSharp）+ 可观测降级 | `ShadowEmpire.AiFramework` |
+| LLM 决策的**回退**实现（[§3.4](#34-两层决策) 刻意留给调用方） | **已提供**：调用方侧库 [`ShadowEmpire.AiFramework`](../../ShadowEmpire.AiFramework/README.md) 实现 `LlmDecisionDriverBase`（LLamaSharp）+ 可观测降级 | `ShadowEmpire.AiFramework` |
 | `docs/engine/03-decision-system.md` 里的 `LlamaSharpDriver` 草图 | **已过时**：草图用的是 `InstructExecutor.Infer`（已废弃）与 `AntiPrompts` 位置错误；以 `ShadowEmpire.AiFramework/Driver/LlamaSharpDecisionDriver.cs` 源码为准 | 引擎草图不修，指向新库 |
 
 > 沿革说明：源码注释中引用的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` 等编号是**外部档案**，多数不在本仓库内。本文在引用它们时都同时自述了机制；不要假设读者持有那些档案（见 [README](README.md) 的"沿革与命名"）。

@@ -2,7 +2,7 @@
 
 - **状态**：已接受（记录现状 + 选型归属；**不合并、不删除任何一条**）
 - **日期**：2026-09-30
-- **相关**：[ADR-0011](adr-0011-truth-world-state-system.md)（`WorldView` 冻结）、[ADR-0012](adr-0012-sim-loop.md)（六阶段 Sim Loop）、[seams.md](../seams.md) §4 最小装配
+- **相关**：[ADR-0011](adr-0011-truth-world-state-system.md)（`WorldView` 冻结）、[ADR-0012](adr-0012-sim-loop.md)（六阶段 Sim Loop）、[seams.md](seams.md) §4 最小装配
 - **触发**：《神弃之地》R-10 spike —— 同一进程内两个引擎实例 + 延后战报交付，`dotnet run` → 6/6 通过，但暴露了本条
 
 ---
