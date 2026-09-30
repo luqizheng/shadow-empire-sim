@@ -31,7 +31,66 @@ CoalHill demo、测试与文档。
 
 ---
 
-## 二、事实分两类，只有一类可裁
+## 一之二、🔴 BUG-1：栈二的 `WorldView` **可证明恒为空**
+
+> **本条比 E1–E8 任何一条都严重**：它不是性能问题，是**功能级**的。
+> 且它与本 ADR 原本的主题（记录档位）无关，是 R-4 基准程序顺带挖出来的。
+> 发现者：R-4 基准（`benchmarks/`）；**结构事实已逐条复核**（见下）。
+
+### 事实链
+
+| # | 事实 | 出处 |
+| --- | --- | --- |
+| 1 | `SimWorld.Derive` **只**投影 `RelationChangedFact` 与 `AgentSelfStateChangedFact` | `SimWorld.cs:290-320` |
+| 2 | 引擎里 `new RelationChangedFact` 出现 **0 次** | 全文件 `rg` 实测 |
+| 3 | 引擎里 `new AgentSelfStateChangedFact` 出现 **0 次** | 全文件 `rg` 实测 |
+| 4 | 栈二**唯一**的写入口 `ImpactPipeline` 写的是 `StateChangedFact` | `ImpactPipeline.cs:289` |
+| 5 | 而 `Derive` **不读** `StateChangedFact` | 同事实 1 |
+| ⇒ | **栈二没有任何代码路径能产出 `Derive` 认的那两种事实 ⇒ 投影恒为空** | |
+
+两种推导事实**只在测试里被手工 `Append`**（`TestWorldStateSystem` / `TestSimLoopCouncil` / `TestBehaviorNodes`），
+用来搭场景——**于是 158 项测试全绿，却从未走过真实生产路径**。
+
+### 后果（三条，全部静默）
+
+1. `IAiDriver` 收到的 `PerceptionView.World` 读不到任何主体状态 —— `WorldView.AgentField(...)` 恒返回 `default`。
+2. `WorldView.ComputeHash()` 只随 `At` 变 ⇒ `TickScopedViewCache` 声明的"世界变了就失效"**永不因世界变化而触发**。
+3. `IActionTranslator.Translate(action, view)` 拿到的 `view` 恒空 —— 翻译器无法经引擎读当前世界。
+
+### 为什么《界河》没暴露它
+
+`games/ShadowEmpire.WarCore/Seams.cs:64` 的 `BattleTranslator.Translate(ResolvedAction, WorldView)`
+**完全不使用 `view` 参数**，改读自己持有的 `_battle` 状态。
+全仓 `rg` 确认 WarCore 里 `RelationChangedFact` / `AgentSelfStateChangedFact` 出现 **0 次**。
+
+⇒ **活体调用方是靠"绕过 `WorldView`"工作的**，代价是这条投影链从未被真正使用过。
+
+### 讽刺之处
+
+R-4 实测到的 **O(ticks²) 漂移（`ms/tick(t) = a + b·t`）100% 来自阶段②**，
+机制是 `SimWorld.Advance()` 每 tick 把 `_cachedView` 置 null，
+下一 tick `RunPerception` 第一个读 `_world.View`，于是 `Derive()` **每 tick 全量重扫整条历史**。
+
+> **而它每 tick 扫出来的，是一个可证明恒空的字典。**
+> 这不是一个"有代价的功能"，是一个**什么都不产出的 O(history) 循环**。
+
+### 处置
+
+**这不是"引擎缺一个 API"，是"栈二的核心读路径从未接通"。**
+§二 推导事实不可裁的结论**依然成立且更重要了**——
+但前提是先有东西写进那两种事实。
+
+修法有两个方向，**本 ADR 不选定**：
+
+| 方向 | 含义 | 代价 |
+| --- | --- | --- |
+| **A · 让 `Derive` 认 `StateChangedFact`** | 唯一写入口已经在写它，读侧补上即可 | 需定义 `StateChangedFact` → 字段的投影规则；`Derive` 每 tick 全扫的问题随之变成真成本 |
+| **B · 让写入口也产出推导事实** | `ImpactPipeline` 额外 append 推导事实 | 事实条数上升（而 `_factIds` 永不回收，E2） |
+
+⚠ **在选定之前，任何依赖 `view.World` 的调用方都是在读空气。**
+本项目的对策见 [`R-16`](file:///D:/kudi-project/godforsaken/design/engine-validation.md)。
+
+---
 
 `SimWorld.Derive`（`World/SimWorld.cs:290-320`）构造 `WorldView` 时
 **只读两种事实**：
@@ -64,8 +123,8 @@ CoalHill demo、测试与文档。
 | **E1** | **不存在抽干/导出 API。** `rg "Trim\|Compact\|Drain\|Evict\|Flush\|Persist\|Serializ"` 只命中 `ActionSubmitter.DrainForImpact`（动作队列，与历史无关） | `Core/IActionSubmitter.cs:68,126` |
 | **E2** | **`_factIds`（`HashSet<ulong>`）只增不减。** `Append` 只 `Add`，全仓无 `Remove` | `World/SimWorld.cs:169,214` |
 | **E3** | **没有分档开关。** 7 处 `_world.Append(...)` **全部无条件** | `EventRouter.cs:120,151`；`ImpactPipeline.cs:212,244,254,289`；`SimLoop.cs:253` |
-| **E4** | `ImpactPipeline.FindFact` 在整个 `History` 上倒序线性扫描 | `Core/ImpactPipeline.cs:299-306` |
-| **E5** | `CausalChain` 是**属性**，每次访问 `new CausalChain(_history)` —— 每次读都重建全量索引 | `World/SimWorld.cs:189` |
+| **E4** | `ImpactPipeline.FindFact` 在整个 `History` 上倒序线性扫描 —— **但实测不是当前热点**（见下） | `Core/ImpactPipeline.cs:299-306` |
+| **E5** | `CausalChain` 是**属性**，每次访问 `new CausalChain(_history)` —— **实测单次 205.5 ms @ 4 M 事实**，但不在六阶段循环内 | `World/SimWorld.cs:189` |
 | **E6** | `MessageIssuedFact` 只有 `MessageId / From / To / ArrivesAt` —— **没有 `Kind`、没有 `Payload`**。账本物理上说不出一条消息说了什么 | `World/WorldFact.cs:201-216` |
 | **E7** | `MessageRouting.cs:72-74` 注释称消息体存放在 `MessageIssuedFact` —— **事实错误**（见 E6） | `Events/MessageRouting.cs:72-74` |
 | **E8** | **`InFlightQueue` 的索引退化 + 永不裁剪 ⇒ 每 tick O(主体数 × 累计消息数)**。三重叠加，见下文 | `MessageRouting.cs:79,159-165,181-214`；`MessageEnvelope.cs:89-99`；`SimLoop.cs:151-155` |
@@ -184,10 +243,35 @@ CoalHill demo、测试与文档。
 | 2 | **E1** | `SimWorld` 的抽干/落盘出口。**不要**用 `(List<WorldFact>)w.History` 强转 —— 那是调用方改引擎内部状态，违反接缝纪律 S-2，且不解决 E2 | E3 |
 | 3 | **E2** | `_factIds` 改为**按 tick 窗口**回收，并明确定义跨 tick `Cause` 契约 | E1 |
 | 4 | **E6** | `MessageIssuedFact` 增加不透明载荷槽。**调用方也可自行 `WorldFact` 子类化解决**（构造函数 `protected`，`NextFactId`/`Append` 均为 `public`）—— **零引擎改动** | — |
-| 5 | **E4 / E5 / E8** | 纯性能。`CausalChain` 应为**缓存字段 + 显式失效**，与 ADR-0012 D1「Decay 是唯一失效点」对齐；**E8 见上文"三重叠加"** —— 须同时解决"判别位恒定"与"桶永不裁剪"，**只做下界 seek 压不平 O(n²)** | — |
-| 6 | **E7** | 改注释 | — |
+| 5 | **E4 / E5 / E8** | 纯性能。**E4 实测非热点，不必改**（是潜伏陷阱）。E5 优先做**调用方缓存**，引擎侧改缓存字段要定失效点。**E8 见上文"三重叠加"** —— 须同时解决"判别位恒定"与"桶永不裁剪"，**只做下界 seek 压不平 O(n²)** | — |
+| 6 | **PERF-3** | `AgentRegistry.All()` 每次 `new List<int>(keys)` + `Sort()`，而 `RunRouting`/`RunPerception` 每 tick 各调一次 ⇒ **2 × O(N log N)/tick 分配+排序**。注册表装配后不可变，**排序本可一次缓存**。当前占比小，但**修完 BUG-1 后它会变成 routing 的主导项** | — |
+| 7 | **PERF-4** | `RunPerception` 每主体每 tick 分配一个闭包 + delegate，外加每 tick 重建一个 `SortedDictionary` ⇒ 2 000 主体约 **4 000 次分配/tick** | — |
+| 8 | **E7** | 改注释 | — |
 
 ### 关于 E4/E5 的一个额外理由
+
+> ### ⚠ E4 的实测结论与我原先的判断相反（2026-09-30 R-4 修正）
+>
+> 我原以为 `FindFact` 的倒序扫描是 **O(动作数 × 累计条数)**。
+> **实测阶段④ 的 1 000 tick 拟合是 `1.5414 + 0.000782·t` —— 斜率是平的。**
+>
+> 原因：事实在 `FindFact` **之前刚刚**被 `Append`，
+> 所以它永远是 `_history[Count-1]`，倒序扫描第 1 次迭代就退出。
+>
+> **定性：潜伏的 O(history) 陷阱，不是当前热点。**
+> 一旦有人在 `Append` 与 `FindFact` 之间插一条事实，它立刻爆炸。
+> 但**不必现在改**——保持当前顺序即可，改它没有收益。
+
+> ### ⚠ E5 的实测结论（同样与我的判断不同）
+> `CausalChain` **不在**六阶段主循环里，所以它**没进** R-4 的 ms/tick。
+> 实测**单次读取 205.5 ms**（4 000 000 条事实时）。
+>
+> **但它是一个调用方陷阱**：任何 UI / AI / 复盘代码若写成
+> 「每主体每 tick 读一次」，在 2 000 主体上就是 **2 000 × 205 ms**。
+> ⇒ **调用方必须缓存**。这条比"引擎侧改成缓存字段"更可执行——
+> 引擎改缓存要定失效点（ADR-0012 D1「Decay 是唯一失效点」），
+> 而调用方缓存是它自己的事。
+
 `Derive` 每次调用都从 `_history[0]` 扫到当前 tick（遇 `f.At > at` 才 break）。
 **它只读推导事实**，但仍然每 tick 扫一遍**全部**历史。
 
