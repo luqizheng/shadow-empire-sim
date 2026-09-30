@@ -98,6 +98,21 @@ R-4 实测到的 **O(ticks²) 漂移（`ms/tick(t) = a + b·t`）100% 来自阶�
 本项目的对策见 [`R-16`](file:///D:/kudi-project/godforsaken/design/engine-validation.md)
 ——它与本 ADR 无关，是游戏侧自己的实现纪律，但**记在这里以免下一个人重新踩一遍**。
 
+> ### ✅ 三次独立确认
+> 1. **R-4 基准程序**（从 tick 吞吐方向）
+> 2. **我**（从 E4/E5 的 CPU 成本方向推）
+> 3. **《神弃之地》原型 0**（从"影响管道改了数值、AI 读不到"的方向）
+>
+> 三条路径**互不知情**，结论重合。**该项已无疑问，可以按上面的建议排期。**
+
+> ### ⚠ 原型 0 撞出的另两条栈二缺口（已补进 `seams.md` §4.1）
+> 这两条与 BUG-1 无关，是**独立**的装配缺口：
+>
+> | # | 缺口 | 后果 |
+> | --- | --- | --- |
+> | **A-2** | **`IAgent` 没有桥** —— `PerceptionEvent.Message` 是**栈一**的 `Message`（`Events/MessageDelivery.cs:76`），栈二 `EventRouter` 产出 `MessageEnvelope`，无继承关系、引擎不接 | 任何栈二调用方都得自己写这层适配。且栈一 `Message` **没有 `Kind` 字段**，判类型只能走 `Payload` |
+> | **A-3** | **`SimLoop` 不调 `IAgent.OnPerception` / `IAgent.TickIntent`** —— 这两个方法**没有任何调用方** | 调用方必须自己搭桥，否则主体收不到感知也发不出意图 |
+
 > ### ⚠ 修 A 之后，E8 里的 PERF-3 会变成 routing 的新主导项
 > `AgentRegistry.All()` 每次 `new List<int>(keys)` + `Sort()`，
 > `RunRouting` 与 `RunPerception` 每 tick 各调一次。
@@ -250,6 +265,8 @@ R-4 实测：阶段② 漂移 100% 来自 `Derive` 每 tick 全量重扫历史
 > 「读对 + 增量更新」做完。只做读对不做增量，二次项仍在。
 
 ---
+
+## 四、另一类静默失败：栈二**不记录任何投递**
 
 `MessageRouting.cs:85` 明写：
 

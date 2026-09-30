@@ -508,6 +508,21 @@ Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 > 这是**要有影响阶段**的游戏的装配形状。
 > 参考活体：[`games/ShadowEmpire.WarCore/Battle.cs`](../../games/ShadowEmpire.WarCore/Battle.cs)（`116-138` 行）。
 
+> ### ⚠ 照上面这段装完之后，还有**三件事**引擎不替你做
+> 这三条都是调用方第一次装栈二时**必然撞上**的，
+> 由《神弃之地》原型 0 实测发现（见
+> [ADR-0016](adr-0016-simworld-history-tiers.md) §一之二与本节末表）。
+>
+> | # | 引擎不做什么 | 你要做什么 |
+> |---|---|---|
+> | 1 | **`view.World` 恒为空** —— `Derive` 只投影 `RelationChangedFact` / `AgentSelfStateChangedFact`，而栈二唯一写入口写的是 `StateChangedFact` | **自己持有世界状态并注入 AI 上下文**。像 `WarCore` 那样绕过 `view` 是可行的，但要**明确知道自己在绕** |
+> | 2 | **`IAgent` 没有桥** —— `PerceptionEvent.Message` 是**栈一**的 `Message` 类型；栈二 `EventRouter` 产出的是 `MessageEnvelope`，两者无继承关系，引擎不接 | **自己写 `MessageEnvelope` → agent 上下文**的适配层。且栈一 `Message` **连 `Kind` 字段都没有**，判类型只能走 `Payload` |
+> | 3 | **`SimLoop` 不调 `OnPerception` / `TickIntent`** —— 这两个 `IAgent` 方法**没有任何调用方** | 自己在循环外补调，或在自己的流程里替代它们 |
+>
+> **第 1 条最危险**：它不报错、不抛异常，只是**让你的 AI 读到一片空白**。
+> 与 §4 开头的「装错栈不报错」是同一类沉默失败，但方向相反——
+> 栈一是**接错了管线**，栈二是**接对了管线但读不到世界**。
+
 ```csharp
 using ShadowEmpire.Sim;
 
