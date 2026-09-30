@@ -67,6 +67,7 @@ CoalHill demo、测试与文档。
 | **E5** | `CausalChain` 是**属性**，每次访问 `new CausalChain(_history)` —— 每次读都重建全量索引 | `World/SimWorld.cs:189` |
 | **E6** | `MessageIssuedFact` 只有 `MessageId / From / To / ArrivesAt` —— **没有 `Kind`、没有 `Payload`**。账本物理上说不出一条消息说了什么 | `World/WorldFact.cs:201-216` |
 | **E7** | `MessageRouting.cs:72-74` 注释称消息体存放在 `MessageIssuedFact` —— **事实错误**（见 E6） | `Events/MessageRouting.cs:72-74` |
+| **E8** | **`Pull` 全表扫描 ⇒ 每 tick O(主体数 × 在途消息数)**。`SimLoop.RunRouting` 对**每个**主体调 `Deliver`（`SimLoop.cs:151-155`），每次都把 `_byRecipient` 整个扫一遍（`MessageRouting.cs:194`）。2000 主体 ⇒ **每 tick 2000 次全扫** | `Core/SimLoop.cs:151-155`；`Events/MessageRouting.cs:181-214` |
 
 ### E3 的隐藏地雷：抽干会打断因果
 
@@ -113,6 +114,41 @@ CoalHill demo、测试与文档。
 
 ---
 
+## 四之二、E8 的修法已经想好了，而且**可以证明安全**
+
+`_byRecipient` 的键是
+
+```csharp
+return ((ulong)(uint)recipient << 32) | ((ulong)(ushort)arrivesAt << 16);
+```
+
+**`recipient` 占据高 32 位**，所以这个键天生就是**收件人主序**排列的。
+而 `_byRecipient` 已经是 `SortedDictionary<ulong, List<MessageEnvelope>>`
+（`MessageRouting.cs:79`）——**顺序没有丢**。
+
+因此：同一个 `recipient` 的所有键在枚举序上是**连续的一段**。
+`Pull` 可改成「下界 seek 到第一个 `keyRecipient == target` 的键，
+向前迭代，**一旦 `keyRecipient != target` 就 `break`**」，
+复杂度从 **O(m)** 降到 **O(log m + k)**。
+
+> ### ⚠ 别和 pitfall 42 搞混
+> `site/tutorial/12-pitfalls.md` 第 42 条说
+> 「`InFlightQueue.Pull` 的线性扫描 + `continue` **不要改回 `break`**」。
+> 它警告的是**另一种错法**：预计算 `lo/hi` 双界再 `break`——
+> 某个 recipient 的 key 超过 `hi` 时会终止**整个字典**的扫描，
+> 后面其他 recipient 的消息全部丢失。
+>
+> **上面说的 `break` 不是那一种**：它以
+> 「当前 key 的 recipient 不等于目标」为条件，
+> 而在 `SortedDictionary` 上这个条件**恰好等价于「已越过目标区段」**。
+> 两者是不同的东西，但读文档的人很容易把它们当成一回事。
+
+**顺序约束（重要）**：E8 是 R-4 tick 预算的**头号嫌疑**，
+但**必须在当前未优化的代码上先测出基线**，再改，再测一次拿增量。
+**在测量进行中动引擎会让基线失去意义。**
+
+---
+
 ## 五、提案（尚未实施）
 
 按依赖顺序：
@@ -123,11 +159,10 @@ CoalHill demo、测试与文档。
 | 2 | **E1** | `SimWorld` 的抽干/落盘出口。**不要**用 `(List<WorldFact>)w.History` 强转 —— 那是调用方改引擎内部状态，违反接缝纪律 S-2，且不解决 E2 | E3 |
 | 3 | **E2** | `_factIds` 改为**按 tick 窗口**回收，并明确定义跨 tick `Cause` 契约 | E1 |
 | 4 | **E6** | `MessageIssuedFact` 增加不透明载荷槽。**调用方也可自行 `WorldFact` 子类化解决**（构造函数 `protected`，`NextFactId`/`Append` 均为 `public`）—— **零引擎改动** | — |
-| 5 | **E4 / E5** | 纯性能。`CausalChain` 应为**缓存字段 + 显式失效**，与 ADR-0012 D1「Decay 是唯一失效点」对齐 | — |
+| 5 | **E4 / E5 / E8** | 纯性能。`CausalChain` 应为**缓存字段 + 显式失效**，与 ADR-0012 D1「Decay 是唯一失效点」对齐；`Pull` 改下界 seek（见 §四之二）。**E8 须等 R-4 基线测完再动** | — |
 | 6 | **E7** | 改注释 | — |
 
 ### 关于 E4/E5 的一个额外理由
-
 `Derive` 每次调用都从 `_history[0]` 扫到当前 tick（遇 `f.At > at` 才 break）。
 **它只读推导事实**，但仍然每 tick 扫一遍**全部**历史。
 
