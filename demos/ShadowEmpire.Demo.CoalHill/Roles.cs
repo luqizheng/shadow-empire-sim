@@ -32,6 +32,20 @@ namespace ShadowEmpire.Demo.CoalHill
         public const string Jiangnan = "江南士绅";  // 苏州 · 档2
         public const string Nanjing = "南京宗室";   // 南京 · 档2
         public const string Liumin = "河南流民";    // 汝州 · 档0
+
+        /// <summary>
+        /// 名册（登记序）。**这是唯一的名单来源** —— Court.Build 登记 listener、
+        /// 剧本路径体检都从它取，避免同一份名单散落在两处。
+        /// </summary>
+        public static string[] All()
+        {
+            return new[]
+            {
+                Wang, DashunSpy, QingSpy, Shenji,
+                Shoufu, Bingbu, Wusangui, Dashun,
+                Qing, Jiangnan, Nanjing, Liumin,
+            };
+        }
     }
 
     /// <summary>事件类型（EventSkeleton.EventType）。剧本的通用词表。</summary>
@@ -165,9 +179,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.EmperorDies),
                     new[]
                     {
-                        new Effect("beijing", "Order", -4),
-                        new Effect("beijing", "Fear", +10),
-                        new Effect("beijing", "Plot", +5),
+                        new Effect("beijing", FactionField.Order, -4),
+                        new Effect("beijing", FactionField.Fear, +10),
+                        new Effect("beijing", FactionField.Plot, +5),
                     }),
 
                 Step.Make("wang.convene", Beats.CourtTalk, Geography.Capital,
@@ -176,8 +190,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SealDeath),
                     new[]
                     {
-                        new Effect("beijing", "Order", -3),
-                        new Effect("beijing", "Plot", +8),
+                        new Effect("beijing", FactionField.Order, -3),
+                        new Effect("beijing", FactionField.Plot, +8),
                     }),
 
                 Step.Make("wang.martyr", Beats.Martyr, Geography.Capital,
@@ -186,9 +200,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CourtTalk),
                     new[]
                     {
-                        new Effect("beijing", "Morale", +12),
-                        new Effect("beijing", "Fear", +8),
-                        new Effect("beijing", "Plot", -10),
+                        new Effect("beijing", FactionField.Morale, +12),
+                        new Effect("beijing", FactionField.Fear, +8),
+                        new Effect("beijing", FactionField.Plot, -10),
                     }),
             };
         }
@@ -207,9 +221,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SealDeath),
                     new[]
                     {
-                        new Effect("beijing", "Order", +8),
-                        new Effect("beijing", "Troops", +5),
-                        new Effect("beijing", "Coin", -5),
+                        new Effect("beijing", FactionField.Order, +8),
+                        new Effect("beijing", FactionField.Troops, +5),
+                        new Effect("beijing", FactionField.Coin, -5),
                     },
                     Conditions: Cond("京师秩序 ≥ 55", "entities.beijing.Order", ConditionOp.Gte, 45,
                         "京师秩序尚存，方能封门以乱")),
@@ -220,11 +234,11 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.GateShut),
                     new[]
                     {
-                        new Effect("beijing", "Order", -28),
-                        new Effect("beijing", "Coin", -35),
-                        new Effect("beijing", "Troops", -20),
-                        new Effect("beijing", "Fear", +25),
-                        new Effect("henan", "Fear", +12),
+                        new Effect("beijing", FactionField.Order, -28),
+                        new Effect("beijing", FactionField.Coin, -35),
+                        new Effect("beijing", FactionField.Troops, -20),
+                        new Effect("beijing", FactionField.Fear, +25),
+                        new Effect("henan", FactionField.Fear, +12),
                     }),
 
                 Step.Make("cao.cry", Beats.MutinyCry, Geography.Capital,
@@ -233,9 +247,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("beijing", "Order", -18),
-                        new Effect("beijing", "Morale", -12),
-                        new Effect("beijing", "Fear", +20),
+                        new Effect("beijing", FactionField.Order, -18),
+                        new Effect("beijing", FactionField.Morale, -12),
+                        new Effect("beijing", FactionField.Fear, +20),
                     }),
 
                 Step.Make("cao.flee", Beats.GuardFlee, Geography.Capital,
@@ -244,8 +258,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     OnLast(Beats.MutinyCry, Beats.ThreeColumns),
                     new[]
                     {
-                        new Effect("beijing", "Troops", -25),
-                        new Effect("beijing", "Order", -10),
+                        new Effect("beijing", FactionField.Troops, -25),
+                        new Effect("beijing", FactionField.Order, -10),
                     }),
             };
         }
@@ -264,8 +278,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SealDeath),
                     new[]
                     {
-                        new Effect("beijing", "Plot", +10),
-                        new Effect("beijing", "Fear", +6),
+                        new Effect("beijing", FactionField.Plot, +10),
+                        new Effect("beijing", FactionField.Fear, +6),
                     }),
 
                 // 这一条演示**条件系统**：南迁之议要「京师秩序 ≥ 50」才立得住，
@@ -276,9 +290,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("beijing", "Plot", +6),
+                        new Effect("beijing", FactionField.Plot, +6),
                     },
-                    Conditions: Cond("京师秩序 ≥ 50", "entities.beijing.Order", ConditionOp.Gte, 50,
+                    Conditions: CondOrder("京师秩序 ≥ 50", FactionField.Order, "beijing", 50,
                         "京师秩序 ≥ 50，南迁之议方能立于朝堂")),
 
                 Step.Make("wei.yield", Beats.OfficersYield, Geography.Capital,
@@ -287,9 +301,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.DashunEnter),
                     new[]
                     {
-                        new Effect("beijing", "Order", -20),
-                        new Effect("beijing", "Morale", -10),
-                        new Effect("beijing", "Plot", -20),
+                        new Effect("beijing", FactionField.Order, -20),
+                        new Effect("beijing", FactionField.Morale, -10),
+                        new Effect("beijing", FactionField.Plot, -20),
                     }),
             };
         }
@@ -308,8 +322,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SealDeath),
                     new[]
                     {
-                        new Effect("beijing", "Order", +10),
-                        new Effect("beijing", "Troops", +8),
+                        new Effect("beijing", FactionField.Order, +10),
+                        new Effect("beijing", FactionField.Troops, +8),
                     }),
 
                 Step.Make("zhang.empty", Beats.BoardEmpty, Geography.Capital,
@@ -318,9 +332,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.MutinyCry),
                     new[]
                     {
-                        new Effect("beijing", "Coin", -10),
-                        new Effect("beijing", "Order", -8),
-                        new Effect("beijing", "Fear", +10),
+                        new Effect("beijing", FactionField.Coin, -10),
+                        new Effect("beijing", FactionField.Order, -8),
+                        new Effect("beijing", FactionField.Fear, +10),
                     }),
 
                 Step.Make("zhang.open", Beats.OpenGate, Geography.Capital,
@@ -329,7 +343,7 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.OfficersYield),
                     new[]
                     {
-                        new Effect("beijing", "Order", -8),
+                        new Effect("beijing", FactionField.Order, -8),
                     }),
             };
         }
@@ -348,8 +362,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.EmperorDies),
                     new[]
                     {
-                        new Effect("xian", "Plot", +20),
-                        new Effect("xian", "Fear", -6),
+                        new Effect("xian", FactionField.Plot, +20),
+                        new Effect("xian", FactionField.Fear, -6),
                     }),
 
                 Step.Make("spy.pact", Beats.InsiderPact, Geography.Capital,
@@ -358,8 +372,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SpyToWest),
                     new[]
                     {
-                        new Effect("beijing", "Order", -5),
-                        new Effect("beijing", "Fear", +10),
+                        new Effect("beijing", FactionField.Order, -5),
+                        new Effect("beijing", FactionField.Fear, +10),
                     }),
 
                 Step.Make("spy.open", Beats.InsiderOpen, Geography.Capital,
@@ -368,8 +382,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     OnLast(Beats.InsiderPact, Beats.ThreeColumns),
                     new[]
                     {
-                        new Effect("beijing", "Order", -18),
-                        new Effect("beijing", "Fear", +20),
+                        new Effect("beijing", FactionField.Order, -18),
+                        new Effect("beijing", FactionField.Fear, +20),
                     }),
             };
         }
@@ -388,7 +402,7 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.EmperorDies),
                     new[]
                     {
-                        new Effect("shenyang", "Plot", +18),
+                        new Effect("shenyang", FactionField.Plot, +18),
                     }),
 
                 Step.Make("qspy.pact", Beats.QingPact, Geography.Capital,
@@ -397,8 +411,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SpyToNorth),
                     new[]
                     {
-                        new Effect("shenyang", "Plot", +10),
-                        new Effect("beijing", "Fear", +8),
+                        new Effect("shenyang", FactionField.Plot, +10),
+                        new Effect("beijing", FactionField.Fear, +8),
                     }),
             };
         }
@@ -417,8 +431,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("ningyuan", "Order", +5),
-                        new Effect("ningyuan", "Plot", +6),
+                        new Effect("ningyuan", FactionField.Order, +5),
+                        new Effect("ningyuan", FactionField.Plot, +6),
                     }),
 
                 Step.Make("wu.mourn", Beats.NingyuanMourn, Geography.Ningyuan,
@@ -427,8 +441,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.ThreeColumns),
                     new[]
                     {
-                        new Effect("ningyuan", "Plot", +10),
-                        new Effect("ningyuan", "Morale", +8),
+                        new Effect("ningyuan", FactionField.Plot, +10),
+                        new Effect("ningyuan", FactionField.Morale, +8),
                     }),
 
                 Step.Make("wu.withdraw", Beats.NingdongWithdraw, Geography.Ningyuan,
@@ -437,8 +451,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.DashunEnter),
                     new[]
                     {
-                        new Effect("ningyuan", "Troops", -15),
-                        new Effect("ningyuan", "Fear", +15),
+                        new Effect("ningyuan", FactionField.Troops, -15),
+                        new Effect("ningyuan", FactionField.Fear, +15),
                     }),
 
                 // 注意：开关不是终局 —— 它只是把最后一棒交给沈阳。
@@ -449,9 +463,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     OnLast(Beats.QingEnvoy, Beats.DashunEnter),
                     new[]
                     {
-                        new Effect("ningyuan", "Plot", +20),
-                        new Effect("ningyuan", "Fear", +10),
-                        new Effect("beijing", "Fear", +20),
+                        new Effect("ningyuan", FactionField.Plot, +20),
+                        new Effect("ningyuan", FactionField.Fear, +10),
+                        new Effect("beijing", FactionField.Fear, +20),
                     }),
             };
         }
@@ -470,9 +484,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SpyToWest),
                     new[]
                     {
-                        new Effect("xian", "Plot", +25),
-                        new Effect("xian", "Morale", +10),
-                        new Effect("xian", "Coin", +10),
+                        new Effect("xian", FactionField.Plot, +25),
+                        new Effect("xian", FactionField.Morale, +10),
+                        new Effect("xian", FactionField.Coin, +10),
                     }),
 
                 Step.Make("dashun.edict", Beats.DashunEdict, Geography.Xian,
@@ -481,9 +495,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.DashunThrone),
                     new[]
                     {
-                        new Effect("jiangnan", "Morale", +6),
-                        new Effect("nanjing", "Fear", +10),
-                        new Effect("henan", "Morale", +12),
+                        new Effect("jiangnan", FactionField.Morale, +6),
+                        new Effect("nanjing", FactionField.Fear, +10),
+                        new Effect("henan", FactionField.Morale, +12),
                     }),
 
                 Step.Make("dashun.march", Beats.ThreeColumns, Geography.Xian,
@@ -492,10 +506,10 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("beijing", "Fear", +25),
-                        new Effect("henan", "Fear", +20),
-                        new Effect("ningyuan", "Fear", +15),
-                        new Effect("ningyuan", "Troops", -10),
+                        new Effect("beijing", FactionField.Fear, +25),
+                        new Effect("henan", FactionField.Fear, +20),
+                        new Effect("ningyuan", FactionField.Fear, +15),
+                        new Effect("ningyuan", FactionField.Troops, -10),
                     }),
 
                 Step.Make("dashun.enter", Beats.DashunEnter, Geography.Capital,
@@ -505,9 +519,9 @@ namespace ShadowEmpire.Demo.CoalHill
                         Beats.GuardFlee),
                     new[]
                     {
-                        new Effect("beijing", "Order", -22),
-                        new Effect("beijing", "Coin", -30),
-                        new Effect("beijing", "Plot", +20),
+                        new Effect("beijing", FactionField.Order, -22),
+                        new Effect("beijing", FactionField.Coin, -30),
+                        new Effect("beijing", FactionField.Plot, +20),
                     }),
             };
         }
@@ -526,7 +540,7 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.SpyToNorth),
                     new[]
                     {
-                        new Effect("shenyang", "Plot", +10),
+                        new Effect("shenyang", FactionField.Plot, +10),
                     }),
 
                 Step.Make("qing.ready", Beats.QingReady, Geography.Shenyang,
@@ -535,7 +549,7 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.QingPlan),
                     new[]
                     {
-                        new Effect("shenyang", "Troops", +15),
+                        new Effect("shenyang", FactionField.Troops, +15),
                     }),
 
                 Step.Make("qing.envoy", Beats.QingEnvoy, Geography.Shenyang,
@@ -544,8 +558,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     OnLast(Beats.DashunEnter, Beats.QingReady),
                     new[]
                     {
-                        new Effect("ningyuan", "Plot", +10),
-                        new Effect("ningyuan", "Fear", +12),
+                        new Effect("ningyuan", FactionField.Plot, +10),
+                        new Effect("ningyuan", FactionField.Fear, +12),
                     }),
 
                 Step.Make("qing.enter", Beats.QingEnter, Geography.Ningyuan,
@@ -554,10 +568,10 @@ namespace ShadowEmpire.Demo.CoalHill
                     OnLast(Beats.ShanhaiOpen, Beats.QingReady),
                     new[]
                     {
-                        new Effect("beijing", "Order", -25),
-                        new Effect("beijing", "Fear", +20),
-                        new Effect("ningyuan", "Troops", -20),
-                        new Effect("shenyang", "Plot", +20),
+                        new Effect("beijing", FactionField.Order, -25),
+                        new Effect("beijing", FactionField.Fear, +20),
+                        new Effect("ningyuan", FactionField.Troops, -20),
+                        new Effect("shenyang", FactionField.Plot, +20),
                     },
                     terminal: true),
             };
@@ -577,8 +591,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("jiangnan", "Coin", -12),
-                        new Effect("jiangnan", "Plot", +5),
+                        new Effect("jiangnan", FactionField.Coin, -12),
+                        new Effect("jiangnan", FactionField.Plot, +5),
                     }),
 
                 Step.Make("jiang.flee", Beats.GentryFlee, Geography.Suzhou,
@@ -587,9 +601,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.ThreeColumns),
                     new[]
                     {
-                        new Effect("jiangnan", "Coin", -20),
-                        new Effect("jiangnan", "Morale", -10),
-                        new Effect("jiangnan", "Fear", +15),
+                        new Effect("jiangnan", FactionField.Coin, -20),
+                        new Effect("jiangnan", FactionField.Morale, -10),
+                        new Effect("jiangnan", FactionField.Fear, +15),
                     }),
 
                 Step.Make("jiang.yield", Beats.JiangnanYield, Geography.Suzhou,
@@ -598,9 +612,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.DashunEnter),
                     new[]
                     {
-                        new Effect("jiangnan", "Order", -12),
-                        new Effect("jiangnan", "Morale", -8),
-                        new Effect("beijing", "Coin", +15),
+                        new Effect("jiangnan", FactionField.Order, -12),
+                        new Effect("jiangnan", FactionField.Morale, -8),
+                        new Effect("beijing", FactionField.Coin, +15),
                     }),
             };
         }
@@ -619,8 +633,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("nanjing", "Plot", +15),
-                        new Effect("nanjing", "Troops", +8),
+                        new Effect("nanjing", FactionField.Plot, +15),
+                        new Effect("nanjing", FactionField.Troops, +8),
                     }),
 
                 Step.Make("nan.crown", Beats.Hongguang, Geography.Nanjing,
@@ -629,9 +643,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.DashunEnter),
                     new[]
                     {
-                        new Effect("nanjing", "Plot", +20),
-                        new Effect("nanjing", "Morale", +10),
-                        new Effect("jiangnan", "Fear", +10),
+                        new Effect("nanjing", FactionField.Plot, +20),
+                        new Effect("nanjing", FactionField.Morale, +10),
+                        new Effect("jiangnan", FactionField.Fear, +10),
                     }),
 
                 Step.Make("nan.look", Beats.LookNorth, Geography.Nanjing,
@@ -640,8 +654,8 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.Hongguang),
                     new[]
                     {
-                        new Effect("nanjing", "Morale", +5),
-                        new Effect("nanjing", "Fear", +6),
+                        new Effect("nanjing", FactionField.Morale, +5),
+                        new Effect("nanjing", FactionField.Fear, +6),
                     }),
             };
         }
@@ -662,9 +676,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.CapitalRiot),
                     new[]
                     {
-                        new Effect("henan", "Fear", +25),
-                        new Effect("henan", "Morale", -10),
-                        new Effect("henan", "Order", -10),
+                        new Effect("henan", FactionField.Fear, +25),
+                        new Effect("henan", FactionField.Morale, -10),
+                        new Effect("henan", FactionField.Order, -10),
                     }),
 
                 Step.Make("liu.mob", Beats.MobGathers, Geography.Ruzhou,
@@ -673,10 +687,10 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.RumorBrewing),
                     new[]
                     {
-                        new Effect("henan", "Order", -25),
-                        new Effect("henan", "Morale", -12),
-                        new Effect("henan", "Fear", +20),
-                        new Effect("beijing", "Morale", -8),
+                        new Effect("henan", FactionField.Order, -25),
+                        new Effect("henan", FactionField.Morale, -12),
+                        new Effect("henan", FactionField.Fear, +20),
+                        new Effect("beijing", FactionField.Morale, -8),
                     }),
 
                 Step.Make("liu.north", Beats.RefugeesNorth, Geography.Ruzhou,
@@ -685,9 +699,9 @@ namespace ShadowEmpire.Demo.CoalHill
                     On(Beats.ThreeColumns),
                     new[]
                     {
-                        new Effect("ningyuan", "Troops", +10),
-                        new Effect("ningyuan", "Fear", +12),
-                        new Effect("henan", "Morale", +5),
+                        new Effect("ningyuan", FactionField.Troops, +10),
+                        new Effect("ningyuan", FactionField.Fear, +12),
+                        new Effect("henan", FactionField.Morale, +5),
                     }),
             };
         }
@@ -747,6 +761,61 @@ namespace ShadowEmpire.Demo.CoalHill
                     new Condition(id, path, op, operand) { Note = note },
                 },
             };
+        }
+
+        /// <summary>
+        /// 强类型条件 —— CLAUDE.md「新增条件 = 新增一个 ICondition 实现类」的推荐写法。
+        ///
+        /// <para>
+        /// 字段在这里是 <see cref="FieldKey{T}"/> 而不是字符串：IDE 补全、
+        /// F12 跳定义、重命名跟随、拼错编译不过。
+        /// 谓词与路径式写法 <c>entities.beijing.Order &gt;= 50</c> 完全等价，
+        /// 因此本 demo 改造前后的运行输出**逐字节一致**（可用 seed 1644 比对）。
+        /// </para>
+        /// </summary>
+        private static ConditionSet CondOrder(string id, FieldKey<FactionState> field,
+            string factionId, double threshold, string note)
+        {
+            return new ConditionSet
+            {
+                Mode = ConditionMode.All,
+                Conditions = new List<ICondition>
+                {
+                    new FactionAtLeast(id, field, factionId, threshold, note),
+                },
+            };
+        }
+
+        /// <summary>
+        /// 「某势力某字段 ≥ 门槛」。纯函数、不消耗 PRNG、不改 ctx
+        /// —— 与引擎对所有 <see cref="ICondition"/> 实现的求值纪律一致。
+        /// </summary>
+        private sealed class FactionAtLeast : ICondition
+        {
+            private readonly FieldKey<FactionState> _field;
+            private readonly string _factionId;
+            private readonly double _threshold;
+            private readonly string _note;
+
+            public FactionAtLeast(string id, FieldKey<FactionState> field, string factionId,
+                double threshold, string note)
+            {
+                Id = id;
+                _field = field;
+                _factionId = factionId;
+                _threshold = threshold;
+                _note = note;
+            }
+
+            public string Id { get; private set; }
+
+            public string Describe() { return _note; }
+
+            public bool IsMatch(WorldContext ctx)
+            {
+                double v;
+                return ctx.TryGet(_field, _factionId, out v) && v >= _threshold;
+            }
         }
     }
 }

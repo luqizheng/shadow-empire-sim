@@ -64,7 +64,15 @@ namespace ShadowEmpire.Demo.CoalHill
             court.History = new WorldHistory();
 
             // ---- 2. 事件引擎（三参构造：世界、世界史、状态读取器）----
-            var reader = new WorldStateReader(court.World);
+            //
+            // FieldBinder 是可选接缝：挂上之后，剧本里的 entities.<id>.<field>
+            // 路径由强类型委托求值（实测 160 ns/24 B → 43 ns/0 B），
+            // 且字段名对不上会在下面的 ValidateScriptPaths 里当场抛错，
+            // 而不是一路静默到「决议被判 Cancelled」。
+            var reader = new WorldStateReader(court.World)
+            {
+                FieldBinder = FactionField.BuildBinder(),
+            };
             court.Engine = new EventEngine(court.World, court.History, reader);
             court.Engine.MaxPendingPerFaction = 8;      // 调参属调用方，不进引擎
 
@@ -86,9 +94,13 @@ namespace ShadowEmpire.Demo.CoalHill
 
             // ---- 5. 登记十二个 listener ----
             court.Agents = new List<CourtAgent>();
-            court.Roster(new[] { Roles.Wang, Roles.DashunSpy, Roles.QingSpy, Roles.Shenji,
-                Roles.Shoufu, Roles.Bingbu, Roles.Wusangui, Roles.Dashun, Roles.Qing,
-                Roles.Jiangnan, Roles.Nanjing, Roles.Liumin });
+            court.Roster(Roles.All());
+
+            // ---- 5b. 剧本路径体检 ----
+            // 全部条件里的字段名逐个过一遍绑定表。字段名拼错在这里就抛，
+            // 而不是等到某个主体走到那条条件时被静默判成 Unknown → Cancelled。
+            FieldBinderValidator.ValidateConditions(
+                reader.FieldBinder, ScriptConditions(), "煤山那一夜·剧本");
 
             // ---- 6. 落第一子：崇祯十七年三月十九，煤山 ----
             court.SeedTheDeath();
@@ -164,9 +176,9 @@ namespace ShadowEmpire.Demo.CoalHill
                 Title = origin.Skeleton.Description,
                 Effects = new[]
                 {
-                    new Effect("beijing", "Fear", +20),
-                    new Effect("beijing", "Order", -6),
-                    new Effect("beijing", "Morale", -8),
+                    new Effect("beijing", FactionField.Fear, +20),
+                    new Effect("beijing", FactionField.Order, -6),
+                    new Effect("beijing", FactionField.Morale, -8),
                 },
             });
         }
@@ -231,6 +243,36 @@ namespace ShadowEmpire.Demo.CoalHill
             for (int i = 0; i < Agents.Count; i++)
                 if (FirstAwareTick(Agents[i]) >= 0) n++;
             return n;
+        }
+
+        /// <summary>
+        /// 收集全部剧本里的条件，供装配期校验。
+        ///
+        /// <para>
+        /// 遍历顺序按 <see cref="Agents"/> 的**登记序**（确定性），
+        /// 且 <c>FieldBinderValidator</c> 内部还会把问题列表按 Ordinal 排序 ——
+        /// 报错次序与登记顺序无关。
+        /// </para>
+        /// </summary>
+        private static List<ICondition> ScriptConditions()
+        {
+            var all = new List<ICondition>();
+            var roster = Roles.All();
+
+            for (int i = 0; i < roster.Length; i++)
+            {
+                var steps = Script.For(roster[i]);
+                if (steps == null) continue;
+
+                for (int s = 0; s < steps.Count; s++)
+                {
+                    var set = steps[s].Conditions;
+                    if (set == null || set.Conditions == null) continue;
+                    for (int c = 0; c < set.Conditions.Count; c++)
+                        all.Add(set.Conditions[c]);
+                }
+            }
+            return all;
         }
 
         /// <summary>该主体最早在第几日知道「京城完了」（未闻返回 -1）。</summary>

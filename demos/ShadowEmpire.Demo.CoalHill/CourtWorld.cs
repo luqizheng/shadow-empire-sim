@@ -2,9 +2,12 @@
 //
 // 引擎对世界状态的认知只有三件事（WorldState 抽象基类）：
 //   Seed / CurrentTick / GetEntity。
-// 字段名（秩序 / 民心 / 兵备 …）完全由本 demo 定义 —— 引擎不提供字段名表，
-// WorldStateReader 靠反射按本项目给的名字读，所以下面这些属性同时也是
-// 条件路径 entities.<factionId>.<field> 的右半边。
+// 字段名（秩序 / 民心 / 兵备 …）完全由本 demo 定义 —— 见 FactionField.cs，
+// 那里用 FieldKey<FactionState> 把「字段名」编译成强类型委托，读值不走反射。
+//
+// 剧本里的条件仍写成路径 entities.<factionId>.<field>（数据驱动的老样子），
+// 但 PathResolver 落地时会被 IFieldBinder 接管，字段名对不上就在装配期抛错，
+// 而不是一路静默到「决议被判 Cancelled」。
 //
 // 命名前约定：id 一律用拼音（beijing / ningyuan / …），因为它会出现在
 // 条件路径字符串里；中文名放在 Name 上，只给人看。
@@ -28,15 +31,24 @@ namespace ShadowEmpire.Demo.CoalHill
     internal sealed class Effect
     {
         public readonly string Faction;
-        public readonly string Field;
+
+        /// <summary>
+        /// 目标字段。强类型键而非字符串 —— 拼错在调用处就是编译错误，
+        /// 不再像原来的 string switch 那样静默什么都不做。
+        /// </summary>
+        public readonly FieldKey<FactionState> Field;
+
         public readonly double Delta;
 
-        public Effect(string faction, string field, double delta)
+        public Effect(string faction, FieldKey<FactionState> field, double delta)
         {
             Faction = faction;
             Field = field;
             Delta = delta;
         }
+
+        /// <summary>字段名。仅供渲染与留痕，不参与计算。</summary>
+        public string FieldName { get { return Field.Name; } }
     }
 
     /// <summary>一方势力的世界状态（引擎通过反射读它）。</summary>
@@ -76,32 +88,46 @@ namespace ShadowEmpire.Demo.CoalHill
             Fear = fear;
         }
 
-        /// <summary>按名字读字段（WorldStateReader 用反射，本 demo 自己渲染时用）。</summary>
-        public double Read(string field)
+        /// <summary>
+        /// 按强类型键读字段。
+        ///
+        /// <para>
+        /// 委托在 <see cref="FactionField"/> 里已编译好，这里不再有反射，
+        /// 也不再有名字查找 —— 实体里根本没有对应属性也没关系（派生量同理）。
+        /// </para>
+        /// </summary>
+        public double Read(FieldKey<FactionState> field)
         {
-            switch (field)
-            {
-                case "Order": return Order;
-                case "Morale": return Morale;
-                case "Troops": return Troops;
-                case "Coin": return Coin;
-                case "Plot": return Plot;
-                case "Fear": return Fear;
-                default: return 0.0;
-            }
+            double v;
+            return field.TryGet(this, out v) ? v : 0.0;
         }
 
-        public void Write(string field, double value)
+        /// <summary>
+        /// 按强类型键写字段。
+        ///
+        /// <para>
+        /// 写通道**刻意留在 demo 层**：引擎的 <c>FieldKey</c> 是求值期的只读句柄，
+        /// 改动世界的职责属 <c>IImpactResolver</c> / <c>WorldState</c>。
+        /// </para>
+        ///
+        /// <para>
+        /// 用引用相等而非名字比较：<see cref="FactionField"/> 里的键都是
+        /// <c>static readonly</c> 单例，比对的是同一个对象。
+        /// 未登记的键**抛错**（引擎硬约束 5「不静默降级」）—— 原先的 string switch
+        /// 没有 default 分支，字段名拼错会静默什么都不做。
+        /// </para>
+        /// </summary>
+        public void Write(FieldKey<FactionState> field, double value)
         {
-            switch (field)
-            {
-                case "Order": Order = Clamp(value); break;
-                case "Morale": Morale = Clamp(value); break;
-                case "Troops": Troops = Clamp(value); break;
-                case "Coin": Coin = Clamp(value); break;
-                case "Plot": Plot = Clamp(value); break;
-                case "Fear": Fear = Clamp(value); break;
-            }
+            if (ReferenceEquals(field, FactionField.Order)) { Order = Clamp(value); return; }
+            if (ReferenceEquals(field, FactionField.Morale)) { Morale = Clamp(value); return; }
+            if (ReferenceEquals(field, FactionField.Troops)) { Troops = Clamp(value); return; }
+            if (ReferenceEquals(field, FactionField.Coin)) { Coin = Clamp(value); return; }
+            if (ReferenceEquals(field, FactionField.Plot)) { Plot = Clamp(value); return; }
+            if (ReferenceEquals(field, FactionField.Fear)) { Fear = Clamp(value); return; }
+
+            throw new SimConfigurationException(
+                "势力字段键不可写（派生量只读，或未登记）：" + field.Name);
         }
 
         private static double Clamp(double v)
@@ -181,14 +207,17 @@ namespace ShadowEmpire.Demo.CoalHill
             {
                 var e = effects[i];
                 var f = Faction(e.Faction);
-                if (f == null) continue;
+                if (f == null)
+                    throw new SimConfigurationException(
+                        "剧本效果指向未登记的势力：" + e.Faction);
+
                 double before = f.Read(e.Field);
                 double after = before + e.Delta;
                 f.Write(e.Field, after);
                 _changes.Add(new Change
                 {
                     Faction = f.Name,
-                    Field = e.Field,
+                    Field = e.FieldName,
                     Before = before,
                     After = f.Read(e.Field),
                 });
