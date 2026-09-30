@@ -166,4 +166,11 @@ return null;      // → AppendFailure(succeeded:false) + 不调用 ApplyImpact
 | 栈一产事件不产影响 | `Events/PerceptionDecisionLoop.cs` 全文无 `Impact` 引用 |
 | `ResolvedAction` 无 `ScheduledTick` | `Core/IActionSubmitter.cs:32-39` |
 | 目标解析只做 `int.TryParse` | `Core/ImpactPipeline.cs:228-239` |
-| 双实例 6/6 通过 | 《神弃之地》`prototypes/r10-nested-world-spike/`（`dotnet run`） |
+| 双实例 6/6 通过 | 某调用方《神弃之地》`prototypes/r10-nested-world-spike/`（`dotnet run`） |
+
+> **后续补强**：该 spike 初版的 6 条判据里，**并存 / 不串 / 隔离 / 无残留 全跑在栈一**，
+> 而选型最终落在栈二——即核心结论当时在选定栈上**没有直接证据**。
+> 已补 **A2 / B2 / C2 / F2** 四条栈二版本，现 **10/10**。
+> 补测时 C2 第一版是**空洞通过**（主世界事实流本来就是空的，"空摘要 vs 空摘要"恒相等），
+> 现已显式断言非空洞才算通过。
+> 教训与记录见 [ADR-0016](adr-0016-simworld-history-tiers.md)。
