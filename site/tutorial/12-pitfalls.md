@@ -196,14 +196,18 @@ _rules[rule.Channel] = rule;    // 重复登记不报错
 
 ## 四、语义混淆
 
-::: warning 28. `WorldTick` 与 `ImpactPipeline` 是两条独立的结算路径
-| | `ImpactPipeline` | `WorldTick` |
+::: warning 28. `WorldTick` 已 `[Obsolete]`（2026-09-30）
+| | `ImpactPipeline`（**用这个**） | `WorldTick`（`[Obsolete]`） |
 | --- | --- | --- |
-| 推进 tick | ❌ | ✅ **自己 `CurrentTick++`** |
+| 推进 tick | ❌（Decay 的事） | ✅ **自己 `CurrentTick++`** |
 | 写进哪 | `SimWorld` 事实流 | **自己的 `WorldHistory`** |
 | 目标不存在 | 标失败并记事实 | **`continue` 静默丢弃**，不记也不抛 |
 
-新项目用 `ImpactPipeline`。`WorldTick` 是历史路径。
+它曾是"可选的第二条路径"，现在是**死路**：全仓无人调用，
+**且**属于**栈一**——而栈一没有影响阶段接线（`PerceptionDecisionLoop` 里
+没有任何东西调用 `IImpactResolver`），会**静默地产出事件、记录世界史、而世界不变**。
+上表解释它当年为什么这样写，**现在只供读旧代码时对照**。
+见 [ADR-0015](../../docs/engine/adr-0015-two-parallel-stacks.md)。
 
 29. **`InFlightQueue.Pull` 不删除、不记账**
 只要没被 `SimWorld.IsCancelled` 标记就永远返回。「至多一次」是 `MessageBus.DeliverDue` 通过投递台账保证的。
@@ -331,7 +335,7 @@ Ck '^\s*using\s+[A-Za-z0-9_.]+\.' | rg -v 'using System'   # → 应 0
 Ck 'new Random\('                                            # → 应 0
 Ck 'DateTime\.(Now|UtcNow)|Environment\.TickCount'           # → 应 0
 Ck 'Update|Delete|Clear|Remove' "$e/WorldHistory.cs"          # → 应 0
-Ck 'new ImpactResolver\(' "$e/WorldTick.cs"                   # → 应 0
+Ck 'new ImpactResolver\(' "$e/Core/WorldTick.cs"               # → 应 0
 ```
 
 ---

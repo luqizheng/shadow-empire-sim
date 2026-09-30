@@ -116,13 +116,28 @@ Assert.Contains("beiming", resolver.NationsSeen);
 Assert.NotEqual(success.Verdict, failure.Verdict);
 
 // S3 · 世界史记的是注入 resolver 算出来的数字
-Assert.Equal("55 -> 43", node.StateChanges["beta"]);
-Assert.Equal("target-dead", node.StateChanges["outcome"]);
+// ⚠ 栈二的世界史形状与 `WorldHistory` 不同：
+//   - 路径是 `entities.<TargetId>.<Field>`，不是裸字段名
+//   - 算子恒为 MutationOp.Set —— **净结果的绝对值**，不是增量
+//   - 载荷是 PayloadRef，f32 **位模式**装在 ContentId 里（Schema="f32.v1"）
+//   - `Before == After` 的项**不写行**
+var change = Assert.IsType<StateChangedFact>(Assert.Single(stateChanges));
+Assert.Equal("entities.beiming.beta", change.SubjectPath);
+Assert.Equal(MutationOp.Set, change.Op);
+Assert.Equal(43f, BitConverter.Int32BitsToSingle((int)change.Value.ContentId), 3);
 
 // S4 · 不注入就报错，而不是静默退化
-var ex = Assert.Throws<ArgumentNullException>(() => new WorldTick(world, null));
-Assert.Equal("resolver", ex.ParamName);
+// ⚠ 构造期就抛，比 `WorldTick` 的构造体内检查更早
+Assert.Throws<ArgumentNullException>(
+    () => new ImpactPipeline(world, translator, null, targets));
 ```
+
+> **这段代码对应 `ImpactResolverSeamTests` 的 S1–S4。**
+> 2026-09-30 之前它经由 `WorldTick` 驱动；
+> `WorldTick` 标记 `[Obsolete]` 后**改测 `ImpactPipeline`**
+> ——而不是用 `#pragma warning disable CS0618` 压掉警告。
+> 后者会让一条**已经死了的路径继续看起来有覆盖**。
+> 接缝没死，只是换了注入点。
 
 ::: tip `Calls` 计数器的价值
 它把「引擎有没有真的走那条路径」变成一个**可断言的事实**，而不是靠观察输出猜测。没有它，「引擎偷偷用了自己的 resolver」这种 bug 几乎不可能被发现。

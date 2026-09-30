@@ -117,7 +117,7 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisi
 引擎按"离世界真相的远近"分层，**上层可调下层，下层禁止反向依赖**：
 
 ```
-J 装配层    WorldTick · SeedLoader · JsonLoader
+J 装配层    WorldTick(已 Obsolete) · SeedLoader · JsonLoader
 I 调用方接缝  IGameDataPaths · IImpactResolver · IMessageRouting · IRoutePlanner
             IAiDriver · ITargetLookup · IActionTranslator · IStrategicScheduler
             IStrategicCadence · IEntityRegistry · IFieldBinder · IEventFormatter/Classifier

@@ -388,7 +388,7 @@ Assert.Equal(baseline.Keys.Take(2), perturbed.Keys.Take(2));   // 前三项不�
 $engine = "ShadowEmpire.Sim"
 
 Write-Output "1) 引擎不得 new 具体 resolver"
-rg "new ImpactResolver\(" "$engine/WorldTick.cs"          # 期望 0 命中
+rg "new ImpactResolver\(" "$engine/Core/WorldTick.cs"    # 期望 0 命中
 
 Write-Output "2) 引擎不得 using 上层命名空间"
 rg "^\s*using\s+[A-Za-z0-9_.]+\." $engine | rg -v "using System"   # 期望 0 命中

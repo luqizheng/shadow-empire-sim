@@ -82,7 +82,7 @@ Ck '^\s*using\s+[A-Za-z0-9_.]+\.' | rg -v 'using System'   # 外部命名空间 
 Ck 'new Random\('                                            # 唯一随机源   → 应 0
 Ck 'DateTime\.(Now|UtcNow)|Environment\.TickCount'           # 真实时钟     → 应 0
 Ck 'Update|Delete|Clear|Remove' "$e/WorldHistory.cs"          # append-only  → 应 0
-Ck 'new ImpactResolver\(' "$e/WorldTick.cs"                   # 接缝不 new   → 应 0
+Ck 'new ImpactResolver\(' "$e/Core/WorldTick.cs"               # 接缝不 new   → 应 0
 ```
 
 ### 为什么必须剔除注释行

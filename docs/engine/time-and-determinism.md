@@ -66,13 +66,26 @@ day = floor(tick / ticks_per_day)      // ticks_per_day 是调用方常量，引
 
 | 入口 | 位置 | 职责 |
 |---|---|---|
-| `WorldTick.ResolveTick(impacts, advanceTick)` | [WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs#L44-L99) | 结算一批冲击、写世界史、可选推进"当前 tick" |
+| ⚠ `WorldTick.ResolveTick(impacts, advanceTick)` | **已 `[Obsolete]`**（2026-09-30，见下） | 结算一批冲击、写世界史、可选推进"当前 tick" |
 | `EventEngine.AdvanceTo(tick)` | [EventEngine.cs](../../ShadowEmpire.Sim/EventEngine.cs#L282-L308) | 按 tick 推进计划态：先跑检查点，再落地到期计划 |
 | `PerceptionDecisionLoop.AdvanceTo(tick)` | [PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/PerceptionDecisionLoop.cs#L93-L108) | `AdvanceTo` + 双相位 tick（完整闭环，推荐入口） |
 
 #### `advanceTick` 的意义
 
-`ResolveTick` 有一个关键重载语义（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs#L44-L66)）：
+> ⚠ **`WorldTick` 已 `[Obsolete]`（2026-09-30）** —— 全仓无人调用，
+> 且它属于**栈一**，而栈一没有影响阶段接线（[ADR-0015](adr-0015-two-parallel-stacks.md)）。
+> 下面的 `advanceTick` 语义**只供读旧代码时对照**。
+>
+> **栈二里 tick 的推进只有 `SimLoop.RunDecay`（`SimWorld.Advance()`）一个地方**——
+> 这正是 ADR-0012 D1「`Decay` 是唯一失效 `WorldView` 缓存的地方」的单点化。
+> `advanceTick` 那个重载**不再有替代品，也不需要**。
+> 同一 tick 内的多次行动**共用一个 tick**：把该 tick 的全部动作收集成一批，
+> 一次 `SimLoop.RunImpact()` 结算。**反模式**是每个动作各调一次结算。
+
+<details>
+<summary>旧语义（`WorldTick`）</summary>
+
+`ResolveTick` 有一个关键重载语义（`WorldTick.cs`）：
 
 ```csharp
 WorldTick.ResolveTick(impacts)                      // advanceTick: true —— 开新的一 tick
@@ -82,6 +95,8 @@ WorldTick.ResolveTick(impacts, advanceTick: false)  // 同一 tick 内的第 2..
 `advanceTick = true` 时执行 `_world.CurrentTick++`，然后把新的一 tick 写进本批全部 `ImpactEvent.TickNumber` 与世界史节点；**为 `false` 时"当前 tick"不变**。这修掉了"每个玩家行动都推进一 tick"的早期 mock 行为。契约是：**tick 只在"开新 tick"时 +1，同一 tick 内的多次行动共用一个 `tick`**。
 
 反模式：同一 tick 内对每个 impact 各调一次 `ResolveTick(impacts)`。正确做法是把该 tick 的全部 impact 收集成一批，一次调用。
+
+</details>
 
 ### 1.5 一个 tick 内部的时序（双相位）
 
@@ -301,7 +316,7 @@ listener.Agent.OnPerception(new PerceptionEvent { ... });            // ← 后
 | `string.Compare`（非 Ordinal）参与排序 | `rg "string\.Compare\(" ShadowEmpire.Sim` 人工审查 | 区域设置漂移 |
 | 投递延迟的解析式（`decay^(t−t_m)` 等） | 人工审查 | ADR-0006 D3：一律查表 |
 | `Math.Pow` 用于**tick/锚点**计算 | `rg "Math\.Pow" ShadowEmpire.Sim` 人工审查 | ADR-0001 D4 禁超越函数（注：`PropagationEngine.DistanceDecay` 的距离衰减曾属引擎内允许的**模块公式**；该模块已随「公共面纯化」**整体迁出引擎**（2026-09）——故引擎侧不再有此例外） |
-| `new ImpactResolver(` 在编排代码内 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 | 接缝纪律，见 [seams.md](seams.md#iimpactresolver) |
+| `new ImpactResolver(` 在编排代码内 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/Core/WorldTick.cs` → 0 命中 | 接缝纪律，见 [seams.md](seams.md#iimpactresolver) |
 
 ---
 

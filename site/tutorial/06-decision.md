@@ -422,23 +422,37 @@ ResolvedAction[]
 
 `ITargetLookup.Get(int agentId)` 与 `IActionTranslator` 产出的 `ImpactEvent.TargetId` 之间**没有任何约定**——`ResolveTarget` 只接受能 `int.TryParse` 的 id，全靠调用方自律。
 
-::: danger `WorldTick` 是**第二条**结算路径，别搞混
+::: danger `WorldTick` 已作废（`[Obsolete]`）
 ```csharp
+[Obsolete("…改用 ImpactPipeline…")]
 public WorldTick(WorldState world, IImpactResolver resolver)
 public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts);
 public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts, bool advanceTick);
 ```
 
-差异很大：
+**2026-09-30 起，它不再是一个"可选的第二条路径"，而是一条死路。**
 
-| | `ImpactPipeline` | `WorldTick` |
+它同时踩中两件事：
+
+1. **全仓无人调用** —— 原先 `docs/engine/README.md` 的最小装配里有一行
+   `new WorldTick(world, resolver)`，但它建出来之后**从未被使用**。
+2. **它属于「栈一」，而栈一没有影响阶段接线** ——
+   `PerceptionDecisionLoop` 里**没有任何东西调用 `IImpactResolver`**。
+   走栈一的调用方会得到一个**能产出事件、世界史有记录、而世界不变**的循环，
+   **静默失败**。见 [ADR-0015](../../docs/engine/adr-0015-two-parallel-stacks.md)。
+
+下表解释它当年为什么会写出这些行为——**现在只是历史，供读旧代码时对照**：
+
+| | `ImpactPipeline`（**用这个**） | `WorldTick`（`[Obsolete]`） |
 | --- | --- | --- |
 | 推进 tick | ❌（Decay 的事） | ✅ **自己 `CurrentTick++`** |
 | 写进哪 | `SimWorld` 事实流 | **自己的 `WorldHistory`**，不产生 `ActionResolvedFact` |
 | 目标不存在 | 标失败并记事实 | **`continue` 静默丢弃**，不记也不抛 |
 | 状态键 | `entities.<id>.<Field>` | `Dictionary<string,string>`，硬编码 `verdict` / `prototype` / `outcome` 三个键 |
 
-新项目用 `ImpactPipeline`。`WorldTick` 是历史路径。
+> **`IImpactResolver` 这条接缝没死**，只是换了注入点。
+> `ImpactResolverSeamTests` 的 S1–S4 已**改测 `ImpactPipeline`**
+> ——而不是用 `#pragma` 压掉 CS0618（那会让一条已死的路径继续看起来有覆盖）。
 :::
 
 ## 本课小测
