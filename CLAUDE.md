@@ -20,8 +20,8 @@
 |---|---|---|
 | 1 | **零反向依赖** —— 引擎不得 `using` 任何上层命名空间、不得 `ProjectReference` 外部项目、无 `PackageReference` | `rg "^\s*using\s+[A-Za-z0-9_.]+\." ShadowEmpire.Sim \| rg -v "^\S+:\d+:\s*///" \| rg -v "using System"` → 0 命中 |
 | 2 | **唯一随机源** —— 随机只走 `SimRNG`，禁 `new Random(` | `rg "new Random\(" ShadowEmpire.Sim` → 0 命中 |
-| 3 | **append-only 世界史** —— 发生过的事实只增不改；在途消息是世界史的**投影**，不是独立队列 | `rg "Update\|Delete\|Clear\|Remove" ShadowEmpire.Sim/WorldHistory.cs` → 0 命中 |
-| 4 | **判定权在调用方** —— `IImpactResolver` / `IMessageRouting` / `IAiDriver` / `IRoutePlanner` / `ITargetLookup` / `IActionTranslator` / `IStrategicScheduler` 等必须注入，引擎不给默认实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/WorldTick.cs` → 0 命中 |
+| 3 | **append-only 世界史** —— 发生过的事实只增不改；在途消息是世界史的**投影**，不是独立队列 | `rg "Update\|Delete\|Clear\|Remove" ShadowEmpire.Sim/World/WorldHistory.cs` → 0 命中 |
+| 4 | **判定权在调用方** —— `IImpactResolver` / `IMessageRouting` / `IAiDriver` / `IRoutePlanner` / `ITargetLookup` / `IActionTranslator` / `IStrategicScheduler` 等必须注入，引擎不给默认实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/Core/WorldTick.cs` → 0 命中 |
 | 5 | **不静默降级** —— 缺配置 / 缺渠道表 / 重复登记 / 重复入队 / 越界参数一律抛错 | `rg "SimConfigurationException"` 应有命中 |
 | 6 | **可复现排序** —— 跨主体 / 跨事件迭代必须显式稳定排序，禁止依赖 `Dictionary` 枚举序或集合插入序 | 见下方"排序纪律" |
 | 7 | **C# 9 上限** —— `LangVersion=9` + `Nullable=disable` + `TreatWarningsAsErrors=true` | 见"编译约束" |
@@ -38,8 +38,8 @@ function Ck($pattern, $path = $e) {
 Ck '^\s*using\s+[A-Za-z0-9_.]+\.' | rg -v 'using System'   # 外部命名空间   → 应 0
 Ck 'new Random\('                                             # 唯一随机源     → 应 0
 Ck 'DateTime\.(Now|UtcNow)|Environment\.TickCount'            # 真实时钟       → 应 0
-Ck 'Update|Delete|Clear|Remove' "$e/WorldHistory.cs"           # append-only    → 应 0
-Ck 'new ImpactResolver\(' "$e/WorldTick.cs"                    # 接缝不 new     → 应 0
+Ck 'Update|Delete|Clear|Remove' "$e/World/WorldHistory.cs"   # append-only    → 应 0
+Ck 'new ImpactResolver\(' "$e/Core/WorldTick.cs"              # 接缝不 new     → 应 0
 ```
 
 **必须剔除注释行**——本仓库大量注释在讨论规则本身，直接 `rg` 会误报：
@@ -120,7 +120,7 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisi
 J 装配层    WorldTick · SeedLoader · JsonLoader
 I 调用方接缝  IGameDataPaths · IImpactResolver · IMessageRouting · IRoutePlanner
             IAiDriver · ITargetLookup · IActionTranslator · IStrategicScheduler
-            IStrategicCadence · IEntityRegistry · IEventFormatter/Classifier
+            IStrategicCadence · IEntityRegistry · IFieldBinder · IEventFormatter/Classifier
 E 投递与感知 MessageBus · MessageDelivery · EventRouter · PerceptionViewCache
 D 事件管道  EventEngine · EventSkeleton · PendingOccurrence · ImpactPipeline
 C 条件系统  Conditions · ConditionEvaluator · ConditionCombinators · PathCondition
@@ -250,7 +250,7 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 | [docs/engine/build-and-testing.md](docs/engine/build-and-testing.md) | 编译约束、测试体系、二次开发、边界检查 |
 | [docs/engine/time-and-determinism.md](docs/engine/time-and-determinism.md) | tick 模型、分域流、稳定排序清单 |
 | [docs/engine/00-index.md](docs/engine/00-index.md) | 三大系统（事件消息 / 决策 / 世界状态）+ Sim Loop 的设计索引 |
-| [adr-0009~0012](docs/engine/) | 已接受的架构决策记录 |
+| [adr-0009~0014](docs/engine/00-index.md) | 架构决策记录（0013 主体记忆 / 0014 两层传播模型为**草案**） |
 
 ## 沿革留痕（阅读代码时的陷阱）
 

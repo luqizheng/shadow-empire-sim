@@ -245,16 +245,40 @@ EventRouter.Cancel(id, reason, cause):
    // 注意：envelope 本身**不动**，inFlight 里也**不删**
 
 InFlightQueue.Pull(recipient, at):
-   遍历主索引 key >= (recipient, at, 0)，取出 recipient 匹配且 arrivesAt == at 的副本
-   过滤 world.IsCancelled(env.Id)                  ← 取消在这里生效
-   按 (tArrive, messageId) 序返回
+   遍历主索引，逐条比对 recipient 段，只看目标收件人的桶
+   过滤 keyArrives > at                                  ← 还没到
+   过滤 world.IsCancelled(env.Id)                         ← 取消在这里生效
+   过滤 _deliveredCopies.Contains(MakeCopyKey(id, To))   ← 已投过不在这里重投
+   按 (recipient, arrivesAt, messageId) 序返回
+
+EventRouter.Deliver(recipient, at):                     ← 先记账再交付
+   due = inFlight.Pull(recipient, at)
+   foreach env in due: inFlight.RecordDelivered(env)     ← 记账在交付之前
+   return due
 ```
 
 **关键性质**：
 
 - 索引写操作**只有** `Append` 一个 —— 没有 `Remove` / `Cancel`
 - 取消的 envelope **仍留在索引里**，只是 `Pull` 时被过滤 —— **从不真正删**
-- 同一 `(worldSeed, fact 流, IRoutePlanner 实现)` 必然产生同一批 envelope
+- **投递至多一次** —— 台账键 = `(MessageId, RecipientId)`
+- 同一 `(worldSeed, fact 流, IRoutePlanner 实现)` 必然产生同一批 envelope 与同一投递序列
+
+> **投递台账（2026-XX 补）**：`Pull` 曾只按 `ArrivesAt <= at` 过滤、不记录"这份副本送过了没有"，
+> 于是每 tick 调一次 `Deliver` 就会把该收件人**历史上所有已到期的消息全量重投**。
+> 后果是主体把旧报告当成刚收到的（据点被反复刷新成"现在"），情报永远不过期。
+> 另一条管道（`MessageBus` + `WorldHistory.DueMessages`）一直有台账，其注释也点名过这个死循环；
+> 本管道当时漏了。现已对齐：`InFlightQueue._deliveredCopies`（内存，与 `_byCopies` 同键域）。
+>
+> **为什么键必须是 `(MessageId, RecipientId)`**：`EventRouter.Send` 给每个收件人建一份独立信封，
+> 但它们**共用同一个 `MessageId`**。只按 `MessageId` 记账的话，一条消息只有 id 最小的
+> 那个收件人拿得到，其余收件人永远收不到。
+>
+> **为什么台账只在内存**：投递是**过程**不是**事实**，不进 append-only 世界史 ——
+> 这与管道 A 的 `WorldHistory._deliveredKeys` 一致（同为内存台账）。
+>
+> **为什么先记账再交付**：反序（先回调、后记账）且回调中途抛错时，重跑会把同一份副本
+> 再交一次，主体就重复感知了。「至多一次」是可复现性的前提，不是优化。
 
 ### 4.5 硬约束
 
@@ -267,7 +291,8 @@ InFlightQueue.Pull(recipient, at):
 | 路由返回 `ArrivesAt < IssuedAt` | 抛 `SimConfigurationException` |
 | 取消不存在的 id | 抛 `SimConfigurationException` |
 | 取消已取消的 id | 抛 `SimConfigurationException` |
-| 取件是确定性的 | 同一在途集合 + 同一取消集 → 同一投递序列 |
+| **投递至多一次** | 台账键 = `(MessageId, RecipientId)`；`Deliver` 先记账再交付 |
+| 取件是确定性的 | 同一在途集合 + 同一取消集 + 同一台账 → 同一投递序列 |
 
 ### 4.6 与旧 `EventRouter.Append(envelope)` 的关系
 

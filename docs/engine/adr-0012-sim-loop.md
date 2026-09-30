@@ -87,8 +87,8 @@ public enum SimLoopState { Running, Suspended, AwaitingAi }
 | 状态 | 含义 | 允许的操作 |
 |---|---|---|
 | `Running` | 正常推进 | `StepAsync` / `SuspendForCouncil` |
-| `Suspended` | 朝会中，AI 在跑 | `PlayerSubmit` |
-| `AwaitingAi` | 玩家已提交，等 AI | `WaitForStrategicCompletionAsync` |
+| `Suspended` | 朝会中，AI 在跑 | `PlayerSubmit` / `EndCouncil` |
+| `AwaitingAi` | 玩家已提交，等 AI | `WaitForStrategicCompletionAsync` / `EndCouncil` |
 
 **非法转移抛 `SimConfigurationException`**（不静默）：
 
@@ -97,6 +97,19 @@ public enum SimLoopState { Running, Suspended, AwaitingAi }
 | `SuspendForCouncil` | 仅 `Running` |
 | `PlayerSubmit` | 仅 `Suspended` |
 | `StepAsync` | 仅 `Running` |
+| `EndCouncil` | `Suspended` / `AwaitingAi`（**不含** `Running`） |
+
+> **2026-09 补充 D5' · 状态机必须有出口**。本 ADR 的 §4 时序图以
+> `EndCouncil() → RunDecay()` 收尾，但 D5 原文只列了两条边
+> （`Running → Suspended → AwaitingAi`），**没有回程**。
+> 实现照此落地后，`_state` 一旦离开 `Running` 便永不回来 ——
+> `StepAsync` 与 `SuspendForCouncil` 都要求 `Running`，于是
+> **一个 `SimLoop` 实例一生只开得成一次朝会**，第二次必抛异常。
+>
+> 补一条 `EndCouncil()`：`Suspended` / `AwaitingAi` → `Running`，
+> 内部调 `SimWorld.EndCouncil()` 解冻并复位 `_state`，**不推进 tick**。
+> `RunImpact()` 必须排在它之前（解冻后 `View` 即为非冻结快照）。
+> 回归用例：`TestSimLoopCouncil.EndCouncil_ReturnsToRunning_SoASecondCouncilCanStart`。
 
 ### D6 · 战略节奏由游戏注入 —— `IStrategicCadence`
 

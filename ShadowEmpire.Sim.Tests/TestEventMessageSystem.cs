@@ -131,6 +131,101 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Single(at3);
         }
 
+        // ====================================================================
+        // 投递台账：至多一次（ADR-0009 · 对齐管道 A 的 WorldHistory._deliveredKeys）
+        //
+        // 回归背景：InFlightQueue.Pull 曾经只按 ArrivesAt <= at 过滤、不记录
+        // 「这份副本送过了没有」，于是每 tick 调一次 Deliver 就会把该收件人
+        // 历史上所有已到期的消息**全量重投**。后果是主体把一条旧报告当成
+        // 刚收到的（据点被反复刷新成"现在"），情报永远不过期。
+        // 另一条管道（MessageBus + DueMessages）一直有台账，MessageBus.cs
+        // 的注释也点名过这个死循环；本管道当时漏了。
+        // ====================================================================
+
+        [Fact]
+        public void Deliver_AtMostOnce_NotRedeliveredOnLaterTicks()
+        {
+            var planner = new StubRoutePlanner(new RoutedRecipient(7, 0, TrustLevel.High));
+            var (world, queue, router) = MakeRig(planner);
+
+            router.Send(1, "decree", PayloadRef.Empty("d"), TrustLevel.High, CauseRef.None);
+
+            // 到达的那一 tick 收到一次
+            var first = router.Deliver(7, 0);
+            Assert.Single(first);
+            var id = first[0].Id;
+
+            // 之后的每一 tick 都必须是空 —— 修复前这里每次都会再返回同一条
+            for (int t = 1; t <= 5; t++)
+            {
+                world.Advance();
+                router.BeginTick(t);
+                Assert.True(router.Deliver(7, t).Count == 0,
+                    $"tick {t} 不应重复投递已到期的消息");
+            }
+
+            // 台账留痕；副本仍在在途索引里（投影没被删，审计仍查得到）
+            Assert.Equal(1, queue.DeliveredCopyCount);
+            Assert.True(queue.IsCopyDelivered(id, 7));
+            Assert.Equal(1, queue.Count);
+            Assert.Equal(1, queue.DistinctMessageCount);
+        }
+
+        [Fact]
+        public void Deliver_LedgerKey_IsMessageIdAndRecipient_NotMessageIdAlone()
+        {
+            // 一条消息投给两个人，副本共用同一个 MessageId。
+            // 台账若只按 MessageId 记账，第二个人就永远收不到 —— 本用例钉死这个语义。
+            var planner = new StubRoutePlanner(
+                new RoutedRecipient(7, 0, TrustLevel.High),
+                new RoutedRecipient(8, 0, TrustLevel.Low));
+            var (world, queue, router) = MakeRig(planner);
+
+            var sent = router.Send(1, "decree", PayloadRef.Empty("d"), TrustLevel.High, CauseRef.None);
+            var id = sent[0].Id;
+            Assert.Equal(id, sent[1].Id);          // 两份共享 MessageId
+
+            Assert.Single(router.Deliver(7, 0));
+            Assert.Single(router.Deliver(8, 0));    // 7 收过不影响 8
+
+            Assert.Equal(2, queue.DeliveredCopyCount);
+            Assert.True(queue.IsCopyDelivered(id, 7));
+            Assert.True(queue.IsCopyDelivered(id, 8));
+        }
+
+        [Fact]
+        public void Deliver_TwoRecipients_SameMessage_EachGetsItOnce()
+        {
+            var planner = new StubRoutePlanner(
+                new RoutedRecipient(7, 0, TrustLevel.High),
+                new RoutedRecipient(8, 0, TrustLevel.Low));
+            var (world, queue, router) = MakeRig(planner);
+
+            router.Send(1, "decree", PayloadRef.Empty("d"), TrustLevel.High, CauseRef.None);
+
+            for (int t = 0; t <= 3; t++)
+            {
+                if (t > 0) { world.Advance(); router.BeginTick(t); }
+                Assert.True(router.Deliver(7, t).Count == (t == 0 ? 1 : 0),
+                    $"收件人 7 在 tick {t} 的投递次数不对");
+                Assert.True(router.Deliver(8, t).Count == (t == 0 ? 1 : 0),
+                    $"收件人 8 在 tick {t} 的投递次数不对");
+            }
+        }
+
+        [Fact]
+        public void RecordDelivered_IsIdempotent()
+        {
+            var planner = new StubRoutePlanner(new RoutedRecipient(7, 0, TrustLevel.High));
+            var (world, queue, router) = MakeRig(planner);
+
+            var sent = router.Send(1, "decree", PayloadRef.Empty("d"), TrustLevel.High, CauseRef.None);
+
+            queue.RecordDelivered(sent[0]);
+            queue.RecordDelivered(sent[0]);   // 幂等，不报错也不重复计数
+            Assert.Equal(1, queue.DeliveredCopyCount);
+        }
+
         [Fact]
         public void Cancel_DoesNotDelete_ButBlocksDelivery()
         {

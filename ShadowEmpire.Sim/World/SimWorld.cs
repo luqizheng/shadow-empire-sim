@@ -74,29 +74,81 @@ namespace ShadowEmpire.Sim
 
         public int RelationCount => _relations.Count;
 
-        /// <summary>视图哈希 —— 决策缓存 / 画像缓存的 key 组成部分。</summary>
+        /// <summary>
+        /// 视图哈希 —— 决策缓存 / 画像缓存的 key 组成部分。
+        ///
+        /// <para>
+        /// <b>覆盖范围</b>：<c>At</c> + 关系集合 + <b>主体私有字段集合</b>。
+        /// 三段之间有分隔标记，任一段变化都会改变哈希 —— 这是
+        /// <c>TickScopedViewCache</c> / <c>DecisionCacheKey</c> /
+        /// <c>DisposableTargetProfileCache</c> 赖以失效的前提。
+        /// </para>
+        /// </summary>
         public ulong ComputeHash()
         {
             // FNV-1a over 关系集合与主体字段(稳定排序保证同内容同哈希)
+            //
+            // 变更留痕：此前实现**只哈希 _relations**，_agentFields 从未被读取，
+            // 而方法注释却声称覆盖"主体字段"。后果是"仅主体私有字段变化"的世界
+            // 与"关系完全相同"的世界哈希相同 ⇒ 上面三个缓存都不失效
+            // ⇒ 主体拿着过期视图/过期画像做决策，而 DisposableTargetProfileCache
+            // 声称的"世界变了就抛错，否则主体间互相偷看"护栏静默失效。
             unchecked
             {
-                const ulong OFFSET = 14695981039346656037UL;
-                const ulong PRIME = 1099511628211UL;
-                ulong h = OFFSET;
-                h = (h ^ (ulong)(uint)At) * PRIME;
+                ulong h = FnvOffset;
+                h = (h ^ (ulong)(uint)At) * FnvPrime;
 
+                // —— 第 1 段：关系集合（按 RelationKey.Value 升序 = 全序）——
                 var keys = new List<RelationKey>(_relations.Keys);
                 keys.Sort((a, b) => a.Value.CompareTo(b.Value));
                 foreach (var k in keys)
                 {
-                    h = (h ^ k.Value) * PRIME;
-                    var kind = _relations[k].Kind;
-                    if (kind != null)
+                    h = (h ^ k.Value) * FnvPrime;
+                    h = MixString(h, _relations[k].Kind);
+                }
+
+                // —— 第 2 段：主体私有字段（subjectId 升序 + 字段名序数升序）——
+                // 分隔标记：无分隔符时 "[rel][fields]" 可能与 "[rel+fields]" 拼出同一段字节。
+                h = (h ^ FnvSegmentMarker) * FnvPrime;
+                if (_agentFields.Count > 0)
+                {
+                    var subjects = new List<int>(_agentFields.Keys);
+                    subjects.Sort();
+                    for (int s = 0; s < subjects.Count; s++)
                     {
-                        var bytes = System.Text.Encoding.UTF8.GetBytes(kind);
-                        for (int i = 0; i < bytes.Length; i++) h = (h ^ bytes[i]) * PRIME;
+                        h = (h ^ (ulong)(uint)subjects[s]) * FnvPrime;
+
+                        Dictionary<string, PayloadRef> fields = _agentFields[subjects[s]];
+                        var names = new List<string>(fields.Keys);
+                        names.Sort(StringComparer.Ordinal);
+                        for (int i = 0; i < names.Count; i++)
+                        {
+                            h = MixString(h, names[i]);
+                            PayloadRef v = fields[names[i]];
+                            h = MixString(h, v.Schema);
+                            h = (h ^ unchecked((ulong)v.ContentId)) * FnvPrime;
+                            h = (h ^ (ulong)(uint)v.SizeBytes) * FnvPrime;
+                        }
                     }
                 }
+                return h;
+            }
+        }
+
+        private const ulong FnvOffset = 14695981039346656037UL;
+        private const ulong FnvPrime = 1099511628211UL;
+
+        /// <summary>段分隔标记 —— 防止不同段的字节流拼接后互相冒充。</summary>
+        private const ulong FnvSegmentMarker = 0x5EUL;
+
+        /// <summary>把一个可空字符串按 UTF-8 字节混入 FNV 累加器；null 不混入任何字节。</summary>
+        private static ulong MixString(ulong h, string s)
+        {
+            if (s == null) return h;
+            unchecked
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(s);
+                for (int i = 0; i < bytes.Length; i++) h = (h ^ bytes[i]) * FnvPrime;
                 return h;
             }
         }

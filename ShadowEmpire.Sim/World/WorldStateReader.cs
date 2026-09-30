@@ -64,11 +64,55 @@ namespace ShadowEmpire.Sim
             var entity = _world.GetEntity(entityId);
             if (entity == null) return false;   // 实体不存在 = 结构性破坏
 
+            // 优先走强类型绑定（零反射、无装箱）。未注入 binder 时行为与此前完全一致。
+            var binder = FieldBinder;
+            if (binder != null && binder.TryRead(entity, field, out value)) return true;
+
             return TryReadEntityField(entity, field, out value);
         }
 
         /// <summary>
-        /// 读取实体的指定字段值（反射机制中立）。
+        /// 取实体对象（供 <see cref="WorldContext"/> 的泛型查询做类型转换）。
+        /// </summary>
+        public override object GetEntityObject(string entityId)
+        {
+            return string.IsNullOrEmpty(entityId) ? null : _world.GetEntity(entityId);
+        }
+
+        /// <summary>
+        /// 字段绑定接缝（可选 · 2026-XX 新增）。
+        ///
+        /// <para>
+        /// 注入后 <see cref="TryGetEntityValue"/> 优先走强类型委托
+        /// （实测 73ns/24B → 4ns/0B），并可用
+        /// <see cref="FieldBinderValidator"/> 在装配期校验全部剧本路径。
+        /// </para>
+        ///
+        /// <para>
+        /// <b>为 null 时走下方反射路径</b>——既有调用方零改动。
+        /// </para>
+        /// </summary>
+        public IFieldBinder FieldBinder { get; set; }
+
+        /// <summary>
+        /// 反射读取（<b>兼容退路</b> · 2026-XX 起不再是首选）。
+        ///
+        /// <para>
+        /// 仅在 <see cref="FieldBinder"/> 为 null 或未登记该字段名时走到这里。
+        /// 实测本路径 73 ns/op + 24 B/op（<c>double</c> 装箱），
+        /// 而强类型键是 4 ns/op + 0 B/op —— 新代码应优先用
+        /// <c>ctx.TryGet(FieldKey, id, out v)</c>。
+        /// </para>
+        ///
+        /// <para>
+        /// <b>已知局限</b>（本方法固有，非本类责任）：
+        /// 只认 <c>float</c> / <c>double</c> / <c>int</c>；<c>long</c>、
+        /// <c>decimal</c>、<c>uint</c> 一律读不到；字段名拼错也读不到 ——
+        /// 两者都静默返回 false，最终表现为
+        /// <c>ConditionStatus.Unknown</c> → 计划被判 <c>Cancelled</c>。
+        /// 注入 <see cref="IFieldBinder"/> 后这条路径即被绕开。
+        /// </para>
+        ///
         /// <paramref name="e"/> 是 <c>object</c>（调用方的实体状态实例），
         /// <paramref name="field"/> 字符串映射到目标类的同名 public 属性或字段。
         /// 字段名由调用方定义，引擎不提供字段名表。

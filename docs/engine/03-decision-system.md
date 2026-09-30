@@ -727,20 +727,29 @@ SuspendForCouncil(ct)                   // Running → Suspended；冻结 view�
   → PlayerSubmit(actions)               // Suspended → AwaitingAi；玩家动作进同一队列
   → WaitForStrategicCompletionAsync(ct) // 等 AI；结果按 agentId 升序 SubmitRange
   → RunImpact()                         // 战术 + 战略 + 玩家动作一视同仁
-  → world.EndCouncil()                   // ← SimWorld 的方法：解冻 view + 清缓存，**不推进 tick**
+  → EndCouncil()                        // ← SimLoop 的方法：解冻 view + 状态机复位 Running，**不推进 tick**
   → RunDecay()                          // ← SimLoop 的方法：推进 tick
 ```
 
-> **`EndCouncil()` 在 `SimWorld` 上，不在 `SimLoop` 上。** `SimLoop` 只有
-> `RunRouting` / `RunPerception` / `RunTacticalDecisionAsync` / `RunImpact` / `RunDecay`
-> / `SuspendForCouncil` / `PlayerSubmit` / `WaitForStrategicCompletionAsync` / `StepAsync`
-> 九个公开成员，**没有** `EndCouncil`。解冻后推进 tick 分两步，是为了让 Impact
-> 阶段能**先落地再推进**（拆开的原因见 `04-truth-world-state-system.md` §5）。
+> **两个 `EndCouncil()` 不再是同一件事**（2026-09 变更）：
+> `SimWorld.EndCouncil()` 只解冻 view + 清 view 缓存；
+> `SimLoop.EndCouncil()` 调前者并把 `_state` 写回 `Running`。
+>
+> **为什么必须有后者**：状态机此前只有 `Running → Suspended → AwaitingAi` 两条边，
+> **没有任何路径写回 `Running`**，而 `StepAsync` 与 `SuspendForCouncil` 都要求 `Running`
+> —— 于是**一个 `SimLoop` 实例一生只开得成一次朝会**，第二次必抛 `SimConfigurationException`。
+> 旧文档曾把"没有 `SimLoop.EndCouncil`"写成设计意图，那只是**当时没人走完第二次**，
+> 不是正确设计：ADR-0012 §4 的时序图本就以 `EndCouncil() → RunDecay()` 收尾。
+>
+> `RunImpact()` 必须排在 `EndCouncil()` **之前** —— 解冻后 `View` 即为非冻结快照，
+> 影响结算会读到玩家本不该看到的状态。推进 tick 仍与解冻分成两步，
+> 原因见 `04-truth-world-state-system.md` §5。
 
 | 状态迁移前置条件 | 违反时 |
 |---|---|
 | `SuspendForCouncil` 只在 `Running` | `SimConfigurationException` |
 | `PlayerSubmit` 只在 `Suspended` | `SimConfigurationException` |
+| `EndCouncil` 不在 `Running` | `SimConfigurationException` |
 | `StepAsync` 只在 `Running` | `SimConfigurationException` |
 
 > **六阶段里的"决策"只有第 ③ 步**。第 ⑤ 步（战略）是接缝回调 —— 引擎自己不做
@@ -1182,9 +1191,16 @@ public sealed class TickScopedViewCache : IPerceptionViewCache
 - `Append` 只写世界史，**不**触发 view 重算
 - 朝会期间 `View` 返回**冻结快照**（`SnapshotForCouncil`），进一步压住抖动
 
-> **⚠ 注意 `ComputeHash()` 的覆盖面**：`WorldView.ComputeHash` 只覆盖 `At` + 关系集合
-> （**不含** `_agentFields`）。这意味着 `AgentField` 变化**不会**让 viewHash 变。
-> 依赖 `in_danger` 之类字段的调用方需自己决定是否把它算进决策缓存键。
+> **⚠ `ComputeHash()` 的覆盖面（2026-09 变更）**：`WorldView.ComputeHash` 覆盖
+> `At` + 关系集合 + **主体私有字段集合**（按 subjectId 升序 + 字段名序数升序排序），
+> 三段之间有分隔标记。
+>
+> 此前**只覆盖 `At` + 关系集合**，而 `viewHash` 同时是 `TickScopedViewCache` 与
+> `DecisionCacheKey` / `DisposableTargetProfileCache` 的失效依据 —— 于是
+> 「主体间只落地 `AgentField` 事实」不改变哈希，画像缓存声称的
+> "世界一变就抛错，否则主体间互相偷看"护栏**静默失效**。
+> 调用方若**不**希望某类字段影响决策缓存，现在需要自己另建键，不能再靠
+> "引擎不哈希它"来达成。
 
 #### 陷阱 #4 ⚠️ `ActionQueue` 排序
 

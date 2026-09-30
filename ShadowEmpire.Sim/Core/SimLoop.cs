@@ -256,6 +256,41 @@ namespace ShadowEmpire.Sim
             return facts;
         }
 
+        /// <summary>
+        /// 朝会结束 —— 解冻世界 + 复位状态机到 <see cref="SimLoopState.Running"/>
+        /// （ADR-0012 D4 / §4 时序图的 <c>EndCouncil()</c>）。
+        ///
+        /// <para>
+        /// <b>本方法不推进 tick</b> —— 推进是 <see cref="RunDecay"/> 的职责，
+        /// 与 <see cref="SimWorld.EndCouncil"/> 语义一致（只解冻，不推进）。
+        /// </para>
+        ///
+        /// <para>
+        /// <b>调用顺序</b>（由调用方掌控，本类不代劳）：
+        /// <c>PlayerSubmit → WaitForStrategicCompletionAsync → RunImpact → EndCouncil → RunDecay</c>。
+        /// 把 <c>RunImpact()</c> 放在 <c>EndCouncil()</c> <b>之前</b>是必须的 ——
+        /// 解冻后 <c>_world.View</c> 即为非冻结快照，影响结算会读到玩家本不该看到的状态。
+        /// </para>
+        ///
+        /// <para>
+        /// <b>为什么必须有它</b>：状态机此前只有 <c>Running → Suspended → AwaitingAi</c> 两条边，
+        /// <b>没有任何路径写回 <c>Running</c></b>。于是 <see cref="StepAsync"/> 与
+        /// <see cref="SuspendForCouncil"/> 在一次朝会之后永久抛
+        /// <see cref="SimConfigurationException"/> —— 一个 <see cref="SimLoop"/> 实例
+        /// 只开得成一次朝会。
+        /// </para>
+        /// </summary>
+        public void EndCouncil()
+        {
+            if (_state == SimLoopState.Running)
+                throw new SimConfigurationException(
+                    $"EndCouncil called in state {_state}, expected Suspended or AwaitingAi");
+
+            _world.EndCouncil();
+            _playerActions = null;
+            _state = SimLoopState.Running;
+        }
+
         /// <summary>阶段 ⑥ Decay —— 推进 tick（唯一失效 view 的地方）。</summary>
         public void RunDecay()
         {

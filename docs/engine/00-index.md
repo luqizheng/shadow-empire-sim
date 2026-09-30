@@ -21,6 +21,8 @@
 | [0010](adr-0010-decision-system.md) | 决策系统（内置 AI + LLM） | 已接受 |
 | [0011](adr-0011-truth-world-state-system.md) | 世界状态系统 | 已接受 |
 | [0012](adr-0012-sim-loop.md) | Sim Loop 与朝会 | 已接受 |
+| [0013](adr-0013-agent-memory-as-world-derivation.md) | 主体记忆 = per-agent 世界派生 | 草案 |
+| [0014](adr-0014-two-layer-message-propagation.md) | 消息传播的两层模型（外生广播 + 内生转述） | 草案 |
 
 引擎既有文档（架构分层、时间与确定性、接缝契约）见 [引擎开发文档 README](README.md)。
 

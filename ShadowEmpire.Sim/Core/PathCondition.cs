@@ -202,26 +202,33 @@ namespace ShadowEmpire.Sim
                 }
             }
 
+            // entities.<entityId>.exists / .alive —— 伪字段，**必须先判**
+            //
+            // 变更留痕：此前本块与下面的实体字段块守卫完全相同
+            // （parts.Length == 3 && parts[0] == "entities"），实体字段块先行 return，
+            // 于是本块恒不执行 —— "entities.x.exists" 会落到 TryGetEntityValue("x","exists")
+            // → 反射找不到名为 exists 的属性 → false → ConditionStatus.Unknown
+            // → 计划被判 Cancelled。文档化的伪字段语法静默失效。
+            // 修法：把伪字段判定提到实体字段判定之前，而不是改守卫条件
+            // （改守卫会让"字段真叫 exists"的调用方行为不可预期）。
+            if (parts.Length == 3 && parts[0] == "entities")
+            {
+                if (parts[2] == EntityField.Exists)
+                {
+                    value = ctx.Exists(parts[1]) ? 1.0 : 0.0;
+                    return true;
+                }
+                if (parts[2] == EntityField.Alive)
+                {
+                    value = ctx.IsAlive(parts[1]) ? 1.0 : 0.0;
+                    return true;
+                }
+            }
+
             // entities.<entityId>.<field>
             if (parts.Length == 3 && parts[0] == "entities")
             {
                 return ctx.TryGetEntityValue(parts[1], parts[2], out value);
-            }
-
-            // entities.<entityId>.exists / .alive
-            if (parts.Length == 3 && parts[0] == "entities")
-            {
-                switch (parts[2])
-                {
-                    case EntityField.Exists:
-                        value = ctx.Exists(parts[1]) ? 1.0 : 0.0;
-                        return true;
-                    case EntityField.Alive:
-                        value = ctx.IsAlive(parts[1]) ? 1.0 : 0.0;
-                        return true;
-                    default:
-                        return false;
-                }
             }
 
             return false;

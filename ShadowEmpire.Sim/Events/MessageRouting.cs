@@ -13,8 +13,11 @@
 //   1. 路由判定权在调用方（IRoutePlanner 必须注入，引擎不提供默认实现）。
 //   2. 重复入队同一 MessageId → 抛 SimConfigurationException（不静默）。
 //   3. 取消不删除消息 —— 写一条 MessageCancelledFact 作为新事实。
-//   4. Pull 不删除元素；投递是"投影"，不是队列出队。
-//   5. 稳定排序：(recipientId asc, messageId asc)，不依赖 Dictionary 顺序。
+//   4. Pull 不删除元素；在途仍是世界史的**投影**，不是独立队列。
+//   5. **投递至多一次**：台账键 = (MessageId, RecipientId)，与管道 A 的
+//      WorldHistory._deliveredKeys（eventId:listenerId）同构。
+//      记账由 EventRouter.Deliver 完成 —— 先记账再交付。
+//   6. 稳定排序：(recipientId asc, arrivesAt asc, messageId asc)，不依赖 Dictionary 顺序。
 
 using System;
 using System.Collections.Generic;
@@ -76,6 +79,12 @@ namespace ShadowEmpire.Sim
         private readonly SortedDictionary<ulong, List<MessageEnvelope>> _byRecipient;
         private readonly Dictionary<ulong, MessageEnvelope> _byCopies;    // (msgId,to) → envelope
         private readonly Dictionary<ulong, List<MessageEnvelope>> _byMessage; // msgId → 全部副本
+
+        // 投递台账 —— 键 = (msgId, recipient)，与 _byCopies 同键域。
+        // 与管道 A 的 WorldHistory._deliveredKeys（eventId:listenerId）同构，
+        // 但同样**只在内存**：投递是过程不是事实，不进 append-only 世界史。
+        private readonly HashSet<ulong> _deliveredCopies;
+
         private readonly SimWorld _world;
 
         public InFlightQueue(SimWorld world)
@@ -87,6 +96,34 @@ namespace ShadowEmpire.Sim
             // 一条消息对每个收件人各有一份副本。
             _byCopies = new Dictionary<ulong, MessageEnvelope>();
             _byMessage = new Dictionary<ulong, List<MessageEnvelope>>();
+            _deliveredCopies = new HashSet<ulong>();
+        }
+
+        /// <summary>已投递的副本数（一条消息投给 N 人 = 最多 N 条）。</summary>
+        public int DeliveredCopyCount => _deliveredCopies.Count;
+
+        /// <summary>这份副本是否已投递给该收件人（审计 / 复现用）。</summary>
+        public bool IsCopyDelivered(MessageId id, int recipient)
+        {
+            return _deliveredCopies.Contains(MakeCopyKey(id, recipient));
+        }
+
+        /// <summary>投递台账的快照（供复现 / 对账）。</summary>
+        public HashSet<ulong> GetDeliveredCopyKeys() => new HashSet<ulong>(_deliveredCopies);
+
+        /// <summary>
+        /// 追记一条投递 —— 幂等，重复记账不报错（同一副本可能被两个调用方各拉一次）。
+        ///
+        /// <para>
+        /// 键必须是 **(MessageId, RecipientId)**：<c>EventRouter.Send</c> 给每个收件人
+        /// 建一份独立信封，但它们**共用同一个 MessageId**。只按 MessageId 记账的话，
+        /// 一条消息只有 id 最小的收件人拿得到，其余收件人永远收不到。
+        /// </para>
+        /// </summary>
+        public void RecordDelivered(MessageEnvelope envelope)
+        {
+            if (envelope == null) throw new ArgumentNullException(nameof(envelope));
+            _deliveredCopies.Add(MakeCopyKey(envelope.Id, envelope.To));
         }
 
         /// <summary>在途副本总数(一条消息投给 N 人 = N 份)。</summary>
@@ -129,8 +166,17 @@ namespace ShadowEmpire.Sim
         }
 
         /// <summary>
-        /// 拉取某主体在 tick <paramref name="at"/> 收到的消息(稳定排序)。
-        /// 不删除元素 —— 取消由 <see cref="SimWorld.IsCancelled"/> 过滤。
+        /// 拉取某主体在 tick <paramref name="at"/> **尚未投递**的消息(稳定排序)。
+        ///
+        /// <para>
+        /// 三重过滤：收件人匹配 → 已到期(ArrivesAt ≤ at) → 既未取消也未投过。
+        /// </para>
+        /// <para>
+        /// 不删除元素 —— 取消由 <see cref="SimWorld.IsCancelled"/> 过滤，
+        /// 「已投过」由投递台账过滤。台账是<b>调用方在取走之后</b>记账的
+        /// （见 <see cref="RecordDelivered"/> / <c>EventRouter.Deliver</c>），
+        /// 所以本方法仍是纯投影，可被审计代码安全地反复查询。
+        /// </para>
         /// </summary>
         public IReadOnlyList<MessageEnvelope> Pull(int recipient, int at)
         {
@@ -159,6 +205,7 @@ namespace ShadowEmpire.Sim
                 {
                     var env = list[i];
                     if (_world.IsCancelled(env.Id)) continue;   // 撤回/拦截 → 不投递
+                    if (_deliveredCopies.Contains(MakeCopyKey(env.Id, env.To))) continue;   // 已投过 → 不重投
                     result.Add(env);
                 }
             }

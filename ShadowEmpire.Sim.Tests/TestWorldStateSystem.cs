@@ -204,5 +204,78 @@ namespace ShadowEmpire.Sim.Tests
             Assert.Equal(42, f.ContentId);
             Assert.Null(world.View.AgentField(5, "NotExist").Schema);
         }
+
+        // -----------------------------------------------------------------
+        // 视图哈希的覆盖范围
+        //
+        // 回归背景：ComputeHash 的注释声称 "FNV-1a over 关系集合与主体字段"，
+        // 实现却**只读 _relations**。viewHash 同时是 TickScopedViewCache 的键
+        // 与 DecisionCacheKey / DisposableTargetProfileCache 的失效依据，
+        // 于是「主体间只落地私有字段事实」不改变哈希
+        // ⇒ DisposableTargetProfileCache 声称的"世界变了就抛错、否则主体间互相偷看"
+        // 护栏静默失效，后续主体拿到过期画像。
+        //
+        // 下面两条都刻意**保持 tick 与关系不变**，唯一变量是主体私有字段 ——
+        // 否则 At 混入哈希会让用例"恒真"，测不出东西。
+        // -----------------------------------------------------------------
+
+        [Fact]
+        public void ViewHash_ChangesWhenOnlyAgentFieldsChange()
+        {
+            var world = new SimWorld(42);
+            world.Append(new RelationChangedFact(world.NextFactId(), 0, CauseRef.None,
+                new RelationKey(1, 2), "neutral", "hostile"));
+            world.InvalidateView();
+            var before = world.View.ComputeHash();
+
+            world.Append(new AgentSelfStateChangedFact(world.NextFactId(), 0,
+                CauseRef.None, 1, "alpha", PayloadRef.Empty("num.v1")));
+            world.InvalidateView();
+
+            Assert.NotEqual(before, world.View.ComputeHash());
+        }
+
+        [Fact]
+        public void ViewHash_ChangesWhenAgentFieldValueChanges()
+        {
+            var world = new SimWorld(42);
+            world.Append(new AgentSelfStateChangedFact(world.NextFactId(), 0,
+                CauseRef.None, 1, "alpha", PayloadRef.Empty("num.v1")));
+            world.InvalidateView();
+            var before = world.View.ComputeHash();
+
+            // 同 subject、同字段名、**同 tick** —— 只有取值变了
+            world.Append(new AgentSelfStateChangedFact(world.NextFactId(), 0,
+                CauseRef.None, 1, "alpha", new PayloadRef("num.v1", 77, 4)));
+            world.InvalidateView();
+
+            Assert.NotEqual(before, world.View.ComputeHash());
+        }
+
+        [Fact]
+        public void ViewHash_IgnoresAgentFieldInsertionOrder()
+        {
+            // 稳定排序纪律（硬约束 6）：同一内容按不同顺序追加 → 同一哈希。
+            // 新增的主体字段段若漏排序，这里立刻失败。
+            var a = new SimWorld(42);
+            a.Append(new AgentSelfStateChangedFact(a.NextFactId(), 0, CauseRef.None,
+                1, "beta", PayloadRef.Empty("num.v1")));
+            a.Append(new AgentSelfStateChangedFact(a.NextFactId(), 0, CauseRef.None,
+                1, "alpha", PayloadRef.Empty("num.v1")));
+            a.Append(new AgentSelfStateChangedFact(a.NextFactId(), 0, CauseRef.None,
+                2, "gamma", PayloadRef.Empty("num.v1")));
+            a.InvalidateView();
+
+            var b = new SimWorld(42);
+            b.Append(new AgentSelfStateChangedFact(b.NextFactId(), 0, CauseRef.None,
+                2, "gamma", PayloadRef.Empty("num.v1")));
+            b.Append(new AgentSelfStateChangedFact(b.NextFactId(), 0, CauseRef.None,
+                1, "alpha", PayloadRef.Empty("num.v1")));
+            b.Append(new AgentSelfStateChangedFact(b.NextFactId(), 0, CauseRef.None,
+                1, "beta", PayloadRef.Empty("num.v1")));
+            b.InvalidateView();
+
+            Assert.Equal(a.View.ComputeHash(), b.View.ComputeHash());
+        }
     }
 }

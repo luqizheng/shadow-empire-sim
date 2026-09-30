@@ -153,10 +153,26 @@ namespace ShadowEmpire.Sim
 
         /// <summary>
         /// 拉取某主体本 tick 应投递的消息(稳定排序)。
+        ///
+        /// <para>
+        /// <b>先记账再交付</b>（与 <c>MessageBus.DeliverDue</c> 同构）：
+        /// 取出后立刻把每份副本写进投递台账，再交给调用方。
+        /// </para>
+        /// <para>
+        /// 顺序反了会出事 —— 若先交付、回调中途抛错，重跑时同一 tick 会把同一份副本
+        /// 再交一次，主体就重复感知了。「至多一次」是可复现性的前提，不是优化。
+        /// </para>
         /// </summary>
         public IReadOnlyList<MessageEnvelope> Deliver(int recipient, int at)
         {
-            return _inFlight.Pull(recipient, at);
+            var due = _inFlight.Pull(recipient, at);
+
+            for (int i = 0; i < due.Count; i++)
+            {
+                _inFlight.RecordDelivered(due[i]);
+            }
+
+            return due;
         }
     }
 }

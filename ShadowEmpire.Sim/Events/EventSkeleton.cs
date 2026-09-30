@@ -68,7 +68,8 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// <b>仅在 SubmitResolution 时刻检查一次</b>（引擎不重算）。
     /// 引擎负责语义：Mode.All/Any/Custom + 短路。条件是否满足由 <see cref="WorldContext"/>
-    /// 通过反射读取世界状态(承 ADR-0003 D1.1)。
+    /// 查询世界状态 —— 优先走调用方注入的 <see cref="IFieldBinder"/>（强类型、零反射），
+    /// 未注入时回退 <see cref="WorldStateReader"/> 的反射路径。
     /// </para>
     /// </summary>
     public class ConditionSet

@@ -1,4 +1,4 @@
-﻿// TestSimLoopCouncil.cs · ShadowEmpire.Sim.Tests · 编排循环与朝会状态机测试
+// TestSimLoopCouncil.cs · ShadowEmpire.Sim.Tests · 编排循环与朝会状态机测试
 //
 // 覆盖 docs/engine/05-sim-loop.md §3.6 的不变量：
 //   * 朝会开始 tick 不变、view 冻结、AI 战略同步启动
@@ -281,6 +281,70 @@ namespace ShadowEmpire.Sim.Tests
             rig.Loop.SuspendForCouncil();
             Assert.Throws<SimConfigurationException>(() =>
                 rig.Loop.SuspendForCouncil());
+        }
+
+        // =================================================================
+        // 状态机出口（ADR-0012 D4 / §4 时序图的 EndCouncil）
+        //
+        // 回归背景：状态机此前**只有** Running → Suspended → AwaitingAi 两条边，
+        // 没有任何路径把 _state 写回 Running。于是第一次朝会之后
+        // StepAsync 与 SuspendForCouncil 永久抛 SimConfigurationException ——
+        // 一个 SimLoop 实例一生只开得成一次朝会。
+        // =================================================================
+
+        [Fact]
+        public async Task EndCouncil_ReturnsToRunning_SoASecondCouncilCanStart()
+        {
+            var rig = MakeRig(agentCount: 2, llmCount: 2);
+
+            for (int round = 0; round < 2; round++)
+            {
+                rig.Loop.SuspendForCouncil();
+                Assert.Equal(SimLoopState.Suspended, rig.Loop.State);
+                Assert.True(rig.World.IsCouncilFrozen);
+
+                rig.Loop.PlayerSubmit(new[]
+                {
+                    new ResolvedAction { AgentId = 1, Schema = "player_move", Payload = "{}" }
+                });
+                Assert.Equal(SimLoopState.AwaitingAi, rig.Loop.State);
+
+                Assert.True(await rig.Loop.WaitForStrategicCompletionAsync(CancellationToken.None));
+                rig.Loop.RunImpact();
+
+                rig.Loop.EndCouncil();
+                Assert.Equal(SimLoopState.Running, rig.Loop.State);
+                Assert.False(rig.World.IsCouncilFrozen);
+
+                rig.Loop.RunDecay();
+            }
+
+            // 两轮朝会后 tick 推进了两次 —— 同一个 SimLoop 实例
+            Assert.Equal(2, rig.World.CurrentTick);
+        }
+
+        [Fact]
+        public async Task EndCouncil_ThenStepAsync_AdvancesAgain()
+        {
+            // 无战略层的游戏：朝会 → 收尾 → 回到常规推进。此前第二步必抛异常。
+            var rig = MakeRig(agentCount: 1, llmCount: 0);
+
+            rig.Loop.SuspendForCouncil();
+            rig.Loop.PlayerSubmit(new ResolvedAction[0]);
+            await rig.Loop.WaitForStrategicCompletionAsync(CancellationToken.None);
+            rig.Loop.EndCouncil();
+
+            int before = rig.World.CurrentTick;
+            await rig.Loop.StepAsync();
+            Assert.Equal(before + 1, rig.World.CurrentTick);
+        }
+
+        [Fact]
+        public void EndCouncil_WhileRunning_Throws()
+        {
+            // 不静默降级：没有朝会可结束时必须报错
+            var rig = MakeRig();
+            Assert.Throws<SimConfigurationException>(() => rig.Loop.EndCouncil());
         }
 
         [Fact]
