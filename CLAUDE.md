@@ -21,7 +21,7 @@
 | 1 | **零反向依赖** —— 引擎不得 `using` 任何上层命名空间、不得 `ProjectReference` 外部项目、无 `PackageReference` | `rg "^\s*using\s+[A-Za-z0-9_.]+\." ShadowEmpire.Sim \| rg -v "^\S+:\d+:\s*///" \| rg -v "using System"` → 0 命中 |
 | 2 | **唯一随机源** —— 随机只走 `SimRNG`，禁 `new Random(` | `rg "new Random\(" ShadowEmpire.Sim` → 0 命中 |
 | 3 | **append-only 世界史** —— 发生过的事实只增不改；在途消息是世界史的**投影**，不是独立队列 | `rg "Update\|Delete\|Clear\|Remove" ShadowEmpire.Sim/World/WorldHistory.cs` → 0 命中 |
-| 4 | **判定权在调用方** —— `IImpactResolver` / `IMessageRouting` / `IAiDriver` / `IRoutePlanner` / `ITargetLookup` / `IActionTranslator` / `IStrategicScheduler` 等必须注入，引擎不给默认实现 | `rg "new ImpactResolver\(" ShadowEmpire.Sim/Core/WorldTick.cs` → 0 命中 |
+| 4 | **判定权在调用方** —— `IImpactResolver` / `IMessageRouting` / `IAiDriver` / `IRoutePlanner` / `ITargetLookup` / `IActionTranslator` / `IStrategicScheduler` 等必须注入，引擎不给默认实现 | 见下方自检（**不要**再扫 `WorldTick.cs`，它已 `[Obsolete]`） |
 | 5 | **不静默降级** —— 缺配置 / 缺渠道表 / 重复登记 / 重复入队 / 越界参数一律抛错 | `rg "SimConfigurationException"` 应有命中 |
 | 6 | **可复现排序** —— 跨主体 / 跨事件迭代必须显式稳定排序，禁止依赖 `Dictionary` 枚举序或集合插入序 | 见下方"排序纪律" |
 | 7 | **C# 9 上限** —— `LangVersion=9` + `Nullable=disable` + `TreatWarningsAsErrors=true` | 见"编译约束" |
@@ -39,8 +39,23 @@ Ck '^\s*using\s+[A-Za-z0-9_.]+\.' | rg -v 'using System'   # 外部命名空间 
 Ck 'new Random\('                                             # 唯一随机源     → 应 0
 Ck 'DateTime\.(Now|UtcNow)|Environment\.TickCount'            # 真实时钟       → 应 0
 Ck 'Update|Delete|Clear|Remove' "$e/World/WorldHistory.cs"   # append-only    → 应 0
-Ck 'new ImpactResolver\(' "$e/Core/WorldTick.cs"              # 接缝不 new     → 应 0
+Ck 'new (ImpactResolver|BuiltinAiDriver|EventEngine|MessageBus|PerceptionDecisionLoop|JsonLoader|SeedLoader)\('   # S-2 接缝不 new → 应 0
 ```
+
+> ### ⚠ 别再用旧版那条 `Ck 'new ImpactResolver\(' "$e/Core/WorldTick.cs"`
+>
+> 它**恒返回 0，因此永远"通过"**——`WorldTick.cs` 里从来没有 `new ImpactResolver(`。
+> 就算明天有人在里面写了一个，它也照样返回 0。
+>
+> **这是一条空洞的自检，和 C2 第一版「空摘要 vs 空摘要」是同一个毛病。**
+>
+> 判据：**一条 grep 自检如果不匹配任何东西，你要先确认它是"合规"还是"根本查不到东西"。**
+> 上面的 S-2 版本扫**整个引擎**并列出全部已知具体实现类型，
+> 所以它真的能发现 `new EventEngine(` 之类的新增违规。
+>
+> **本条已用注入法验证过**（不是"跑了一次看到 0"就算数）：
+> 临时写入一个含 `new EventEngine()` 的探针文件 → 自检命中该行 → 删除探针 → 回到 0。
+> **改动这条自检后，请重做这个注入验证。**
 
 **必须剔除注释行**——本仓库大量注释在讨论规则本身，直接 `rg` 会误报：
 
@@ -250,7 +265,7 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 | [docs/engine/build-and-testing.md](docs/engine/build-and-testing.md) | 编译约束、测试体系、二次开发、边界检查 |
 | [docs/engine/time-and-determinism.md](docs/engine/time-and-determinism.md) | tick 模型、分域流、稳定排序清单 |
 | [docs/engine/00-index.md](docs/engine/00-index.md) | 三大系统（事件消息 / 决策 / 世界状态）+ Sim Loop 的设计索引 |
-| [adr-0009~0015](docs/engine/00-index.md) | 架构决策记录（0013 主体记忆 / 0014 两层传播模型为**草案**） |
+| [adr-0009~0016](docs/engine/00-index.md) | 架构决策记录（0013 主体记忆 / 0014 两层传播模型为**草案**；0015 两条并行管线 / 0016 事实流分层保留） |
 
 ## ⚠ 装配前必读：引擎有**两条并行管线**
 
