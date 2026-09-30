@@ -64,13 +64,21 @@ engine.MaxPendingPerFaction = 30;                     // 调用方可按 tick �
 var bus  = new MessageBus(history, myDeliveryTable, /* IMessageRouting */ routing, world.Seed);
 var loop = new PerceptionDecisionLoop(engine, bus);   // 自动把 OnEventOccurred 接到 Publish
 
-// 4) 冲击结算（成败判定权交给调用方的 resolver；调参已不传入）
-var tick = new WorldTick(world, /* IImpactResolver */ resolver);
-
-// 5) 推进：事件+投递+意图按 tick 推进；冲击按 tick 结算
+// 4) 推进：事件 + 投递 + 意图按 tick 推进
 loop.AdvanceTo(tick: 90);
-tick.ResolveTick(impacts);
 ```
+
+> ### ⚠ 这套装配**没有影响阶段**
+>
+> 上面的 `WorldState` / `EventEngine` / `MessageBus` / `PerceptionDecisionLoop`
+> 是**栈一**。**它能跑、事件会落地、世界史会有记录——而世界不会变。**
+> `PerceptionDecisionLoop` 里没有任何东西调用 `IImpactResolver`。
+>
+> ⚠ 原先这里还有一行 `new WorldTick(world, resolver)`——
+> 它**建出来之后从未被使用**，`WorldTick` 已于 2026-09-30 标记 `[Obsolete]`。
+>
+> **要结算冲击请用栈二**（`ImpactPipeline` + `SimLoop`）——
+> 装配形状见 [seams.md §4.1](seams.md)，决策依据见 [ADR-0015](adr-0015-two-parallel-stacks.md)。
 
 各接口的完整签名与语义见 [seams.md](seams.md)。
 

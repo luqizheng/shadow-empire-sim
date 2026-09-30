@@ -3,6 +3,38 @@ using System.Collections.Generic;
 
 namespace ShadowEmpire.Sim
 {
+    /// <summary>
+    /// ⚠ **已作废（2026-09-30 · ADR-0015）—— 按 tick 的冲击结算器，全仓孤儿。**
+    ///
+    /// <para>
+    /// <b>为什么作废</b>：本类同时踩中两件事——
+    /// </para>
+    /// <list type="number">
+    ///   <item><b>无人调用</b>：全仓（引擎 / 测试 / demos / games）没有任何一处
+    ///         <c>new WorldTick(...)</c> 参与实际推进。原先 <c>docs/engine/README.md</c>
+    ///         的最小装配里有一行，但它建出来之后<b>从未被使用</b>。</item>
+    ///   <item><b>它属于「栈一」，而栈一没有影响阶段接线</b>：
+    ///         <c>PerceptionDecisionLoop</c> 里没有任何东西调用
+    ///         <see cref="IImpactResolver"/>。走栈一的调用方会得到一个
+    ///         <b>能产出事件、世界史有记录、而世界不变</b>的循环——
+    ///         <b>静默失败</b>。详见 <c>docs/engine/adr-0015-two-parallel-stacks.md</c>。</item>
+    /// </list>
+    ///
+    /// <para>
+    /// <b>该用什么</b>：<see cref="ImpactPipeline"/>（栈二）。
+    /// 装配形状见 <c>docs/engine/seams.md</c> §4.1；
+    /// 活体调用方见 <c>games/ShadowEmpire.WarCore/Battle.cs</c>。
+    /// <c>IImpactResolver</c> 这条<b>接缝本身没死</b>——它只是不再经由本类注入。
+    /// </para>
+    ///
+    /// <para>
+    /// <b>保留而不删除</b>：本类仍在 <c>public</c> 面上，删除会破坏下游引用。
+    /// 它会在下一个大版本移除。
+    /// </para>
+    /// </summary>
+    [Obsolete("WorldTick 是全仓孤儿，且其所属的 WorldState 栈没有影响阶段接线（ADR-0015）。" +
+              "要结算冲击请改用 ImpactPipeline，装配形状见 docs/engine/seams.md §4.1。" +
+              "本类将在下一个大版本删除。")]
     public class WorldTick
     {
         private readonly WorldState _world;
@@ -10,21 +42,9 @@ namespace ShadowEmpire.Sim
         private readonly WorldHistory _history;
 
         /// <summary>
-        /// 装配 tick 推进器。
-        ///
-        /// <para>
-        /// <b>2026-09-25 · 判定权交接</b>：原实现内部硬编码构造具体 resolver，
-        /// 游戏层换不掉数值核算与成败判定。现改为**必须注入</b> <see cref="IImpactResolver"/> ——
-        /// 引擎不再选实现、不再算成败；不注入 = 编译不过，而非静默退化。
-        /// </para>
-        ///
-        /// <para>
-        /// <b>2026-09 · 调参整块移出引擎</b>：原 <c>TuningParams tuning</c> 参数已删除。
-        /// 它有 119 个 public 字段，而本类**一个都不读** —— 只存进字段就再无引用。
-        /// 调参数值属游戏内容，由调用方在自己的 <see cref="IImpactResolver"/>
-        /// 实现里自行加载，引擎不持有也不解释。
-        /// </para>
+        /// 装配 tick 推进器。⚠ **已作废** —— 见类头注与 <c>ADR-0015</c>。
         /// </summary>
+        [Obsolete("见 WorldTick 类头注。改用 ImpactPipeline(world, translator, resolver, targets)。")]
         public WorldTick(WorldState world, IImpactResolver resolver)
         {
             _world = world;
@@ -35,11 +55,13 @@ namespace ShadowEmpire.Sim
             _history = new WorldHistory();
         }
 
+        [Obsolete("见 WorldTick 类头注。影响阶段请读 ImpactPipeline 的 FactCount，勿依赖本属性。")]
         public WorldHistory History => _history;
 
         /// <summary>
-        /// 结算一批冲击事件（默认推进一 tick）。
+        /// 结算一批冲击事件（默认推进一 tick）。⚠ **已作废** —— 见类头注。
         /// </summary>
+        [Obsolete("见 WorldTick 类头注。改用 ImpactPipeline.ResolveBatch(actions).Results。")]
         public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts)
         {
             return ResolveTick(impacts, advanceTick: true);
@@ -53,9 +75,12 @@ namespace ShadowEmpire.Sim
         /// 玩家在同一 tick 里可以有多个行动（AP 池约束数量），
         /// tick 计数只在"开新 tick"时 +1。
         /// </para>
+        ///
+        /// <para>⚠ <b>已作废</b> —— 见类头注。</para>
         /// </summary>
         /// <param name="impacts">本批冲击事件。</param>
         /// <param name="advanceTick">是否推进 tick 计数。</param>
+        [Obsolete("见 WorldTick 类头注。改用 ImpactPipeline.ResolveBatch(actions).Results。")]
         public List<ImpactResult> ResolveTick(List<ImpactEvent> impacts, bool advanceTick)
         {
             if (advanceTick) _world.CurrentTick++;

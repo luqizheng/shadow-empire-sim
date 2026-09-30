@@ -89,8 +89,15 @@ return null;      // → AppendFailure(succeeded:false) + 不调用 ApplyImpact
 两条栈都保留、都可用。合并它们要同时改动 `WorldState`（abstract）与
 `SimWorld`（sealed）两套世界模型，**收益不足以支撑风险**。
 
-> **推论**：`WorldTick.cs` 是**孤儿**（`new WorldTick(world, resolver)` 全仓无人调用）。
-> 保留，但**在文件头注明它未接入任何一条栈**——它是最容易被误用的入口。
+> **`WorldTick` 标 `[Obsolete]`（2026-09-30 定）。**
+> 它同时踩中两条：全仓无人调用，**且**它属于栈一（无影响阶段接线）。
+> 类与全部 public 成员均已标注，并指明替代者 `ImpactPipeline`。
+>
+> **保留而不删除**：它仍在 `public` 面上，删了破坏下游引用；下个大版本移除。
+>
+> 连带：`ImpactResolverSeamTests` 的 S1–S4 **改测 `ImpactPipeline`**，
+> 而不是用 `#pragma` 压掉 CS0618——后者会让一条已死的路径继续看起来有覆盖。
+> **接缝没死，只是换了个注入点。**
 
 ### D2 · **`docs/engine/seams.md` §4 最小装配必须补一条选型提示
 
@@ -144,8 +151,9 @@ return null;      // → AppendFailure(succeeded:false) + 不调用 ApplyImpact
 
 ### 未决
 
-- `WorldTick` 是否标 `[Obsolete]`？—— 保留可编译性优于强制迁移
 - `InFlightQueue` 与 `MessageBus` 两套投递层是否该收敛？—— 本 ADR 不处理
+- 引擎侧无 `ScheduledTick` 调度，是否给 `ResolvedAction` 补一个？—— 候选缺口，**每个需要延时的调用方都要自己写一遍队列**（同一段逻辑写 N 遍）
+- `WorldTick` 的下个大版本移除计划 —— 见 D1，暂不定日期
 
 ---
 

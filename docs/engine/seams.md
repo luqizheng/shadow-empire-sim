@@ -39,7 +39,7 @@
 | 接口 | 注入点 | 必填 | 调用方负责回答 | 章节 |
 |---|---|---|---|---|
 | `IGameDataPaths` | `SeedLoader.Load` | 用此重载时必填 | 种子 / 调参 JSON 在哪 | [§2](#igamedatapaths) |
-| `IImpactResolver` | `WorldTick` 构造 | **是** | 动作成不成功、数值怎么变 | [§2](#iimpactresolver) |
+| `IImpactResolver` | **`ImpactPipeline` 构造**（`WorldTick` 构造已 `[Obsolete]`） | **是** | 动作成不成功、数值怎么变 | [§2](#iimpactresolver) |
 | `IMessageRouting` | `MessageBus` 构造 | **是** | 这条消息走哪条渠道 | [§2](#imessagerouting) |
 | `IEntityRegistry` | `WorldStateReader.EntityRegistry` | 否（可选） | 实体是否曾登记 / 存活 / 解散 | [§2](#ientityregistry) |
 | `IFieldBinder` | `WorldStateReader.FieldBinder` | 否（可选） | 「剧本字段名 → 强类型读取」的绑定表 | [§2](#ifieldbinder) |
@@ -104,8 +104,10 @@ public interface IImpactResolver
 - **调用方负责**：数值怎么算、`ImpactResult.Verdict` / `Outcome` / `Prototype` 怎么定、以及**是否就地修改 `nation`**。
 - **`nation` 是 `ITarget` 不是 `NationState`**：引擎已不再持有势力承载类型（已随「公共面纯化」迁出引擎，2026-09）；调用方若需具体字段自行向下转型。
 - ⚠ **`ITarget` 不是 `IAgent`，两者不要合并**：`ITarget` 只有 `string Id`（**身份**切面，引擎只读它，可退化成纯壳——地点也是 `ITarget`）；`IAgent` 是引擎**主动回调**的**行为**切面。"目标收到影响后要反馈"这条推理不成立——引擎从不回调 `ITarget`，反馈的接收端是 `IAgent.OnPerception`。完整论证见 [03-decision-system.md §2.1.5](03-decision-system.md#215-iagent--itarget--两个切面不是同一个东西不要合并)。
-- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`WorldTick.ResolveTick` 调用 resolver，再把 `ImpactResult.Changes` 摊成历史行（[WorldTick.cs](../../ShadowEmpire.Sim/WorldTick.cs)）。
+- **引擎负责**：什么时候结算、结算结果怎么入世界史、因果链怎么连。`ImpactPipeline.ResolveBatch` 依次调 `IActionTranslator` → `IImpactResolver` → `ITargetLookup`，再把 `ImpactResult.Changes` 摊成 `StateChangedFact`（[ImpactPipeline.cs](../../ShadowEmpire.Sim/Core/ImpactPipeline.cs)）。
+  > **2026-09-30 · 注入点已迁移**：`WorldTick`（原注入点）是全仓孤儿，且属**栈一**——而栈一没有影响阶段接线。已标记 `[Obsolete]`。本接缝本身**没死**，它经由栈二的 `ImpactPipeline` 继续服役。见 [ADR-0015](adr-0015-two-parallel-stacks.md)。
 - **diff 不靠快照算**：历史节点里的新旧值取自 `ImpactResult.Changes`（调用方给的 `FieldChange.Before/After`）；未提供 `Text` 时引擎按 `"前 -> 后"` 格式化。**键由调用方定义**，引擎不产生任何预设词汇。
+  > 栈二的具体形状：路径为 `entities.<TargetId>.<Field>`，算子恒为 `MutationOp.Set`（**净结果的绝对值**，不是增量），载荷是 **f32 的位模式**装在 `PayloadRef.ContentId`（`Schema="f32.v1"`, `SizeBytes=4`）。`Before == After` 的项**不写行**。
 - **实现侧的返回契约**：`ImpactResult.NationName` 仅用于展示，并作为事实路径的 `势力名.` 前缀；真正的定位靠 `impact.TargetNationId`（显式字段优先），`Description` 里的 `@xxx` 解析只是 **R-01 修复前的兼容回退**——新代码一律填 `TargetNationId`。
 
 数据形状：

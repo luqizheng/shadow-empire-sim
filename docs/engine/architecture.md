@@ -54,7 +54,7 @@
 | 判定权外置 | `IImpactResolver` / `IMessageRouting` / `IRoutePlanner` / `ITargetLookup` / `IStrategicScheduler` 必须注入 |
 | 不做静默兜底 | 缺表 / 重复登记 / 重复入队 / 越界参数一律抛错 |
 
-`WorldTick` 曾经内部 `new ImpactResolver(tuning, kConfig)`——该硬编码已被移除，现在构造参数**必须**注入 `IImpactResolver`；不注入即编译不过（见 [seams.md](seams.md#iimpactresolver)）。
+> `WorldTick` 曾经内部 `new ImpactResolver(tuning, kConfig)`——该硬编码已被移除；该类**本身也已 `[Obsolete]`**（2026-09-30）。判定权现在的注入点是 **`ImpactPipeline`**（见 [seams.md](seams.md#iimpactresolver)）。
 
 ## 3. 模块手册
 
@@ -151,7 +151,7 @@
 
 ### H 装配层
 
-- `Core/WorldTick.cs` **[核心]** — **WorldTick** — 按 tick 结算器。`ResolveTick(impacts)` / `ResolveTick(impacts, advanceTick)`：`advanceTick=true`（默认）时 `CurrentTick++`，`false` 用于**同一 tick 内多次行动**。对每条冲击：`IImpactResolver.ApplyImpact` → 把 `ImpactResult.Changes` 按**调用方给定的键**写进 `WorldHistory`。**必须注入 resolver**。`History` 属性暴露本推进器的世界史。
+- `Core/WorldTick.cs` **[已作废]** — **WorldTick** — 按 tick 结算器。⚠ **2026-09-30 标记 `[Obsolete]`**（类 + 全部 public 成员）：全仓无人调用，且属**栈一**——而栈一没有影响阶段接线（[ADR-0015](adr-0015-two-parallel-stacks.md)）。**改用 `ImpactPipeline`**，装配见 [seams.md §4.1](seams.md)。保留仅为向后兼容，下个大版本移除。
   - **2026-09 通用化**：此处原先硬编码 `hawk` / `dove` / `tendency` / `fengsheng` 四个历史键，取值来自 `ImpactResult` 的具名字段；`nation.Clone()` 快照赋值后未被使用，也一并删除。
 - `Core/SeedLoader.cs` **[核心]** — **SeedLoader**（静态）— 种子加载唯一入口：`Load(int seed, string seedFilePath)`、`Load(int seed, IGameDataPaths paths)`。缺文件**即抛错，不做兜底**（历史上曾有硬编码兜底与默认路径常量，均已删除）。
 - `Core/JsonLoader.cs` **[核心]** — **JsonLoader** — 只提供**通用 JSON 原语**：`Load`（读文件，缺文件抛 `FileNotFoundException`）、`Require` / `GetString` / `GetDouble` / `GetInt` / `GetBool` / `ParseEnum`。引擎**不持有任何游戏 JSON 的结构知识**。`LoadSeed` 保留但调用即抛 `NotImplementedException`（seed 解析已下沉调用方层）。
