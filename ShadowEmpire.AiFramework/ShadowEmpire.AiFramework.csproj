@@ -1,28 +1,97 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    ShadowEmpire.AiFramework.csproj
+
+    定位：**调用方侧**的 AI 辅助库 —— 引擎的消费者，不是引擎的一部分。
+    因此本项目**允许**有 PackageReference（引擎的硬约束 1 只约束 ShadowEmpire.Sim）。
+
+    与引擎的关系：
+      * 引用 ShadowEmpire.Sim（单向）
+      * 继承 LlmDecisionDriverBase，把 LLamaSharp 注入 CallLlmAsync
+      * 引擎侧「零 vendor 类型」仍在公开 API 上成立
+
+    后端选择：Vulkan（跨厂商 / 核显 / Intel 均可跑）。
+    要换 CUDA 只需把下面的 PackageReference 换成 LLamaSharp.Backend.Cuda12，
+    并把 Driver/LlamaBackend 切到 Cuda —— 其余代码零改动。
+  -->
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+
+    <!-- 与引擎对齐：调用方沿用同一套语言/可空性纪律，避免混编时的行为差异 -->
     <LangVersion>9</LangVersion>
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS1591</NoWarn>
+
     <RootNamespace>ShadowEmpire.AiFramework</RootNamespace>
     <AssemblyName>ShadowEmpire.AiFramework</AssemblyName>
-    <Description>ShadowEmpire.AI Framework - 游戏AI决策框架，开箱即用的LLM驱动与行为节点库</Description>
-    <Version>1.0.0</Version>
-    <Authors>ShadowEmpire Team</Authors>
-    <RepositoryUrl>https://github.com/shadow-empire/sim</RepositoryUrl>
-    <PackageTags>game-ai;llm;ollama;gaming</PackageTags>
-    <PackageProjectUrl>https://github.com/shadow-empire/sim</PackageProjectUrl>
-    <License>MIT</License>
+    <Description>ShadowEmpire 游戏 AI 辅助库：LLamaSharp 驱动的 LLM 决策、模型自动定位、失败降级。</Description>
   </PropertyGroup>
 
-  <!-- LLamaSharp 依赖 -->
+  <PropertyGroup>
+    <!-- 与 LLamaSharp 全家桶版本严格对齐（backend 包要求与主包同版本） -->
+    <LlamaSharpVersion>0.27.0</LlamaSharpVersion>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="LLamaSharp" Version="0.16.0" />
-    <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.16.0" />
+    <PackageReference Include="LLamaSharp" Version="$(LlamaSharpVersion)" />
+
+    <!--
+      ⚠ 原生后端（**二选一，必须显式选**）——默认不启用。
+
+      LLamaSharp.Backend.* 这些包**只提供原生库（llama.cpp 的 DLL/.so/.dylib）**，
+      不提供任何本库编译期用到的类型。所以它们可以由**游戏应用项目**引用，
+      而不必由本类库引用 —— 这样本库保持平台无关，游戏开发者自己选：
+
+        dotnet add package LLamaSharp.Backend.Vulkan.Windows   ← 跨厂商 / 核显 / Intel（推荐）
+        dotnet add package LLamaSharp.Backend.Cuda12.Windows   ← NVIDIA 独显，最快
+        dotnet add package LLamaSharp.Backend.Cpu              ← 无 GPU，最慢
+
+      装完之后在 data/ai.json 里选：  "backend": "auto" | "cuda" | "vulkan" | "cpu"
+      本库负责把它翻译成 NativeLibraryConfig，并在"配了但没真用上"时明确报警
+      （见 Driver/BackendSelector.cs 的 DescribeActualPlacement）。
+
+      为什么用 .Windows 平台专用包而不是 .Vulkan / .Cuda12 元包：
+      元包会同时拉取 Windows + Linux + macOS 三套原生库，体积和还原时间都翻三倍。
+
+      ⚠ 包名没有 .Cpu.Windows —— 实测 nuget.org 上**不存在**该 ID（NU1101）。
+        CPU 后端只有跨平台的 .Cpu 一个。
+      ⚠ .Cuda12 才是现役版本（.Cuda11 停在 0.24.0，与本库的 0.27.0 不匹配）。
+
+      ⚠ 版本必须与上面的 LLamaSharp 严格一致（backend 包内部 pin 了同版本 llama.cpp）。
+
+      本机实测（2026-09）：Backend.Cpu 还原约 5 分钟（网络慢）；Vulkan.Windows 的
+      19MB 原生包在部分网络下长时间无响应。首次还原慢属正常，之后走本地缓存。
+
+      ⚠⚠ 后端选择是**进程级一次性**的（0.27.0 无 BackendConfig/BackendId，已反射确认），
+        且必须早于任何 `new ModelParams(...)` —— ModelParams 的构造函数会触发
+        NativeApi 静态初始化并立刻加载原生库。顺序反了配置会静默失效。
+        本库的 ConfigureBackend() 已把顺序锁死，调用方无需操心。
+    -->
+
+    <!--
+      ⚠⚠ 模型兼容性（实测踩坑，务必先读）⚠⚠
+
+      LLamaSharp 0.27.0（截至 2026-09 的最新版，nuget 上无更新的预发布版）
+      内置的 llama.cpp **读不了 Ollama 0.34+ 生成的 qwen3.5 系列 GGUF**：
+
+        llama_model_load: error loading model hyperparameters:
+          key qwen35.rope.dimension_sections has wrong array length; expected 4, got 3
+
+      这不是本库的问题，是 GGUF 格式版本与 llama.cpp 版本不匹配。
+      解法：改用 LLamaSharp 0.27.0 能读的模型家族，例如
+
+        ollama pull qwen2.5:3b        ← 1.9GB，实测可跑通（CPU 后端 3B ≈ 4.7s/次）
+        ollama pull qwen2.5:7b        ← 质量更好，显存要求高
+        ollama pull llama3.2:3b
+
+      ModelLocator 在加载失败时抛 SimConfigurationException 并附上本段说明，
+      不会静默换模型（硬约束 5）。
+    -->
   </ItemGroup>
 
-  <!-- 引用引擎（调用方使用引擎的抽象接口） -->
   <ItemGroup>
     <ProjectReference Include="..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
   </ItemGroup>
