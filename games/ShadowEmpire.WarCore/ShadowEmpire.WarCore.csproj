@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    界河 · 模拟内核（类库）
+    ==============================================================
+    这里是**纯逻辑**：地图、单位、接缝、主循环、胜负判定。
+    它不含任何渲染、不含任何输入设备 —— 所以同一份模拟
+    可以同时被两个前端驱动：
+
+        demos/ShadowEmpire.Demo.WarMap   控制台版（可用 verify 参数跑确定性）
+        games/ShadowEmpire.WarGodot      Godot 像素版
+
+    这也是**为什么它必须是类库**：Godot .NET 不接受 OutputType=Exe，
+    而复制一份模拟进 Godot 项目必然分叉。
+
+    边界（同引擎硬约束 1）：
+      * 只通过 ProjectReference 单向依赖 ShadowEmpire.Sim；
+      * 引擎里没有任何本项目的知识（无地形、无单位名、无兵种）；
+      * 本项目**不加入** ShadowEmpire.Sim.sln。
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>ShadowEmpire.WarCore</AssemblyName>
+    <RootNamespace>ShadowEmpire.WarCore</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+  </ItemGroup>
+
+</Project>

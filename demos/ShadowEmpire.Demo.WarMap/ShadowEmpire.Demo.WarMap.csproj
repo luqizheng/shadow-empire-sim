@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    界河 · ShadowEmpire.Sim 引擎演示程序（类战棋，控制台前端）
+    ==============================================================
+    这是一个**调用方**（caller）项目，不属于引擎本体：
+      * 它只通过 ProjectReference 单向依赖 WarCore，WarCore 再单向依赖引擎；
+      * 引擎里没有任何本项目的知识（无地形、无单位名、无兵种）—— 满足硬约束 1「零反向依赖」。
+    因此本项目**不加入** ShadowEmpire.Sim.sln（那个 sln 只装引擎自身与引擎测试）。
+
+    ⚠ 模拟本体在 games/ShadowEmpire.WarCore。本项目只剩**控制台渲染**与**键盘**，
+      与 Godot 前端共用同一份模拟 —— 两边永远不会分叉。
+
+    演示的三条命题：
+      1. 同一 tick 内，**双方的订单进同一批结算**，先后由 (seq, unitId, schema) 全序决定。
+      2. 玩家的订单是**持续指令**，对方回合照旧每刻生效 —— 否则对方回合就是白送的先手。
+      3. 情报带**延迟与时效**：报告在路上 1~3 刻，过期就作废。
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>ShadowEmpire.Demo.WarMap</AssemblyName>
+    <RootNamespace>ShadowEmpire.Demo.WarMap</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\games\ShadowEmpire.WarCore\ShadowEmpire.WarCore.csproj" />
+  </ItemGroup>
+
+</Project>
