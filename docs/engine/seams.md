@@ -418,6 +418,26 @@ public Action<OccurredEvent> OnEventOccurred { get; set; }
 
 ## 4. 最小装配示例
 
+> # ⚠ 先读这一条：引擎有**两条**管线，装错不报错
+>
+> 本节示范的是**栈一（`WorldState` 系）**。
+> 它**能跑、事件会落地、世界史会有记录**——
+> **但没有任何东西会调用 `IImpactResolver`。世界不会因为决议而改变。**
+>
+> 失败是**静默**的，且世界史计数**仍在增长**——只看条数会以为它在工作。
+> 详见 [ADR-0015](adr-0015-two-parallel-stacks.md)。
+>
+> | | 栈一（`WorldState` 系，本节） | 栈二（`SimWorld` 系，§4.1） |
+> |---|---|---|
+> | **影响阶段 `ImpactPipeline`** | ❌ **没有** | ✅ |
+> | LLM 战略层 `SimLoop` | ❌ | ✅ |
+> | 延后调度 `ScheduledTick` | ✅ | ❌（需调用方自建待办队列） |
+> | 条件系统 / `IFieldBinder` | ✅ | ❌ |
+>
+> **怎么选**：
+> - **要世界因决议而改变**（绝大多数游戏）→ **栈二**，见 §4.1
+> - **只要事件/消息台账、状态由调用方自己驱动**（如 demo、工具）→ 栈一够用
+
 以下是最小的可运行装配（不含调用方的具体实现细节）。**注意每个接缝都必须有实现**：
 
 ```csharp
@@ -442,7 +462,9 @@ IMessageRouting      routing    = /* 调用方：渠道由地理与技术条件�
 IEntityRegistry      entities   = new EntityRegistry();      // 可选
 
 // ---- 5. 组装管道 ----
-var tick   = new WorldTick(world, resolver);
+// ⚠ 这行建出来的 WorldTick 在本装配里**从未被使用**——栈一没有影响阶段，
+//   没有调用方需要它。它是全仓孤儿（`new WorldTick(...)` 无人调用），
+//   保留仅为向后兼容。新代码**不要照抄这一行**。
 var reader = new WorldStateReader(world) { EntityRegistry = entities };
 var engine = new EventEngine(world, history, reader);        // 三参
 engine.MaxPendingPerFaction = 30;                            // 调用方可按 tick 密度覆盖
@@ -476,6 +498,76 @@ Console.WriteLine(result);   // T30 投递=N 主体=M 新事件=K
 1. `WorldState` / `WorldHistory` / `WorldStateReader` 三者**共享同一实例**（`reader` 与 `engine` 必须看到同一个 world）。
 2. `PerceptionDecisionLoop` 在 `MessageBus` 之后、`Register` 之前装配即可（`Publish` 内部按 `ListenersInStableOrder()` 实时取清单，不缓存）。
 3. `bus.Register` 的 `agent` 参数可为 `null` —— 表示"只登记可见性、不接投递"（纯观察者）。
+
+---
+
+## 4.1 最小装配示例（栈二 · `SimWorld` 系）
+
+> 这是**要有影响阶段**的游戏的装配形状。
+> 参考活体：[`games/ShadowEmpire.WarCore/Battle.cs`](../../games/ShadowEmpire.WarCore/Battle.cs:116)。
+
+```csharp
+using ShadowEmpire.Sim;
+
+// ---- 1. 世界（引擎实现，sealed）----
+var world = new SimWorld(worldSeed);
+
+// ---- 2. 投递层 ----
+// InFlightQueue 同时就是 IRoutePlanner —— 同一个对象传两次
+var inFlight = new InFlightQueue(world);
+var router   = new EventRouter(world, inFlight, inFlight, worldSeed);
+
+// ---- 3. 动作队列 ----
+var submitter = new ActionSubmitter();
+
+// ---- 4. 接缝（全部由调用方提供，引擎不给默认实现）----
+IActionTranslator  translator = /* 调用方：ResolvedAction → ImpactEvent */;
+IImpactResolver    resolver   = /* 调用方：数值核算与成败判定 */;
+ITargetLookup      targets    = /* 调用方：int agentId → ITarget */;
+IStrategicCadence  cadence    = /* 调用方：战略 tick 节奏 / 是否挂起朝会 */;
+IAiDriver[]        drivers    = /* 调用方：战术 AI，可为空 */;
+// 无战略层时 strategic 传 null
+
+// ---- 5. 影响阶段（这一段是栈一没有的）----
+var impact = new ImpactPipeline(world, translator, resolver, targets);
+
+// ---- 6. 六阶段循环 ----
+var loop = new SimLoop(
+    world:           world,
+    router:          router,
+    registry:        new AgentRegistry(agents, new DefaultSimLoopConfig()),
+    submitter:       submitter,
+    perceptionCache: new TickScopedViewCache(),
+    cadence:         cadence,
+    strategic:       null,
+    drivers:         drivers.ToDictionary(d => d.Id, d => d),
+    impact:          impact);
+
+// ---- 7. 起步：两个 BeginTick 都要手动叫一次 ----
+router.BeginTick(0);
+submitter.BeginTick(0);
+```
+
+**推进一个 tick**（六阶段，战略层空转）：
+
+```csharp
+int t = world.CurrentTick;
+var delivered = loop.RunRouting(t);
+var views     = loop.RunPerception(t, delivered);
+loop.RunTacticalDecisionAsync(views, ct).GetAwaiter().GetResult();
+loop.RunImpact();          // ← IImpactResolver 在这里被调用
+loop.RunDecay();           // 推进 tick，并自动 BeginTick 下一个
+```
+
+**两个栈二的坑**：
+
+| 坑 | 后果 | 规避 |
+|---|---|---|
+| `ResolvedAction` **没有 `ScheduledTick`** | 想要「延后 T+N 送达」只能**调用方自建按 tick 的待办队列** | 队列取出即 `RemoveAt`，保证不重投 |
+| `ImpactEvent.TargetId` 必须是**数字字符串** | 传非数字 → `ResolveTarget` 返回 null → 动作标 `succeeded=false` 且**不调 `ApplyImpact`**，但**世界史上仍多一条事实** | 传 agentId 的 `ToString()` |
+
+> ⚠ 第二个坑是**静默失败 + 计数正常**的组合。只看事实条数会以为它在工作。
+> **必须同时暴露「调用次数」与「事实条数」两个计数。**
 
 ---
 

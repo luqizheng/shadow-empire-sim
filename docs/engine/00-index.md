@@ -23,6 +23,23 @@
 | [0012](adr-0012-sim-loop.md) | Sim Loop 与朝会 | 已接受 |
 | [0013](adr-0013-agent-memory-as-world-derivation.md) | 主体记忆 = per-agent 世界派生 | 草案 |
 | [0014](adr-0014-two-layer-message-propagation.md) | 消息传播的两层模型（外生广播 + 内生转述） | 草案 |
+| [0015](adr-0015-two-parallel-stacks.md) | **两条并行管线：栈一（`WorldState` 系）与栈二（`SimWorld` 系）** | 已接受 |
+
+### ⚠ 引擎有两条并行管线 —— 装配前先看 [ADR-0015](adr-0015-two-parallel-stacks.md)
+
+| | 栈一（`WorldState` 系） | **栈二（`SimWorld` 系）** |
+|---|---|---|
+| 世界 | `WorldState`（abstract，调用方实现） | `SimWorld`（sealed，引擎实现） |
+| 事件/消息 | `EventEngine` · `MessageBus` · `PerceptionDecisionLoop` | `EventRouter` · `InFlightQueue` |
+| 动作与结算 | — | `ActionSubmitter` · **`ImpactPipeline`** |
+| 循环 | 三段 | **`SimLoop` 六阶段**（含 LLM 战略层） |
+| **`IImpactResolver` 会被调用** | ❌ **不会** | ✅ |
+| 延后调度 `ScheduledTick` | ✅ | ❌ 需调用方自建待办队列 |
+| 条件系统 / `IFieldBinder` | ✅ | ❌ |
+| 活体调用方 | `demos/…Demo.CoalHill` | **`games/…WarCore`（《界河》）** |
+
+> ⚠ **装错不报错**：栈一能跑、事件落地、世界史有记录，**而世界不变**。
+> 警告写在 [seams.md §4](seams.md) 开头；栈二的最小装配见 [seams.md §4.1](seams.md)。
 
 引擎既有文档（架构分层、时间与确定性、接缝契约）见 [引擎开发文档 README](README.md)。
 

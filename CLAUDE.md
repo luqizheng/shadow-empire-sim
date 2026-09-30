@@ -250,7 +250,26 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 | [docs/engine/build-and-testing.md](docs/engine/build-and-testing.md) | 编译约束、测试体系、二次开发、边界检查 |
 | [docs/engine/time-and-determinism.md](docs/engine/time-and-determinism.md) | tick 模型、分域流、稳定排序清单 |
 | [docs/engine/00-index.md](docs/engine/00-index.md) | 三大系统（事件消息 / 决策 / 世界状态）+ Sim Loop 的设计索引 |
-| [adr-0009~0014](docs/engine/00-index.md) | 架构决策记录（0013 主体记忆 / 0014 两层传播模型为**草案**） |
+| [adr-0009~0015](docs/engine/00-index.md) | 架构决策记录（0013 主体记忆 / 0014 两层传播模型为**草案**） |
+
+## ⚠ 装配前必读：引擎有**两条并行管线**
+
+| | 栈一（`WorldState` 系） | **栈二（`SimWorld` 系）** |
+|---|---|---|
+| 世界 | `WorldState`（abstract，调用方实现） | `SimWorld`（sealed，引擎实现） |
+| 事件/消息 | `EventEngine` · `MessageBus` · `PerceptionDecisionLoop` | `EventRouter` · `InFlightQueue` |
+| 动作与结算 | — | `ActionSubmitter` · **`ImpactPipeline`** |
+| 循环 | 三段 | **`SimLoop` 六阶段**（含 LLM 战略层） |
+| **`IImpactResolver` 会被调用** | ❌ **不会** | ✅ |
+| 延后调度 `ScheduledTick` | ✅ | ❌ 需调用方自建待办队列 |
+| 条件系统 / `IFieldBinder` | ✅ | ❌ |
+| 活体调用方 | `demos/…Demo.CoalHill` | **`games/…WarCore`（《界河》）** |
+
+> ⚠ **装错不报错**：栈一能跑、事件落地、世界史有记录，**而世界不变**。
+> 失败是静默的，且世界史计数仍在增长——只看条数会以为它在工作。
+>
+> 警告写在 [docs/engine/seams.md](docs/engine/seams.md) §4 开头，栈二最小装配见 §4.1，
+> 决策依据见 [ADR-0015](docs/engine/adr-0015-two-parallel-stacks.md)。
 
 ## 沿革留痕（阅读代码时的陷阱）
 
