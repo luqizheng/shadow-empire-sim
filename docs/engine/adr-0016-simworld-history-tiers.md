@@ -80,15 +80,29 @@ R-4 实测到的 **O(ticks²) 漂移（`ms/tick(t) = a + b·t`）100% 来自阶�
 §二 推导事实不可裁的结论**依然成立且更重要了**——
 但前提是先有东西写进那两种事实。
 
-修法有两个方向，**本 ADR 不选定**：
+修法有两个方向：
 
-| 方向 | 含义 | 代价 |
-| --- | --- | --- |
-| **A · 让 `Derive` 认 `StateChangedFact`** | 唯一写入口已经在写它，读侧补上即可 | 需定义 `StateChangedFact` → 字段的投影规则；`Derive` 每 tick 全扫的问题随之变成真成本 |
-| **B · 让写入口也产出推导事实** | `ImpactPipeline` 额外 append 推导事实 | 事实条数上升（而 `_factIds` 永不回收，E2） |
+| 方向 | 含义 | 优点 | 代价 |
+| --- | --- | --- | --- |
+| **A · 让 `Derive` 认 `StateChangedFact`** | 读侧补上唯一已经在写的那个事实 | **零额外写入**；事实条数不变（`_factIds` 不涨）；调用方无需任何改动 | 需定义 `StateChangedFact` → 字段的投影规则；`StateChangedFact` 带 `TargetId`/`SubjectPath`，要映射成 `WorldView` 的 `(subject, field)` |
+| **B · 让写入口也产出推导事实** | `ImpactPipeline` 额外 append 推导事实 | `Derive` 契约不变 | **事实条数上升**，而 `_factIds` 永不回收（E2）⇒ **放大那个 1.12 GB 问题**；每次状态变更写两遍 |
+
+> **建议 A。** 决定性理由是 B 会**加剧 E2**——
+> 而 E2 已经是本次实测里最硬的墙（~5.2 GB 常驻）。
+> 用一个放大内存墙的方案去修一个读路径 bug，方向是反的。
+>
+> A 的额外好处：它让 §二 的"推导集不可裁"这条约束**变得可度量**
+> —— 投影事实 = 状态变更事实，条数由动作数决定，而不是由主体数 × 决策轮数决定。
 
 ⚠ **在选定之前，任何依赖 `view.World` 的调用方都是在读空气。**
-本项目的对策见 [`R-16`](file:///D:/kudi-project/godforsaken/design/engine-validation.md)。
+本项目的对策见 [`R-16`](file:///D:/kudi-project/godforsaken/design/engine-validation.md)
+——它与本 ADR 无关，是游戏侧自己的实现纪律，但**记在这里以免下一个人重新踩一遍**。
+
+> ### ⚠ 修 A 之后，E8 里的 PERF-3 会变成 routing 的新主导项
+> `AgentRegistry.All()` 每次 `new List<int>(keys)` + `Sort()`，
+> `RunRouting` 与 `RunPerception` 每 tick 各调一次。
+> 在 BUG-1 存在时它被 `Derive` 的开销盖住；**修完 A 之后它会浮出来**。
+> 两者应当一起排期，否则会出现"修完这个，那个变成瓶颈"的来回。
 
 ---
 
