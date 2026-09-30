@@ -24,6 +24,7 @@
 | [0013](adr-0013-agent-memory-as-world-derivation.md) | 主体记忆 = per-agent 世界派生 | 草案 |
 | [0014](adr-0014-two-layer-message-propagation.md) | 消息传播的两层模型（外生广播 + 内生转述） | 草案 |
 | [0015](adr-0015-two-parallel-stacks.md) | **两条并行管线：栈一（`WorldState` 系）与栈二（`SimWorld` 系）** | 已接受 |
+| [0016](adr-0016-simworld-history-tiers.md) | **`SimWorld` 事实流的分层保留：推导事实不可裁，审计事实可抽干** | 已接受 |
 
 ### ⚠ 引擎有两条并行管线 —— 装配前先看 [ADR-0015](adr-0015-two-parallel-stacks.md)
 
