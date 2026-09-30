@@ -68,7 +68,66 @@ CoalHill demo、测试与文档。
 | **E5** | `CausalChain` 是**属性**，每次访问 `new CausalChain(_history)` —— 每次读都重建全量索引 | `World/SimWorld.cs:189` |
 | **E6** | `MessageIssuedFact` 只有 `MessageId / From / To / ArrivesAt` —— **没有 `Kind`、没有 `Payload`**。账本物理上说不出一条消息说了什么 | `World/WorldFact.cs:201-216` |
 | **E7** | `MessageRouting.cs:72-74` 注释称消息体存放在 `MessageIssuedFact` —— **事实错误**（见 E6） | `Events/MessageRouting.cs:72-74` |
-| **E8** | **`Pull` 全表扫描 ⇒ 每 tick O(主体数 × 在途消息数)**。`SimLoop.RunRouting` 对**每个**主体调 `Deliver`（`SimLoop.cs:151-155`），每次都把 `_byRecipient` 整个扫一遍（`MessageRouting.cs:194`）。2000 主体 ⇒ **每 tick 2000 次全扫** | `Core/SimLoop.cs:151-155`；`Events/MessageRouting.cs:181-214` |
+| **E8** | **`InFlightQueue` 的索引退化 + 永不裁剪 ⇒ 每 tick O(主体数 × 累计消息数)**。三重叠加，见下文 | `MessageRouting.cs:79,159-165,181-214`；`MessageEnvelope.cs:89-99`；`SimLoop.cs:151-155` |
+
+### E8 的三重叠加（本次 R-4 实测的头号发现）
+
+**① 索引的"逐消息判别位"是常数。**
+`MakeKey` = `recipient(32) | arrivesAt(16) | (id & 0xFFFF)`，
+但 `MessageId.NewId` 的布局是 **高 32 = tick · 中 16 = seq · 低 16 = Fnv1a16(worldSeed,"msg")**
+（`MessageEnvelope.cs:86,97`）——**低 16 位对整局是同一个常量**。
+
+⇒ 同一 `(recipient, arrivesAt)` 的所有消息**塌进同一个 key**，
+桶里的 `List<MessageEnvelope>` 无限增长。索引从"每消息一个 key"退化成"每 (收件人, 到达刻) 一个 key"。
+
+**② 桶永不裁剪。**
+`Pull` 的注释明写「不删除元素」（`MessageRouting.cs:174-175`），
+而 `_byRecipient` 上**没有任何 `Remove` / `Clear` / `Prune`**
+（全文件仅 5 处引用，全部是声明 / 构造 / 插入 / 遍历）。
+`InFlightQueue` 由调用方注入，**活到整局结束**。
+
+**③ 每个主体每刻都全表扫。**
+`SimLoop.RunRouting` 对 `_registry.All()` 逐个调 `_router.Deliver(agent.Id, at)`
+（`SimLoop.cs:151-155`），每次把整个 `_byRecipient` 走一遍。
+
+**三者相乘：**
+
+```
+每 tick 成本 ≈ 主体数 × 累计消息总数
+```
+
+> ### ⚠ 这不是"2000 主体有点慢"，这是**结构性的**
+> 累计消息数随刻数**线性增长**，而每刻都要全扫一遍 ⇒ **整局 O(n²)**。
+> 2000 主体 × 5000 刻在有稳定消息率时**不可行**，
+> **且靠调参救不回来**——必须改引擎（裁剪 + 让判别位真正起作用）。
+>
+> 本项由 R-4 基准程序发现（tick 吞吐扫主体数与在途消息数两维），
+> 结构事实由本文逐条对源码复核。**这是本次「用游戏验证引擎」最实质的一个产出。**
+
+### E8 的修法（含一处必须避开的陷阱）
+
+`_byRecipient` 已经是 `SortedDictionary`（`:79`），
+且 `recipient` 占键的高 32 位 ⇒ **同一收件人的 key 天然连续**。
+
+**可安全做的**（O(m) → O(log m + k)）：
+下界 seek 到第一个 `keyRecipient == target` 的 key，
+向前迭代，**一旦 `keyRecipient != target` 就 `break`**。
+
+> ### ⚠ 别和 pitfall 42 搞混，也别和本项的 ① 搞混
+> `site/tutorial/12-pitfalls.md` 第 42 条禁的是
+> 「预计算 `lo/hi` 双界 + `break`」——某收件人的 key 超过 `hi` 时会终止**整个字典**的扫描。
+> 上面这个 `break` 不是那一种：它以「当前 key 的收件人 ≠ 目标」为条件，
+> 而在 `SortedDictionary` 上这**恰好等价于"已越过目标区段"**。
+>
+> 但 seek **只解决②③的一部分**：桶内那条 `List` 仍然要全扫，
+> 而它的长度随累计消息数增长。**要真正压平 O(n²)，必须同时解决 ① 和 ②**：
+> 让判别位真正逐消息唯一（桶长度回到常数级），并给已投递的桶一个裁剪时机。
+>
+> ⚠ 改 ① 动的是 key 布局，**pitfall 43（`<<16` 不可"简化"）与 42 的推理都建立在当前布局上**，
+> 改之前必须重跑这两条对应的回归测试。
+
+**顺序约束**：本项是 R-4 tick 预算的**头号结论**，
+但基线已在**未优化**代码上测出。改完必须用同一套基准重测拿增量。
 
 ### E3 的隐藏地雷：抽干会打断因果
 
@@ -115,61 +174,6 @@ CoalHill demo、测试与文档。
 
 ---
 
-## 四之二、E8 的修法已经想好了，而且**可以证明安全**
-
-`_byRecipient` 的键是
-
-```csharp
-return ((ulong)(uint)recipient << 32) | ((ulong)(ushort)arrivesAt << 16);
-```
-
-**`recipient` 占据高 32 位**，所以这个键天生就是**收件人主序**排列的。
-而 `_byRecipient` 已经是 `SortedDictionary<ulong, List<MessageEnvelope>>`
-（`MessageRouting.cs:79`）——**顺序没有丢**。
-
-因此：同一个 `recipient` 的所有键在枚举序上是**连续的一段**。
-`Pull` 可改成「下界 seek 到第一个 `keyRecipient == target` 的键，
-向前迭代，**一旦 `keyRecipient != target` 就 `break`**」，
-复杂度从 **O(m)** 降到 **O(log m + k)**。
-
-> ### ⚠ 别和 pitfall 42 搞混
-> `site/tutorial/12-pitfalls.md` 第 42 条说
-> 「`InFlightQueue.Pull` 的线性扫描 + `continue` **不要改回 `break`**」。
-> 它警告的是**另一种错法**：预计算 `lo/hi` 双界再 `break`——
-> 某个 recipient 的 key 超过 `hi` 时会终止**整个字典**的扫描，
-> 后面其他 recipient 的消息全部丢失。
->
-> **上面说的 `break` 不是那一种**：它以
-> 「当前 key 的 recipient 不等于目标」为条件，
-> 而在 `SortedDictionary` 上这个条件**恰好等价于「已越过目标区段」**。
-> 两者是不同的东西，但读文档的人很容易把它们当成一回事。
-
-**顺序约束（重要）**：E8 是 R-4 tick 预算的**头号嫌疑**，
-但**必须在当前未优化的代码上先测出基线**，再改，再测一次拿增量。
-**在测量进行中动引擎会让基线失去意义。**
-
-### E8 与 G-4 是同一件事（两条独立路径得到同一结论）
-
-游戏侧落盘设计独立地登记了 **G-4**，描述完全一致：
-`InFlightQueue.Pull` 全表线性扫描 + `SimLoop.RunRouting` 每主体每刻调一次。
-**两条路径互不知情**（一个从 tick 预算方向推、一个从内存/落盘方向推），
-结论重合 ⇒ 该项为**高置信**。
-
-### 源码里那句假设已被证伪（待基线测完后一并修）
-
-`MessageRouting.cs:186-191` 的变更留痕写着：
-
-> 数据量小(每 tick 数千条), 线性扫描可接受,且语义绝对正确。
-
-**这句的前提是"单次扫描"**。它没有算上
-`SimLoop.RunRouting` 会**对每个主体各调一次**——
-所以真实成本是 `主体数 × 在途消息数`，不是 `在途消息数`。
-
-"每 tick 数千条"在 2000 主体下意味着**每 tick 数百万次比较**。
-这条注释应当在 E8 落地时重写，否则下一个读代码的人会再次接受这个假设。
-
----
-
 ## 五、提案（尚未实施）
 
 按依赖顺序：
@@ -180,7 +184,7 @@ return ((ulong)(uint)recipient << 32) | ((ulong)(ushort)arrivesAt << 16);
 | 2 | **E1** | `SimWorld` 的抽干/落盘出口。**不要**用 `(List<WorldFact>)w.History` 强转 —— 那是调用方改引擎内部状态，违反接缝纪律 S-2，且不解决 E2 | E3 |
 | 3 | **E2** | `_factIds` 改为**按 tick 窗口**回收，并明确定义跨 tick `Cause` 契约 | E1 |
 | 4 | **E6** | `MessageIssuedFact` 增加不透明载荷槽。**调用方也可自行 `WorldFact` 子类化解决**（构造函数 `protected`，`NextFactId`/`Append` 均为 `public`）—— **零引擎改动** | — |
-| 5 | **E4 / E5 / E8** | 纯性能。`CausalChain` 应为**缓存字段 + 显式失效**，与 ADR-0012 D1「Decay 是唯一失效点」对齐；`Pull` 改下界 seek（见 §四之二）。**E8 须等 R-4 基线测完再动** | — |
+| 5 | **E4 / E5 / E8** | 纯性能。`CausalChain` 应为**缓存字段 + 显式失效**，与 ADR-0012 D1「Decay 是唯一失效点」对齐；**E8 见上文"三重叠加"** —— 须同时解决"判别位恒定"与"桶永不裁剪"，**只做下界 seek 压不平 O(n²)** | — |
 | 6 | **E7** | 改注释 | — |
 
 ### 关于 E4/E5 的一个额外理由
