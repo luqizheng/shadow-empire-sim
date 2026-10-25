@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/ParityDump · 生成 C# ↔ Rust 逐位对拍黄金向量(rust/sim/tests/golden/rng_vectors.txt)。
+
+    定位:调用方侧工具 —— 不进 ShadowEmpire.Sim.sln(与 demos/games 同理),
+    只 ProjectReference 引擎;经反射读取 SimRNG.NextRaw / SimRngWarmer.MakeKey
+    两个 private 成员(工具侧允许,引擎侧零改动)。
+
+    真值源 = 引擎自身:本工具只采样与编码,不复算任何算法。
+    Rust 侧 rust/sim/tests/parity.rs 据此逐位复算断言,见 rust/PORTING.md。
+
+    运行:仓库根目录执行  dotnet run(参数:两个减号 + project tools/ParityDump)
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS1591</NoWarn>
+    <RootNamespace>ShadowEmpire.Tools.ParityDump</RootNamespace>
+    <AssemblyName>ParityDump</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+[package]
+name = "shadow-empire-sim"
+version = "0.1.0"
+edition = "2021"
+description = "ShadowEmpire.Sim 引擎内核的 Rust 移植 —— 确定性、可重放、无渲染的世界模拟内核(供 Bevy 前端消费)"
+
+[dependencies]
+# 硬约束(镜像 C# 硬约束 1):零第三方依赖。
+# dev-dependencies 同样保持为零 —— golden 对拍用行式文本,不引 serde。

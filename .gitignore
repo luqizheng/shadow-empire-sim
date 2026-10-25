@@ -5,6 +5,10 @@ obj/
 *.suo
 .vs/
 
+# Rust 移植(rust/)构建缓存
+rust/target/
+target/
+
 # 教学文档站点（site/）的 npm 本地缓存。
 # site/.npmrc 把 cache 指向 .npm-cache，而 npm 会按 git 仓库根解析该相对路径。
 .npm-cache/
