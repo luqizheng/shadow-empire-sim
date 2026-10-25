@@ -123,6 +123,24 @@ Rust 只复算断言 —— **C# 是真值源**。文件缺失时对拍测试直
     Rust 接缝签名直接带 `Result<_, String>`,`Err` 即失败 —— 语义等价,
     不需要真 panic。`WorldHistory` 的因果节点 stateChanges 用 `BTreeMap`
     (C# Dictionary 插入序):仅影响人读文本的键顺序,不影响机制。
+12. **同一对象多处持有 → 共享句柄**(2026-10-26,Bevy 装配时暴露):
+    C# 里 `Battle` 持有 `_eventRouter` / `_submitter`,并把**同一个对象**
+    传给 `SimLoop`(引用语义)。Rust 所有权模型下必须显式共享:
+    `SimLoop` 改持 `SharedEventRouter`(`Rc<RefCell<EventRouter>>`)与
+    `SharedActionSubmitter`(`Rc<RefCell<ActionSubmitter>>`)。
+    C# 的 `Rc` 缺失不影响语义 —— 共享句柄是同一件事的 Rust 表达。
+13. **感知载荷收紧成枚举**(2026-10-26,Bevy 装配时暴露):C# 的
+    `PerceptionEvent.Payload` 是 `object`(栈一约定为 `OccurredEvent`,
+    栈二约定为 `MessageEnvelope`)。Rust 侧折成
+    `PerceptionBody::{Occurred { event, copy }, Envelope}` —— 两种形状都
+    显式,不会出现"塞了第三种东西"。这正是本仓库一贯的做法:让错误写法
+    做不到。栈一的 `event` 允许 `None`(对齐 C# `Payload` 可为 null)。
+14. **与 Bevy 的 `Send + Sync` 冲突**(2026-10-26,Bevy 装配时暴露):
+    引擎内核是单线程确定性的(内部 `Rc<RefCell<T>>`),而 Bevy 的普通
+    `Resource` 要求 `Send + Sync`,`Local<T>` 也要求 `T: Send` ——
+    两条路都走不通。出路是 `NonSendMut<T>`(只要求 `T: 'static`),
+    代价是访问它的系统独占且单线程执行 —— 恰好与引擎的确定性一致。
+    见 `games/ShadowEmpire.Bevy/README.md` §①。
 
 ## 移植一个新模块的操作顺序
 

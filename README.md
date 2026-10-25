@@ -34,16 +34,20 @@ dotnet build ShadowEmpire.Sim.sln
 dotnet test  ShadowEmpire.Sim.sln
 ```
 
-## Rust 移植(进行中)
+## Rust 移植(已完成)
 
-引擎内核正在按 `Core → World → Events → Decision` 的顺序移植为 Rust crate(`rust/sim`),
-供 Bevy 前端直接消费。移植规约、C#↔Rust 映射表、显式差异清单与逐位对拍机制见
-[rust/PORTING.md](rust/PORTING.md)。
+引擎内核已全量移植为 Rust crate(`rust/sim`,45/46 个 C# 源文件;`WorldTick.cs`
+已废弃未移植),供 Bevy 前端直接消费。移植规约、C#↔Rust 映射表、
+显式差异清单与逐位对拍机制见 [rust/PORTING.md](rust/PORTING.md)。
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml   # Rust 单元测试 + C# 黄金向量逐位对拍
 dotnet run --project tools/ParityDump        # 重新生成黄金向量(C# 为真值源)
 ```
+
+**Bevy 前端最小装配样板**见 [games/ShadowEmpire.Bevy](games/ShadowEmpire.Bevy/README.md) ——
+演示引擎状态怎么进 Bevy(`NonSendMut` 非 Send 资源)、判定权怎么留在游戏侧、
+以及「看见 ≠ 知道」的消息机制。
 
 ## 数据
 

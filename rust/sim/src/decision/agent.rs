@@ -11,6 +11,7 @@
 
 use crate::error::Shared;
 use crate::events::delivery::Message;
+use crate::events::envelope::MessageEnvelope;
 use crate::events::pending::OccurredEvent;
 use crate::rng::SimRng;
 
@@ -32,20 +33,31 @@ impl BehaviorCatalog {
     }
 }
 
+/// 感知内容 —— 一次投递抵达主体时带的东西。
+///
+/// C# 侧的 `PerceptionEvent.Payload` 是 `object`(栈一约定为 `OccurredEvent`,
+/// 栈二约定为 `MessageEnvelope`),Rust 侧收紧成**枚举**:两种形状都显式,
+/// 不会出现"塞了第三种东西"。这正是本仓库一贯的做法 —— 让错误写法做不到。
+#[derive(Clone, Copy)]
+pub enum PerceptionBody<'a> {
+    /// 栈一:已发生的事件 + 本次投递副本(eventId / tArrive / fidelity / channel)。
+    /// `event` 为 `None` = 事件未在本场发布过(对齐 C# `Payload` 可为 null)。
+    Occurred {
+        event: Option<&'a OccurredEvent>,
+        copy: &'a Message,
+    },
+    /// 栈二:消息信封(收件人裁决后的那份副本)。
+    Envelope(&'a MessageEnvelope),
+}
+
 /// 感知事件 = 一次投递抵达主体(ADR-0006 D1 + ADR-0005 D1 的接口落点)。
 ///
-/// 纪律(agents/constraints.md §四.5 #8):主体感知**只能**来自 MessageBus
-/// 的投递。`message` 为 `None` 表示"非投递来源的内部触发",属例外情形,
-/// 引擎侧不得以它作为读取世界真相的入口。
-///
-/// 与 C# 的差异:`payload` 在 C# 是 `object`(约定为 OccurredEvent);
-/// Rust 直接给类型化引用。
+/// 纪律(agents/constraints.md §四.5 #8):主体感知**只能**来自投递;
+/// 引擎侧不得以本事件作为读取世界真相之外的入口。
 pub struct PerceptionEvent<'a> {
     pub tick: i32,
-    /// 投递内容(本 tick 落地的源事件;未发布过 = None)。
-    pub payload: Option<&'a OccurredEvent>,
-    /// 本次投递副本(eventId / tArrive / fidelity / channel)。None = 非投递来源。
-    pub message: Option<&'a Message>,
+    /// 投递内容(栈一 = 事件 + 副本;栈二 = 消息信封)。
+    pub body: PerceptionBody<'a>,
 }
 
 /// 主体契约(ADR-0005 v0.38.x 简化)。引擎感知主体所需的最小面。

@@ -81,7 +81,7 @@ pub use events::skeleton::{
 // Decision 层
 pub use decision::action_submitter::{ActionSubmitter, ActionSubmitterFace, ResolvedAction};
 pub use decision::agent::{
-    Agent, BehaviorCatalog, DefaultSimLoopConfig, PerceptionEvent, SimLoopConfig,
+    Agent, BehaviorCatalog, DefaultSimLoopConfig, PerceptionBody, PerceptionEvent, SimLoopConfig,
 };
 pub use decision::ai_driver::{AiDriver, LlmCallOptions, LlmReply};
 pub use decision::behavior_nodes::{

@@ -526,9 +526,9 @@ fn sim_loop_step_runs_all_phases_and_advances() {
     let submitter = ActionSubmitter::new();
     let mut loop_ = SimLoop::new(
         Rc::clone(&sim_world),
-        router,
+        Rc::new(RefCell::new(router)),
         registry,
-        submitter,
+        Rc::new(RefCell::new(submitter)),
         Rc::new(TickScopedViewCache::new()),
         Rc::new(FixedCadence),
         None,

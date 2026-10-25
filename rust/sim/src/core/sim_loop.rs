@@ -25,6 +25,14 @@ use crate::events::router::EventRouter;
 use crate::world::fact::ActionResolvedFact;
 use crate::world::sim_world::SharedSimWorld;
 
+/// 共享的事件路由器句柄(C# 里 `Battle` 与 `SimLoop` 持有**同一个**
+/// `EventRouter` 对象 —— Rust 所有权模型下用共享句柄复刻该语义)。
+pub type SharedEventRouter = std::rc::Rc<std::cell::RefCell<EventRouter>>;
+
+/// 共享的动作提交器句柄(同 [`SharedEventRouter`]:C# 里 `Battle` 与
+/// `SimLoop` 持有同一个 `ActionSubmitter` —— 意图阶段提交、Impact 阶段取走)。
+pub type SharedActionSubmitter = std::rc::Rc<std::cell::RefCell<ActionSubmitter>>;
+
 /// Sim Loop 状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SimLoopState {
@@ -98,9 +106,9 @@ pub trait StrategicScheduler {
 /// 编排循环(ADR-0012 D2)。
 pub struct SimLoop {
     world: SharedSimWorld,
-    router: std::cell::RefCell<EventRouter>,
+    router: SharedEventRouter,
     registry: SharedAgentRegistry,
-    submitter: std::cell::RefCell<ActionSubmitter>,
+    submitter: SharedActionSubmitter,
     perception_cache: Rc<dyn PerceptionViewCache>,
     cadence: Rc<dyn StrategicCadence>,
     /// 可为 None(无战略层游戏)。
@@ -118,9 +126,9 @@ impl SimLoop {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         world: SharedSimWorld,
-        router: EventRouter,
+        router: SharedEventRouter,
         registry: SharedAgentRegistry,
-        submitter: ActionSubmitter,
+        submitter: SharedActionSubmitter,
         perception_cache: Rc<dyn PerceptionViewCache>,
         cadence: Rc<dyn StrategicCadence>,
         strategic: Option<Rc<std::cell::RefCell<dyn StrategicScheduler>>>,
@@ -129,9 +137,9 @@ impl SimLoop {
     ) -> Self {
         SimLoop {
             world,
-            router: std::cell::RefCell::new(router),
+            router,
             registry,
-            submitter: std::cell::RefCell::new(submitter),
+            submitter,
             perception_cache,
             cadence,
             strategic,

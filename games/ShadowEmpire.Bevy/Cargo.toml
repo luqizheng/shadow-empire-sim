@@ -1,0 +1,23 @@
+[package]
+name = "shadow-empire-bevy"
+version = "0.1.0"
+edition = "2021"
+description = "ShadowEmpire 的 Bevy 前端最小装配样板 —— 消费 rust/sim 的确定性模拟内核"
+
+[dependencies]
+# 引擎内核:零第三方依赖的纯逻辑 crate(本工程是它的**消费者**)
+shadow-empire-sim = { path = "../../rust/sim" }
+
+# Bevy:headless 最小装配 —— 只取 App / ECS / Time,不拉渲染栈。
+#   default-features = false → bevy_internal 的 app/ecs/time/transform 是
+#   非可选依赖(即"白拿"),渲染/窗口/音频/UI 全部不进来。
+#   multi_threaded 不启用 → 默认单线程执行器(与引擎的单线程确定性一致)。
+bevy = { version = "0.19.1", default-features = false, features = ["bevy_log", "bevy_state"] }
+
+[lib]
+name = "shadow_empire_bevy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shadow-empire-bevy"
+path = "src/main.rs"

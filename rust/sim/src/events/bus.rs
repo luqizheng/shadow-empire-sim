@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::compat::ordinal_cmp;
-use crate::decision::agent::{AgentHandle, PerceptionEvent};
+use crate::decision::agent::{AgentHandle, PerceptionBody, PerceptionEvent};
 use crate::error::{Shared, SimError};
 use crate::events::delivery::{
     DeliveryChannel, DeliveryTable, ListenerTier, Message, MessageRouting,
@@ -256,11 +256,9 @@ impl MessageBus {
 
             let ev = self.published_events.get(&msg.event_id);
 
-            agent.borrow_mut().on_perception(&PerceptionEvent {
-                tick,
-                payload: ev,
-                message: Some(msg),
-            });
+            // 事件未发布过时 `event` 为 None(对齐 C# `Payload` 可为 null)
+            let body = PerceptionBody::Occurred { event: ev, copy: msg };
+            agent.borrow_mut().on_perception(&PerceptionEvent { tick, body });
         }
 
         Ok(delivered)
