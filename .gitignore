@@ -16,6 +16,7 @@ target/
 # 本地 agent 配置（不属于共享引擎仓）
 .reasonix/
 .claude/
+.zcode/
 
 # 可移植技能层在 .agents/skills/，已纳入版本管理。
 # .claude/ 是 Claude Code 专属绑定层（agent 人设 + 上游原版技能），
