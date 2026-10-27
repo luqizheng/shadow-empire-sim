@@ -58,6 +58,7 @@ namespace ShadowEmpire.WarCore
         private readonly ImpactPipeline _impact;
         private readonly SimLoop _loop;
         private readonly Autonomy _autonomy;
+        private readonly Climate _climate;
 
         private int _actionSeq;
         private int _killCount;
@@ -84,6 +85,18 @@ namespace ShadowEmpire.WarCore
 
         /// <summary>本 tick 世界自己干了什么（没有则为空串）。</summary>
         public string WorldEvent => _autonomy.LastEvent;
+
+        /// <summary>当季 —— tick 的纯函数（80 刻一季，320 刻恰一年）。</summary>
+        public Season Season => _climate.Season;
+
+        /// <summary>当前天气（物理真相，规则读侧立刻生效）。</summary>
+        public WeatherKind WeatherNow => _climate.Current;
+
+        /// <summary>本 tick 天候变了什么（没有则为空串）。</summary>
+        public string ClimateEvent => _climate.LastEvent;
+
+        /// <summary>气候状态机 —— 同程序集的接缝与自治读它,外部只看上面三个投影。</summary>
+        internal Climate Climate => _climate;
 
         // ------------------------------------------------------------------
         // 装配
@@ -123,6 +136,7 @@ namespace ShadowEmpire.WarCore
                                           new UnitLookup(this));
             _registry = new AgentRegistry(_agents, new DefaultSimLoopConfig());
             _autonomy = new Autonomy(this, seed);
+            _climate = new Climate(this, seed);
 
             // 本 demo 自己驱动「意图」阶段（AI 要读私有信念，不能读引擎的薄视图），
             // 所以不注册任何 IAiDriver；SimLoop 只被用来跑 Routing / Impact / Decay 三段。
@@ -379,6 +393,18 @@ namespace ShadowEmpire.WarCore
             });
         }
 
+        /// <summary>
+        /// 天气广播 —— 走引擎消息管（<c>KindAutonomy</c> 全图广播，High 可信度，下一刻送达）。
+        /// 「感到天变了」和「天变了」差一刻，与目击报告的时差同构。
+        /// 全灭时没有收件人，<c>EventRouter.Send</c> 会抛错 —— 天还在变，但没人需要知道。
+        /// </summary>
+        internal void AnnounceWeather(WeatherKind w)
+        {
+            if (LiveUnits().Count == 0) return;
+            _eventRouter.Send(Rules.WorldAgentId, BattleRouter.KindAutonomy,
+                Payload.PackWeather(w), TrustLevel.High, CauseRef.None);
+        }
+
         // ------------------------------------------------------------------
         // 主循环 —— 唯一的推进入口。**这里没有 if (paused)。**
         // ------------------------------------------------------------------
@@ -411,7 +437,8 @@ namespace ShadowEmpire.WarCore
             // ② 察觉 —— 物理全知的眼睛。看见不等于知道：要发消息，消息要走路。
             Observe(tick);
 
-            // ③ 世界自治 —— 地形自己变、援军自己到。跟谁在输入无关。
+            // ③ 世界自治 —— 天先变，水文跟着季走；然后地形自己变、援军自己到。跟谁在输入无关。
+            _climate.Consider();
             _autonomy.Consider();
 
             // ④ 意图 —— AI 只看私有信念；玩家单位兑现自己那条「持续指令」。
@@ -444,11 +471,13 @@ namespace ShadowEmpire.WarCore
                 Side foeSide = obs.Side.Other();
                 var foes = LiveUnitsOf(foeSide);
 
-                for (int fi = 0; fi < foes.Count; fi++)
-                {
-                    var foe = foes[fi];
-                    int d = GameMap.Distance(obs.X, obs.Y, foe.X, foe.Y);
-                    if (d > obs.Sight) continue;
+            for (int fi = 0; fi < foes.Count; fi++)
+            {
+                var foe = foes[fi];
+                int d = GameMap.Distance(obs.X, obs.Y, foe.X, foe.Y);
+                // 雨雪蔽目 —— 视野修正在 ClimateRules,最低 1(贴脸总看得见)。
+                int sight = Math.Max(1, obs.Sight - ClimateRules.SightPenalty(_climate.Current));
+                if (d > sight) continue;
                     if (!Map.HasLineOfSight(obs.X, obs.Y, foe.X, foe.Y)) continue;
 
                     long key = ((long)obs.NumberId << 40) | ((long)foe.X << 20) | (long)foe.Y;
@@ -488,7 +517,10 @@ namespace ShadowEmpire.WarCore
                 if (!u.Alive) continue;
 
                 int before = u.Supply;
-                int delta = OnOwnFort(u) ? Rules.SupplyOnFort : Rules.SupplyOffFort;
+                // 和 resolver 的 Upkeep 分支必须同源 —— 两处各算各的就会"预检说变、结算说没变"。
+                int delta = OnOwnFort(u)
+                    ? Rules.SupplyOnFort
+                    : ClimateRules.OffFortDelta(_climate.Season, _climate.Current);
                 if (Rules.ClampSupply(u.Supply + delta) != u.Supply) Queue(u, Schema.Upkeep, "");
             }
         }

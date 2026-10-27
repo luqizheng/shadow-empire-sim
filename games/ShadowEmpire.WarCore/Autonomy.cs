@@ -5,6 +5,9 @@
 // 渡口会淤、河道会开、援军会到 —— 这些事情**不取决于谁在输入、谁在等**。
 // 它们在每一个 tick 的固定相位上发生，和双方的订单进同一个结算批次。
 //
+// 淤不淤、开不开，如今**跟着季走**（夏汛关渡多，冬枯开渡多）——
+// 概率表在 ClimateRules。这是气候系统 v1 接管的第一条水文。
+//
 // 换句话说：即使玩家什么都不做，这张地图也在变。玩家没有"停止世界"这个选项，
 // 因为选项从来没被写过。
 
@@ -44,13 +47,15 @@ namespace ShadowEmpire.WarCore
 
         private void Fire()
         {
-            int pick = _rng.NextInt(0, 4);
-            switch (pick)
-            {
-                case 0: FordCloses(); break;
-                case 1: FordOpens(); break;
-                default: Muster(); break;
-            }
+            // 水文跟着季走：夏汛关渡多，冬枯开渡多。权重表在 ClimateRules —— 内容，不进引擎。
+            // 仍只掷一次：同一次 Fire 的熵消耗数不变，流的可复现性照旧。
+            ClimateRules.FordWeights(_battle.Climate.Season,
+                out int closeW, out int openW, out int musterW);
+
+            int roll = _rng.NextInt(0, closeW + openW + musterW);
+            if (roll < closeW) FordCloses();
+            else if (roll < closeW + openW) FordOpens();
+            else Muster();
         }
 
         // ---- 渡口淤塞：界河断流，两军只能隔水相望 ----

@@ -125,6 +125,14 @@ namespace ShadowEmpire.WarCore
         /// <summary>本 tick 是否已提交过动作（一单位一动作，保证双方同批同量）。</summary>
         public bool ActedThisTick;
 
+        /// <summary>
+        /// 最近感到的天候 —— 气候广播抵达时更新。
+        /// 天气影响的是物理结算（规则读侧立刻生效），「感到」走消息、晚一刻。
+        /// v1 只记录：给将来「按体感行军」的 AI 留口，不驱动行为。
+        /// </summary>
+        public WeatherKind Felt = WeatherKind.Clear;
+        public int FeltAtTick = -1;
+
         public Unit(int id, string name, Side side, UnitKind kind, int x, int y)
         {
             NumberId = id;
@@ -303,9 +311,19 @@ namespace ShadowEmpire.WarCore
         public void Deliver(MessageEnvelope env, int tick)
         {
             if (env == null) return;
-            if (!Payload.TryUnpackContact(env.Payload, out int x, out int y, out int band)) return;
 
-            _unit.Note(x, y, band, tick, env.Trust, env.From);
+            if (Payload.TryUnpackContact(env.Payload, out int x, out int y, out int band))
+            {
+                _unit.Note(x, y, band, tick, env.Trust, env.From);
+                return;
+            }
+
+            // 气候广播：全员可感。不认识的载荷照旧不理会 —— 信念入口只收认识的东西。
+            if (Payload.TryUnpackWeather(env.Payload, out WeatherKind w))
+            {
+                _unit.Felt = w;
+                _unit.FeltAtTick = tick;
+            }
         }
 
         /// <summary>

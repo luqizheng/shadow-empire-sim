@@ -39,7 +39,7 @@ namespace ShadowEmpire.Demo.WarMap
             int seed = DefaultSeed;
             int tickMs = 550;
             int frames = 0;
-            bool auto = false, verify = false, color = true;
+            bool auto = false, verify = false, climate = false, color = true;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -48,6 +48,7 @@ namespace ShadowEmpire.Demo.WarMap
 
                 if (a == "--auto") { auto = true; continue; }
                 if (a == "--verify") { verify = true; continue; }
+                if (a == "--climate") { climate = true; continue; }
                 if (a == "--trace") { Trace = true; continue; }
                 if (a == "--no-color") { color = false; continue; }
                 if (a == "--frames")
@@ -66,6 +67,7 @@ namespace ShadowEmpire.Demo.WarMap
             Ink.Enabled = color && !Console.IsOutputRedirected;
 
             if (verify) return RunVerify(seed);
+            if (climate) return RunClimate();
             return RunBattle(seed, auto ? 0 : tickMs, humanPlayer: !auto, frames: frames);
         }
 
@@ -144,6 +146,93 @@ namespace ShadowEmpire.Demo.WarMap
         }
 
         // ===================================================================
+        // 气候自检：多种子双跑对拍 + 天气事实断言 + 复盘折叠还原
+        // ===================================================================
+
+        private static readonly int[] ClimateSeeds = { 1937, 7, 42, 999, 20261027 };
+
+        private static int RunClimate()
+        {
+            Console.WriteLine();
+            Console.WriteLine("  " + Ink.Of(ConsoleColor.White, "气  候  自  检"));
+            Console.WriteLine("  " + Ink.Dim("多种子双跑对拍世界史 · 天气事实「变了才入史、条数不超窗口数」· 复盘折叠还原天色。"));
+            Console.WriteLine();
+
+            int failed = 0;
+            foreach (int seed in ClimateSeeds)
+            {
+                var a = SimulateForClimate(seed);
+                var b = SimulateForClimate(seed);
+
+                bool same = SameHistory(Dump(a), Dump(b));
+
+                string timeline = WeatherTimeline(a, out int weatherFacts);
+                int windowCap = a.Tick / ClimateRules.WindowTicks + 1;
+                bool sane = weatherFacts >= 1 && weatherFacts <= windowCap;
+
+                // 复盘：把世界史从头叠回去，天色必须和模拟终态一致（Current 已全部 Commit）。
+                var replay = new ReplayState(GameMap.Build(MapW, MapH));
+                foreach (var f in a.History)
+                {
+                    var s = f as StateChangedFact;
+                    if (s != null) replay.Apply(s.SubjectPath, s.Value);
+                }
+                bool folded = replay.Weather == a.WeatherNow;
+
+                if (same && sane && folded)
+                {
+                    Console.WriteLine("  " + Ink.Of(ConsoleColor.Green, "  ✓")
+                        + Ink.Dim("  种子 " + seed + " · " + a.Tick + " 刻 · 天气翻转 " + weatherFacts + "/" + windowCap + " 窗 · 复盘一致"));
+                    Console.WriteLine("  " + Ink.Dim("      " + timeline));
+                }
+                else
+                {
+                    failed++;
+                    Console.WriteLine("  " + Ink.Of(ConsoleColor.Red, "  ✗")
+                        + Ink.Dim("  种子 " + seed + " · 双跑一致=" + same
+                        + " · 事实 sane=" + sane + " · 复盘一致=" + folded));
+                }
+            }
+
+            Console.WriteLine();
+            return failed == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// 气候自检专用：不随胜负收卷，硬跑满一年（320 刻）——
+        /// 战斗可能 29 刻就完，那样的局里"一场雨都没下"是正常的；
+        /// 气候要验的是四季全覆盖，胜负收卷留给 --verify。
+        /// </summary>
+        private static Battle SimulateForClimate(int seed)
+        {
+            var b = new Battle(seed, MapW, MapH, humanPlayer: false);
+            while (b.Tick < Rules.MaxTicks) b.Step();
+            return b;
+        }
+
+        /// <summary>从世界史抽出天气翻转序列（天色 晴 → 雨@t16 → …），顺带数出事实条数。</summary>
+        private static string WeatherTimeline(Battle b, out int weatherFacts)
+        {
+            var sb = new StringBuilder("天色 晴");
+            weatherFacts = 0;
+            string path = "entities." + Rules.MapAgentId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + "." + Field.Weather;
+
+            foreach (var f in b.History)
+            {
+                var s = f as StateChangedFact;
+                if (s == null) continue;
+                if (!string.Equals(s.SubjectPath, path, StringComparison.Ordinal)) continue;
+
+                weatherFacts++;
+                float v = BitConverter.Int32BitsToSingle(unchecked((int)s.Value.ContentId));
+                sb.Append(" → ").Append(((WeatherKind)(int)v).Name())
+                  .Append('@').Append('t').Append(f.At);
+            }
+            return sb.ToString();
+        }
+
+        // ===================================================================
         // 战斗
         // ===================================================================
 
@@ -172,7 +261,8 @@ namespace ShadowEmpire.Demo.WarMap
                     hint = "";
                     if (interactive)
                         Console.WriteLine("  " + Ink.Of(ConsoleColor.DarkCyan,
-                            "── 回合 " + b.Turn + " · " + (b.PlayerHasInput ? "你的输入窗口" : "对方回合（你的指令仍在生效）") + " ──"));
+                            "── 回合 " + b.Turn + " · " + b.Season.Name() + "·" + b.WeatherNow.Name()
+                            + " · " + (b.PlayerHasInput ? "你的输入窗口" : "对方回合（你的指令仍在生效）") + " ──"));
                 }
 
                 if (interactive)
@@ -317,9 +407,13 @@ namespace ShadowEmpire.Demo.WarMap
             var sb = new StringBuilder();
             sb.Append("  t").Append(Fmt.PadLeft(Fmt.Num(tick), 4))
               .Append("  ").Append(Ink.Dim("西 " + b.AliveCount(Side.Player) + " · 东 " + b.AliveCount(Side.Enemy)))
+              .Append("  ").Append(Ink.Of(ConsoleColor.Blue, "〔" + b.Season.Name() + "·" + b.WeatherNow.Name() + "〕"))
               .Append("   ");
 
             foreach (var v in b.VerdictsAt(tick)) sb.Append(v).Append("   ");
+
+            if (!string.IsNullOrEmpty(b.ClimateEvent))
+                sb.Append(Ink.Of(ConsoleColor.Blue, "〔天候〕" + b.ClimateEvent + "   "));
 
             if (!string.IsNullOrEmpty(b.WorldEvent))
                 sb.Append(Ink.Of(ConsoleColor.Magenta, "〔界河〕" + b.WorldEvent));
@@ -346,9 +440,10 @@ namespace ShadowEmpire.Demo.WarMap
             Console.WriteLine("  " + Ink.Dim("  这套代码里没有 pause —— 引擎没有暂停点，本 demo 也没有往里写。"));
             Console.WriteLine("  " + Ink.Dim("  你能做的只有：改一个兵的持续指令。空格停的是【那一个兵】。"));
             Console.WriteLine();
-            Console.WriteLine("  " + Ink.Of(ConsoleColor.Yellow, "  两件要知道的事："));
+            Console.WriteLine("  " + Ink.Of(ConsoleColor.Yellow, "  三件要知道的事："));
             Console.WriteLine("  " + Ink.Dim("   ① 回合是输入窗口，不是世界暂停。对方回合你的指令照旧每刻生效。"));
             Console.WriteLine("  " + Ink.Dim("   ② 目击报告在路上要走 1~3 刻。等你听见，人已经动了 —— 打的就是这个时间差。"));
+            Console.WriteLine("  " + Ink.Dim("   ③ 天有自己的节奏：80 刻一季，夏汛冬枯。雨雪蔽目、弓弦受潮 —— 谁也停不了它。"));
             Console.WriteLine();
 
             if (interactive)

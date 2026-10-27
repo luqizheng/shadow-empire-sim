@@ -42,6 +42,9 @@ namespace ShadowEmpire.WarCore
         public readonly GameMap Map;
         public readonly Dictionary<int, ReplayUnit> Units = new Dictionary<int, ReplayUnit>();
 
+        /// <summary>复盘到某一刻时的天色 —— 天气打在锚点 900 上，全图一份。</summary>
+        public WeatherKind Weather = WeatherKind.Clear;
+
         public ReplayState(GameMap map) { Map = map; }
 
         public void Put(int id, ReplayUnit u)
@@ -80,6 +83,13 @@ namespace ShadowEmpire.WarCore
                 if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out tx)) return;
                 if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ty)) return;
                 Map.Set(tx, ty, (Tile)(int)v);
+                return;
+            }
+
+            // 天气打在锚点(900)上 —— 不是单位，别给它造 ReplayUnit。
+            if (field == Field.Weather)
+            {
+                Weather = (WeatherKind)(int)v;
                 return;
             }
 

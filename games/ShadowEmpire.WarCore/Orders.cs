@@ -35,6 +35,9 @@ namespace ShadowEmpire.WarCore
 
         /// <summary>援军入场 —— 世界自治给的。载荷 ""。</summary>
         public const string Muster = "muster.v1";
+
+        /// <summary>天气翻转 —— 世界自治给的。载荷 "w"(WeatherKind 的序数)。</summary>
+        public const string Climate = "climate.v1";
     }
 
     /// <summary>ImpactEvent.Type 的取值。引擎把它当不透明 int 原样回显。</summary>
@@ -46,6 +49,7 @@ namespace ShadowEmpire.WarCore
         public const int Terrain = 4;
         public const int Upkeep = 5;
         public const int Muster = 6;
+        public const int Climate = 7;
     }
 
     /// <summary>
@@ -63,6 +67,12 @@ namespace ShadowEmpire.WarCore
 
         /// <summary>兵种（整军时写，复盘据此认出这个单位）。</summary>
         public const string Kind = "kind";
+
+        /// <summary>
+        /// 天气（打在河界锚点 900 上，全图一份）。
+        /// 复盘据此还原天色 —— 数值表与状态机在 Climate.cs。
+        /// </summary>
+        public const string Weather = "weather";
 
         /// <summary>地形变更：字段名带坐标，复盘时按名字还原地图。</summary>
         public static string TileAt(int x, int y)
@@ -182,6 +192,37 @@ namespace ShadowEmpire.WarCore
             x = (int)(v >> 32);
             y = (int)((v >> 16) & 0xFFFF);
             band = (int)(v & 0xFFFF);
+            return true;
+        }
+
+        // ---- 天气（动作载荷是字符串序数；消息载荷塞进 PayloadRef.ContentId）----
+
+        public static string Weather(WeatherKind w) => N((int)w);
+
+        public static bool TryParseWeather(string p, out WeatherKind w)
+        {
+            w = WeatherKind.Clear;
+            if (string.IsNullOrEmpty(p)) return false;
+            int v;
+            if (!int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) return false;
+            if (v < 0 || v > (int)WeatherKind.Snow) return false;
+            w = (WeatherKind)v;
+            return true;
+        }
+
+        /// <summary>气候广播的打包:weather 序数原样进 ContentId(引擎只当一个 long 搬运)。</summary>
+        public static PayloadRef PackWeather(WeatherKind w)
+        {
+            return new PayloadRef("climate.v1", (long)w, 4);
+        }
+
+        public static bool TryUnpackWeather(PayloadRef p, out WeatherKind w)
+        {
+            w = WeatherKind.Clear;
+            if (!string.Equals(p.Schema, "climate.v1", StringComparison.Ordinal)) return false;
+            long v = p.ContentId;
+            if (v < 0 || v > (long)WeatherKind.Snow) return false;
+            w = (WeatherKind)v;
             return true;
         }
     }

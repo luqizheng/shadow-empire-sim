@@ -79,6 +79,9 @@ namespace ShadowEmpire.WarCore
                 case Schema.Terrain:
                     return TranslateTerrain(action);
 
+                case Schema.Climate:
+                    return TranslateClimate(action);
+
                 default:
                     throw new SimConfigurationException(
                         $"未知动作 schema '{action.Schema}' —— 引擎不解析，是本 demo 的约定写错了");
@@ -148,6 +151,20 @@ namespace ShadowEmpire.WarCore
             };
         }
 
+        /// <summary>
+        /// 天气翻转:和地形同款的世界自治 —— 打在河界锚点上,由 resolver 写 Field.Weather。
+        /// </summary>
+        private ImpactEvent TranslateClimate(ResolvedAction action)
+        {
+            return new ImpactEvent
+            {
+                Type = ImpactType.Climate,
+                TargetId = Rules.MapAgentId.ToString(CultureInfo.InvariantCulture),
+                Description = Describe.Pack(action.Payload, Rules.WorldAgentId),
+                Source = EventSource.WorldAutonomy,
+            };
+        }
+
         private EventSource SourceOf(int agentId)
         {
             var u = _battle.FindUnit(agentId);
@@ -182,6 +199,7 @@ namespace ShadowEmpire.WarCore
                 case ImpactType.Upkeep: return Upkeep(target, impact);
                 case ImpactType.Muster: return Muster(target, impact);
                 case ImpactType.Terrain: return Terrain(target, impact);
+                case ImpactType.Climate: return Climate(target, impact);
                 default:
                     throw new SimConfigurationException($"未知冲击类型 {impact.Type}");
             }
@@ -288,7 +306,9 @@ namespace ShadowEmpire.WarCore
 
             // 分域随机：按攻击方租用，长期持有。加一个单位不扰动别人的序列。
             int roll = _battle.CombatStream(shooter.NumberId).NextInt(-1, 3);   // [-1, 3)
-            int dmg = Math.Max(1, shooter.EffectiveAtk - victim.Def / 2 + roll);
+            // 弓弦怕潮更怕冻 —— 天候修正表在 ClimateRules(内容,不进引擎)。
+            int atk = shooter.EffectiveAtk + ClimateRules.AtkPenalty(shooter.Kind, _battle.Climate.Current);
+            int dmg = Math.Max(1, atk - victim.Def / 2 + roll);
             if (victim.Kind == UnitKind.Rider && victim.Side != shooter.Side) dmg += 1; // 骑兵追打骑兵略狠
 
             int hb = victim.Hp, ha = Math.Max(0, victim.Hp - dmg);
@@ -329,7 +349,10 @@ namespace ShadowEmpire.WarCore
 
             int sb = u.Supply, mb = u.Morale;
 
-            int supplyDelta = _battle.OnOwnFort(u) ? Rules.SupplyOnFort : Rules.SupplyOffFort;
+            // 冬季/雪天离砦衰减加倍(封野) —— 表在 ClimateRules,和 QueueUpkeep 的预检必须同源。
+            int supplyDelta = _battle.OnOwnFort(u)
+                ? Rules.SupplyOnFort
+                : ClimateRules.OffFortDelta(_battle.Climate.Season, _battle.Climate.Current);
             u.Supply = Rules.ClampSupply(u.Supply + supplyDelta);
 
             if (u.Supply <= 0) u.Morale = Rules.ClampMorale(u.Morale + Rules.MoraleStarving);
@@ -408,6 +431,32 @@ namespace ShadowEmpire.WarCore
             map.Set(x, y, after);
             r.Changes.Add(new FieldChange(Field.TileAt(x, y), (int)before, (int)after));
             r.Verdict = "(" + x + "," + y + ") " + Tiles.Name(before) + " → " + Tiles.Name(after);
+            return r;
+        }
+
+        // ---- 世界自治：天气翻转 ----
+
+        /// <summary>
+        /// 天气打在锚点(900)上，字段 <c>entities.900.weather</c>，复盘据此还原天色。
+        /// before 取 <c>Climate.Committed</c>（已入史的值）—— 考虑期先变天，结算期史才追上，
+        /// 同一 tick 内对齐。与 Terrain 一样：没变就不写行。
+        /// </summary>
+        private ImpactResult Climate(ITarget target, ImpactEvent impact)
+        {
+            Draft r = New(target, impact);
+            Describe.TryUnpack(impact.Description, out string payload, out _);
+            if (!Payload.TryParseWeather(payload, out WeatherKind next))
+            {
+                r.Verdict = "天气指令无法解析";
+                return r;
+            }
+
+            WeatherKind before = _battle.Climate.Committed;
+            if (next == before) { r.Verdict = "天气未变"; return r; }
+
+            _battle.Climate.Commit(next);
+            r.Changes.Add(new FieldChange(Field.Weather, (int)before, (int)next));
+            r.Verdict = "天色 " + before.Name() + " → " + next.Name();
             return r;
         }
 
