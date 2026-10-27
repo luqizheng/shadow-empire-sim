@@ -2,6 +2,11 @@
 
 本文档集描述 `shadow-empire-sim` 的三大核心系统，以及它们之间的协作方式。
 
+> **仓库结构注记(2026-10 起)**:本引擎是**双实现** —— Rust 主实现在 `rust/sim`
+> (新特性首发),C# 参考实现与全部对拍验证件收拢在 `verify/`(文档里的 C#
+> 源码链接均指向该处)。引擎语义仍以 C# 参考实现源码为基准,两侧行为由
+> 黄金向量钉成逐位一致;详见根 README「目录」与 [rust/PORTING.md](../../rust/PORTING.md)。
+
 ## 阅读顺序
 
 | # | 文档 | 内容 |
@@ -11,7 +16,7 @@
 | 03 | [决策系统](03-decision-system.md) | 内置 AI + LLM 双层、RelationDrivenNode、性能预算 |
 | 04 | [世界状态系统](04-truth-world-state-system.md) | append-only 事实流、因果链、view 冻结 |
 | 05 | [Sim Loop](05-sim-loop.md) | 六阶段循环、朝会状态机 |
-| — | [煤山那一夜 demo](../../demos/ShadowEmpire.Demo.CoalHill/README.md) | 唯一在库 demo：事件-消息-决策闭环的可运行装配（调用方侧，不进 `.sln`） |
+| — | [煤山那一夜 demo](../../verify/ShadowEmpire.Demo.CoalHill/README.md) | 唯一在库 demo：事件-消息-决策闭环的可运行装配（调用方侧，不进 `.sln`） |
 
 ## 架构决策记录（ADR）
 

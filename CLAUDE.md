@@ -6,21 +6,34 @@
 
 ## 这是什么
 
-`ShadowEmpire.Sim` 是 **.NET 8 类库**（`net8.0`），实现一套**确定性、可重放、无渲染**的世界模拟内核。
-本目录是**独立 git 仓库、独立类库**，不隶属任何上层应用：调用方通过 `ProjectReference` 或程序集引用引入它。
+本仓库是一套**确定性、可重放、无渲染**的世界模拟内核的**双实现仓库**(2026-10 起):
 
-**引擎不是游戏**：不含 UI、渲染、存档、网络、音频，不持有任何游戏数据，也不知道任何势力名 / 人名 / 地名。
+| 侧 | 位置 | 角色 |
+|---|---|---|
+| **Rust 主实现** | `rust/sim`(零依赖 crate) | 新引擎特性在此**首发**;`games/ShadowEmpire.Bevy` 消费它,后继游戏特性在此独走 |
+| **C# 验证侧** | `verify/ShadowEmpire.Sim`(.NET 8 类库) | **对拍真值源**与快速验证环(build/test 秒级);黄金向量由它生成 |
 
-**引擎也不是应用**：它没有入口类、没有可执行程序，装配由调用方完成（见 [docs/engine/README.md](docs/engine/README.md) 最小装配）。
-`ShadowEmpire.Sim.sln` 只含引擎自身与引擎测试两个项目。
+**主从纪律**:
+- **引擎层双维护** —— 引擎算法改动必须两侧同步改,并重新生成黄金向量
+  (`dotnet run --project verify/ParityDump`;真值源 = C# 参考实现)。只改一侧 = 对拍断裂。
+- **游戏层 Rust 独走** —— 后继游戏特性只落 Bevy 侧;`verify/ShadowEmpire.WarCore`(界河)
+  已冻结,仅作为气候跨语言 golden 的真值发生器存在。
+- 移植规约、映射表与显式差异见 [rust/PORTING.md](rust/PORTING.md);
+  verify/ 目录的角色与命令清单见 [verify/README.md](verify/README.md)。
 
-## 七条硬约束（承重墙，改动等于改引擎语义）
+**引擎不是游戏**:不含 UI、渲染、存档、网络、音频,不持有任何游戏数据,也不知道任何势力名 / 人名 / 地名。
+
+**引擎也不是应用**:它没有入口类、没有可执行程序,装配由调用方完成(见 [docs/engine/README.md](docs/engine/README.md) 最小装配)。
+`verify/ShadowEmpire.Sim.sln` 只含 C# 引擎参考实现与其测试两个项目。
+[`ShadowEmpire.AiFramework`](ShadowEmpire.AiFramework/README.md) 是调用方侧 C# LLM 库,留在仓库根,不属验证侧。
+
+## 七条硬约束（承重墙，改动等于改引擎语义；Rust 侧同守，映射见 rust/PORTING.md）
 
 | # | 约束 | 可 grep 验证 |
 |---|---|---|
-| 1 | **零反向依赖** —— 引擎不得 `using` 任何上层命名空间、不得 `ProjectReference` 外部项目、无 `PackageReference` | `rg "^\s*using\s+[A-Za-z0-9_.]+\." ShadowEmpire.Sim \| rg -v "^\S+:\d+:\s*///" \| rg -v "using System"` → 0 命中 |
-| 2 | **唯一随机源** —— 随机只走 `SimRNG`，禁 `new Random(` | `rg "new Random\(" ShadowEmpire.Sim` → 0 命中 |
-| 3 | **append-only 世界史** —— 发生过的事实只增不改；在途消息是世界史的**投影**，不是独立队列 | `rg "Update\|Delete\|Clear\|Remove" ShadowEmpire.Sim/World/WorldHistory.cs` → 0 命中 |
+| 1 | **零反向依赖** —— 引擎不得 `using` 任何上层命名空间、不得 `ProjectReference` 外部项目、无 `PackageReference` | `rg "^\s*using\s+[A-Za-z0-9_.]+\." verify/ShadowEmpire.Sim \| rg -v "^\S+:\d+:\s*///" \| rg -v "using System"` → 0 命中 |
+| 2 | **唯一随机源** —— 随机只走 `SimRNG`，禁 `new Random(` | `rg "new Random\(" verify/ShadowEmpire.Sim` → 0 命中 |
+| 3 | **append-only 世界史** —— 发生过的事实只增不改；在途消息是世界史的**投影**，不是独立队列 | `rg "Update\|Delete\|Clear\|Remove" verify/ShadowEmpire.Sim/World/WorldHistory.cs` → 0 命中 |
 | 4 | **判定权在调用方** —— `IImpactResolver` / `IMessageRouting` / `IAiDriver` / `IRoutePlanner` / `ITargetLookup` / `IActionTranslator` / `IStrategicScheduler` 等必须注入，引擎不给默认实现 | 见下方自检（**不要**再扫 `WorldTick.cs`，它已 `[Obsolete]`） |
 | 5 | **不静默降级** —— 缺配置 / 缺渠道表 / 重复登记 / 重复入队 / 越界参数一律抛错 | `rg "SimConfigurationException"` 应有命中 |
 | 6 | **可复现排序** —— 跨主体 / 跨事件迭代必须显式稳定排序，禁止依赖 `Dictionary` 枚举序或集合插入序 | 见下方"排序纪律" |
@@ -29,7 +42,7 @@
 ### 边界自检（可复制运行，已验证）
 
 ```powershell
-$e = "ShadowEmpire.Sim"
+$e = "verify/ShadowEmpire.Sim"
 # -H 强制输出路径前缀（单文件时 ripgrep 默认省略），第二段 rg 剔除纯注释行
 function Ck($pattern, $path = $e) {
   @(rg -nH --no-heading $pattern $path | rg -v '^\S+:\d+:\s*(///|//|\*)')
@@ -88,7 +101,7 @@ Ck 'new (ImpactResolver|BuiltinAiDriver|EventEngine|MessageBus|PerceptionDecisio
 > （调用方侧库，不是引擎的一部分），封装 LLamaSharp 驱动的 LLM 决策、模型自动定位与可观测降级。
 > 它**允许**有 `PackageReference` —— 硬约束 1 只约束 `ShadowEmpire.Sim`。
 > 引擎侧因此仍满足「零 vendor 类型」：LLamaSharp 类型止步于该库内部。
-> ⚠ 它**不在** `ShadowEmpire.Sim.sln` 里（该 sln 只含引擎自身与引擎测试）。
+> ⚠ 它**不在** `verify/ShadowEmpire.Sim.sln` 里（该 sln 只含引擎自身与引擎测试）。
 
 **最常见的构建失败**：未使用的私有字段 / 未使用的方法参数。加接缝参数但暂不消费时，用 `_` 前缀命名或显式消费。
 
@@ -99,11 +112,11 @@ Ck 'new (ImpactResolver|BuiltinAiDriver|EventEngine|MessageBus|PerceptionDecisio
 在仓库根目录执行：
 
 ```powershell
-dotnet build ShadowEmpire.Sim.sln
-dotnet test  ShadowEmpire.Sim.sln
+dotnet build verify/ShadowEmpire.Sim.sln
+dotnet test  verify/ShadowEmpire.Sim.sln
 
-dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~ImpactResolverSeamTests"
-dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisionBridgeTests"
+dotnet test verify/ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~ImpactResolverSeamTests"
+dotnet test verify/ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisionBridgeTests"
 ```
 
 - `dotnet test` 会自动先构建，改完代码不必手动 `build`。
@@ -121,7 +134,7 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~PerceptionDecisi
 
 **唯一判定标准**：把调用方整个数据目录删掉，`ShadowEmpire.Sim.Tests` 仍须全绿。任何让这条判据失败的新测试，都是在把游戏内容漏进引擎。
 
-引擎**不提供接缝的默认实现**，所以测试必须自己写替身。现有公共替身在 [TestWorldState.cs](ShadowEmpire.Sim.Tests/TestWorldState.cs)（`WorldState` 抽象基类的最小实现）与 [TestTarget.cs](ShadowEmpire.Sim.Tests/TestTarget.cs)（`ITarget` 桩）；其余接缝替身以内联私有类写在各自测试文件里（如 [PerceptionDecisionBridgeTests.cs](ShadowEmpire.Sim.Tests/PerceptionDecisionBridgeTests.cs) 的 `FixedRouting` / `UnreachableFor`）。
+引擎**不提供接缝的默认实现**，所以测试必须自己写替身。现有公共替身在 [TestWorldState.cs](verify/ShadowEmpire.Sim.Tests/TestWorldState.cs)（`WorldState` 抽象基类的最小实现）与 [TestTarget.cs](verify/ShadowEmpire.Sim.Tests/TestTarget.cs)（`ITarget` 桩）；其余接缝替身以内联私有类写在各自测试文件里（如 [PerceptionDecisionBridgeTests.cs](verify/ShadowEmpire.Sim.Tests/PerceptionDecisionBridgeTests.cs) 的 `FixedRouting` / `UnreachableFor`）。
 
 > 原 `TestTargetStates.cs`（`AlwaysValidTargets` / `ScriptedTargetStates`）已随 `ITargetStateProvider` 一并移出引擎——`EventEngine` 构造函数现为 `EventEngine(world, history, reader)` 三参，不再接收该接缝。写新测试时**不要**再找这个文件。
 
@@ -186,11 +199,11 @@ A 基础      SimRNG · WorldHistory · Enums · SimLoop · ImpactTypes
 
 | streamName | 用途 | 位置 |
 |---|---|---|
-| `tiebreak.<pendingId>` | 同 tick 计划的 `Tiebreak` 取定 | [EventEngine.cs](ShadowEmpire.Sim/EventEngine.cs) `DrawTiebreak` |
-| `deliver.<listenerId>` | 消息投递抽样 | [MessageBus.cs](ShadowEmpire.Sim/MessageBus.cs) |
-| `agent.<agentId>.<streamName>` | 主体分域（由 `SimRngWarmer.Prime` 预热） | [SimRngWarmer.cs](ShadowEmpire.Sim/SimRngWarmer.cs) |
+| `tiebreak.<pendingId>` | 同 tick 计划的 `Tiebreak` 取定 | [EventEngine.cs](verify/ShadowEmpire.Sim/Events/EventEngine.cs) `DrawTiebreak` |
+| `deliver.<listenerId>` | 消息投递抽样 | [MessageBus.cs](verify/ShadowEmpire.Sim/Events/MessageBus.cs) |
+| `agent.<agentId>.<streamName>` | 主体分域（由 `SimRngWarmer.Prime` 预热） | [SimRngWarmer.cs](verify/ShadowEmpire.Sim/Core/SimRngWarmer.cs) |
 
-> 第三个的**域名由调用方定**——引擎不规定 `routing` / `perception` / `impact` 之类。`demos/ShadowEmpire.Demo.CoalHill/CourtAgent.cs:41` 每个主体只租了一条 `agent.<id>.<name>`，那只是 demo 的选择。
+> 第三个的**域名由调用方定**——引擎不规定 `routing` / `perception` / `impact` 之类。`verify/ShadowEmpire.Demo.CoalHill/CourtAgent.cs:41` 每个主体只租了一条 `agent.<id>.<name>`，那只是 demo 的选择。
 > `SimRngWarmer.Prime` 只触发构造、不调 `NextRaw()`，因此**预热不消耗熵**，且对同一 `(agentId, streamName)` 幂等。
 
 **分域流必须长期持有，不可每次调用重建** —— 重建即破坏可复现性。

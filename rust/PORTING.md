@@ -6,6 +6,16 @@
 **目标**:Bevy 前端直接以 crate 形式消费同一套确定性模拟内核;
 C# 侧引擎继续作为真值源与回放基准,两侧输出逐位一致。
 
+> ## 方向更新(2026-10-27 起):Rust 为主实现
+>
+> 移植已完成的今天,主从关系翻转:**新引擎特性在 `rust/sim` 首发**,
+> C# 参考实现(现居 `verify/ShadowEmpire.Sim`)同步镜像以维持对拍。
+> 本文件的映射表与差异表继续双向适用 —— 只是"移植一个新模块"的
+> 六步流程从此反过来走:先写 Rust,再镜像 C#,golden 仍由 C# 侧
+> `verify/ParityDump` 生成(真值源不变,已提交向量无需重生成)。
+> **游戏层不再双维护**:`games/ShadowEmpire.Bevy` 独走,
+> `verify/ShadowEmpire.WarCore` 冻结为气候跨语言 golden 的真值发生器。
+
 ## 路线与进度
 
 移植顺序 = C# 分层自底向上(见根 CLAUDE.md「分层与依赖方向」)。
@@ -44,11 +54,11 @@ Rust 侧由调用方实现 `StrategicScheduler` / `AiDriver` trait
 cargo test --manifest-path rust/Cargo.toml               # 单元测试 + doctest + 黄金向量对拍
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path rust/Cargo.toml                # 提交前
-dotnet run --project tools/ParityDump                    # 重新生成黄金向量(仓库根目录执行)
+dotnet run --project verify/ParityDump                    # 重新生成黄金向量(仓库根目录执行)
 ```
 
 黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**。它由 C# 引擎自身
-(`tools/ParityDump`,调用方侧工具,不进 sln,经反射读 private 成员)采样生成,
+(`verify/ParityDump`,调用方侧工具,不进 sln,经反射读 private 成员)采样生成,
 Rust 只复算断言 —— **C# 是真值源**。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
 
 什么时候重新生成:算法有意变更时(必须 C#/Rust 同步改,见差异表 #2)。
@@ -148,7 +158,7 @@ Rust 只复算断言 —— **C# 是真值源**。文件缺失时对拍测试直
 2. 建 `src/<mod>.rs`,按映射规约翻译;`unchecked` / 位运算逐行核对;
 3. 移植既有测试(注释标 C# 出处),补结构性测试(确定性、排序、错误路径);
 4. 判断是否需要 golden:凡跨语言逐位一致(随机、哈希、浮点路径)→
-   扩展 `tools/ParityDump`(同时跑两遍自检,防采样本身不确定);
+   扩展 `verify/ParityDump`(同时跑两遍自检,防采样本身不确定);
 5. `cargo fmt && cargo clippy -- -D warnings && cargo test`;
 6. 在本文件进度表打勾;若引入新映射规则或差异,先补上表再合码。
 
