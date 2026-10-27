@@ -12,10 +12,10 @@
 //   ③ 玩家的订单和 AI 的订单进**同一个队列、同一个 tick 的同一批结算**。
 //      结算次序由 (seq, agentId, schema) 全序决定，与阵营无关。
 //
-//   dotnet run --project demos/ShadowEmpire.Demo.WarMap
-//   dotnet run --project demos/ShadowEmpire.Demo.WarMap -- --auto          两边 AI，快进
-//   dotnet run --project demos/ShadowEmpire.Demo.WarMap -- --verify        同种子跑两遍比世界史
-//   dotnet run --project demos/ShadowEmpire.Demo.WarMap -- 1937 --speed 300
+//   dotnet run --project verify/ShadowEmpire.Demo.WarMap
+//   dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --auto          两边 AI，快进
+//   dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --verify        同种子跑两遍比世界史
+//   dotnet run --project verify/ShadowEmpire.Demo.WarMap -- 1937 --speed 300
 
 using System;
 using System.Collections.Generic;

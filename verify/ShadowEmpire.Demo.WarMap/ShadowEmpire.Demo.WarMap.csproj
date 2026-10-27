@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\games\ShadowEmpire.WarCore\ShadowEmpire.WarCore.csproj" />
+    <ProjectReference Include="..\ShadowEmpire.WarCore\ShadowEmpire.WarCore.csproj" />
   </ItemGroup>
 
 </Project>

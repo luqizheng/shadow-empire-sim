@@ -2,7 +2,7 @@
 //
 // 引擎不给默认实现（硬约束 4 / S-1 / S-3），所以栈二的每一个接缝都必须由
 // **本项目自己**提供。形状照抄 docs/engine/seams.md §4.1 与活体参考
-// games/ShadowEmpire.WarCore/Battle.cs:116-138。
+// verify/ShadowEmpire.WarCore/Battle.cs:116-138。
 //
 // 本文件只做一件事：把"一个真实游戏会做的事"压到最低可测成本，
 // 让计时段里剩下的几乎全是**引擎自身**的花费。

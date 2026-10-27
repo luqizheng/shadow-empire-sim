@@ -215,8 +215,8 @@ public void 机制名_条件_期望结果()
 ## 运行
 
 ```powershell
-dotnet build ShadowEmpire.Sim.sln
-dotnet test  ShadowEmpire.Sim.sln
+dotnet build verify/ShadowEmpire.Sim.sln
+dotnet test  verify/ShadowEmpire.Sim.sln
 ```
 
 按主题筛：

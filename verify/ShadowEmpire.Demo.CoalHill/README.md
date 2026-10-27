@@ -12,9 +12,9 @@
 ## 跑
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
 ```
 
 - 默认种子 `1644`（崇祯十七年的公历年份）。

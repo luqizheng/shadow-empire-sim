@@ -4,8 +4,8 @@
 // 消息不是同时到达的：它按渠道走、按机密拦、按保真度走样。
 // 这个 demo 让引擎跑这件事，然后一天一天讲给你听。
 //
-//   dotnet run --project demos/ShadowEmpire.Demo.CoalHill
-//   dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 1644     （指定种子）
+//   dotnet run --project verify/ShadowEmpire.Demo.CoalHill
+//   dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 1644     （指定种子）
 
 using System;
 using System.Collections.Generic;

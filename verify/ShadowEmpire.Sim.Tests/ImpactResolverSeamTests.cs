@@ -14,7 +14,7 @@
 // （`PerceptionDecisionLoop` 里没有任何东西调用 IImpactResolver）。
 //
 // 但**这条接缝本身没死**：它经由栈二的 `ImpactPipeline` 继续服役
-// （活体调用方 `games/ShadowEmpire.WarCore/Battle.cs`）。
+// （活体调用方 `verify/ShadowEmpire.WarCore/Battle.cs`）。
 // 所以这里**改测到活的那条路上**，而不是用 #pragma 压掉警告——
 // 后者会让一条已死的路径继续看起来有覆盖。
 //

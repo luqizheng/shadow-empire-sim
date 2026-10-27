@@ -23,7 +23,7 @@ namespace ShadowEmpire.Sim
     /// <para>
     /// <b>该用什么</b>：<see cref="ImpactPipeline"/>（栈二）。
     /// 装配形状见 <c>docs/engine/seams.md</c> §4.1；
-    /// 活体调用方见 <c>games/ShadowEmpire.WarCore/Battle.cs</c>。
+    /// 活体调用方见 <c>verify/ShadowEmpire.WarCore/Battle.cs</c>。
     /// <c>IImpactResolver</c> 这条<b>接缝本身没死</b>——它只是不再经由本类注入。
     /// </para>
     ///

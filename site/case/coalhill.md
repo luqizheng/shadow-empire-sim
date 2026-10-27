@@ -15,9 +15,9 @@ title: 案例精读 · 煤山那一夜
 ## 跑
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
 ```
 
 - 默认种子 `1644`（崇祯十七年的公历年份）。
@@ -231,7 +231,7 @@ seed 1644，真实运行结果（节选）：
 
 按难度递增，每一项都只需要改**调用方**：
 
-1. **换一颗种子**：`dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 7`，看另一个 42 天。
+1. **换一颗种子**：`dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 7`，看另一个 42 天。
 2. **加一个 listener**：在 `Court.Build` 的 `Roster(...)` 数组里加一个名字，给它一个档位，看谁先听到什么。
 3. **改一条渠道**：把 `Courier` 的延迟从 `(3, 7)` 改成 `(1, 2)`，看整局时间线怎么塌缩。
 4. **关掉绝密豁免**：把 `CourtRouting` 里 `Secrecy >= 3` 的自涉豁免去掉——注意这需要改 `MessageBus`，属于改引擎，会影响所有 listener。

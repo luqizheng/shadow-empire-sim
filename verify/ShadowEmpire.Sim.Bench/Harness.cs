@@ -1,7 +1,7 @@
 // Harness.cs · SimBench · 栈二装配与 tick 驱动
 //
 // 装配形状：docs/engine/seams.md §4.1「最小装配示例（栈二 · SimWorld 系）」
-// 活体参考：games/ShadowEmpire.WarCore/Battle.cs:116-138
+// 活体参考：verify/ShadowEmpire.WarCore/Battle.cs:116-138
 //
 // ⚠ 只测**栈二**。栈一（WorldState / EventEngine / MessageBus）没有影响阶段，
 //   什么都不调 IImpactResolver —— 测它会得到"世界史在长、世界不变"的假绿。

@@ -8,8 +8,8 @@ title: 常见命令
 
 ```powershell
 # 在仓库根目录执行
-dotnet build ShadowEmpire.Sim.sln
-dotnet test  ShadowEmpire.Sim.sln
+dotnet build verify/ShadowEmpire.Sim.sln
+dotnet test  verify/ShadowEmpire.Sim.sln
 ```
 
 `dotnet test` 会自动先构建，改完代码不必手动 `build`。期望输出 `Failed: 0`。
@@ -35,16 +35,16 @@ dotnet test ShadowEmpire.Sim.Tests --filter "FullyQualifiedName~SameTickOrdering
 ### 还原失败
 
 ```powershell
-dotnet test ShadowEmpire.Sim.sln -p:NuGetAudit=false
+dotnet test verify/ShadowEmpire.Sim.sln -p:NuGetAudit=false
 ```
 
 ## 跑 Demo
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- -b 1644   # 标志与种子可混传
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill              # 完整模式（每天一段）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- --brief   # 精简模式（每天一行）
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 1644      # 指定种子
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- -b 1644   # 标志与种子可混传
 ```
 
 CLI 规则（`Program.cs:31-36`）：任意**裸整数** → `seed`；`--brief` 或 `-b` → 精简模式；未知标志被忽略。默认 `seed = 1644`。

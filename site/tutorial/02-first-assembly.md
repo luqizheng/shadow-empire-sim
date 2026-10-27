@@ -9,9 +9,9 @@ title: 第 2 课 · 第一次装配
 ## 直接跑一个
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill            # 完整模式
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- --brief  # 精简模式，每天一行
-dotnet run --project demos/ShadowEmpire.Demo.CoalHill -- 1644     # 指定种子
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill            # 完整模式
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- --brief  # 精简模式，每天一行
+dotnet run --project verify/ShadowEmpire.Demo.CoalHill -- 1644     # 指定种子
 ```
 
 输出长这样（`--brief` 模式，节选）：

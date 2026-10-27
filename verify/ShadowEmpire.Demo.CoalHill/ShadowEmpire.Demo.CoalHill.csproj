@@ -22,7 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+    <ProjectReference Include="..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
   </ItemGroup>
 
 </Project>

@@ -58,7 +58,7 @@ title: 第 1 课 · 三大系统与六阶段循环
 | 适用 | 原型验证、小规模模拟、demo | 需要战略层 / 朝会 / LLM 的正式玩法 |
 | 结算 | 你自己接 `OnEventOccurred` | `RunImpact()` + `RunDecay()` |
 
-`demos/ShadowEmpire.Demo.CoalHill` 用的是**轻量链路**——因为它要演的是「消息怎么走、谁先知道」，不需要六阶段。本教程的 [第 2 课](/tutorial/02-first-assembly) 也用它起步。
+`verify/ShadowEmpire.Demo.CoalHill` 用的是**轻量链路**——因为它要演的是「消息怎么走、谁先知道」，不需要六阶段。本教程的 [第 2 课](/tutorial/02-first-assembly) 也用它起步。
 
 ## 六阶段，逐个讲
 

@@ -5,7 +5,7 @@
 > **你不能暂停这个世界。**
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.WarMap
+dotnet run --project verify/ShadowEmpire.Demo.WarMap
 ```
 
 ---
@@ -49,7 +49,7 @@ public bool IsPlayerSuspended(int tick) => false;   // 永远不挂起
 
 | 命令 | 作用 |
 |---|---|
-| `dotnet run --project demos/ShadowEmpire.Demo.WarMap` | 人机对局（你指挥西军） |
+| `dotnet run --project verify/ShadowEmpire.Demo.WarMap` | 人机对局（你指挥西军） |
 | `... -- --auto` | 两边全 AI，逐刻打日志 |
 | `... -- --verify` | 同种子跑两遍，**逐条比对整条世界史** |
 | `... -- --frames 14` | 逐帧演示（无键盘，适合录屏 / 截图） |
@@ -83,7 +83,7 @@ public bool IsPlayerSuspended(int tick) => false;   // 永远不挂起
 | 回合先后 | 不存在"玩家回合"这种东西 | 纯 UI 概念 |
 | 胜负 | 不判 | `CheckOutcome`：歼灭 / 断补给 24 刻 / 320 刻僵局 |
 
-> demo **不在** `ShadowEmpire.Sim.sln` 里，**不**添加 `PackageReference`，**不**反向引用调用方命名空间。
+> demo **不在** `verify/ShadowEmpire.Sim.sln` 里，**不**添加 `PackageReference`，**不**反向引用调用方命名空间。
 > 删掉整个 `demos/` 目录，引擎测试应当仍然全绿。
 
 ---
@@ -150,7 +150,7 @@ StateChangedFact { At = tick, SubjectPath = "entities.7.hp", PayloadRef.ContentI
 
 ## 七、开发中修掉的两个引擎缺陷
 
-> 两条都已修进引擎，`dotnet test ShadowEmpire.Sim.sln` **149/149** 全绿。
+> 两条都已修进引擎，`dotnet test verify/ShadowEmpire.Sim.sln` **149/149** 全绿。
 > 记在这里是因为它们**从代码表面完全看不出来** —— 用起来毫无异常，跑出来是错的。
 
 ### 缺陷 1 · `InFlightQueue.Pull` 没有投递台账
@@ -186,7 +186,7 @@ StateChangedFact { At = tick, SubjectPath = "entities.7.hp", PayloadRef.ContentI
 ## 八、确定性
 
 ```powershell
-dotnet run --project demos/ShadowEmpire.Demo.WarMap -- --verify
+dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --verify
 #   ✓ 逐条相同   1497 条事实 · 29 刻 · 西军胜
 ```
 

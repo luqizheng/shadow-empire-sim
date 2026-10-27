@@ -258,7 +258,7 @@ public CausalChain CausalChain => new CausalChain(_history);   // 无缓存
 `float`·`double`·`int` 时是**编译错误**而不是静默 `Unknown` → 计划被判 `Cancelled`。
 `FieldBinderValidator` 还能在**装配期**把剧本里拼错的字段名一次性拦下。
 不挂 binder 也能继续用本条路径，行为不变。
-参照实现见 `demos/ShadowEmpire.Demo.CoalHill/FactionField.cs`。
+参照实现见 `verify/ShadowEmpire.Demo.CoalHill/FactionField.cs`。
 :::
 
 41. `MessageBus._publishedEvents` 是无界缓存

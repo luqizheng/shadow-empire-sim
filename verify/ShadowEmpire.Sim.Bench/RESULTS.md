@@ -1,10 +1,10 @@
 # 栈二 tick 吞吐基准 · 结果报告
 
 > 引擎：`ShadowEmpire.Sim`，**当前未优化版本**（本基准一行引擎代码都没改）。
-> 基准项目：`benchmarks/ShadowEmpire.Sim.Bench/`（console，`ProjectReference` 引擎，**零 `PackageReference`**）。
+> 基准项目：`verify/ShadowEmpire.Sim.Bench/`（console，`ProjectReference` 引擎，**零 `PackageReference`**）。
 > 装配形状：[`docs/engine/seams.md` §4.1]「最小装配示例（栈二 · `SimWorld` 系）」。
-> 活体参考：`games/ShadowEmpire.WarCore/Battle.cs:116-138`。
-> 复现：`dotnet run --project benchmarks\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release`
+> 活体参考：`verify/ShadowEmpire.WarCore/Battle.cs:116-138`。
+> 复现：`dotnet run --project verify\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release`
 > 完整原始输出：[`full-run.log`](full-run.log)。
 
 ---
@@ -285,10 +285,10 @@ WorldView probe: RelationCount=0  Derive-projectable facts in history=0  => proj
 ## 附：复现
 
 ```powershell
-dotnet build benchmarks\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release   # 0 warnings
-dotnet run   --project benchmarks\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release
+dotnet build verify\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release   # 0 warnings
+dotnet run   --project verify\ShadowEmpire.Sim.Bench\ShadowEmpire.Sim.Bench.csproj -c Release
 # 单独跑某组：-a 主表 / -b 漂移+归因 / -c 扫主体数 / -d 长程+E4E5 / -e 预算 / -f 扫消息率
 ```
 
-本项目**不加入** `ShadowEmpire.Sim.sln`（与 `ShadowEmpire.WarCore` 同约定），引擎构建与测试不受它影响；
+本项目**不加入** `verify/ShadowEmpire.Sim.sln`（与 `ShadowEmpire.WarCore` 同约定），引擎构建与测试不受它影响；
 引擎仓库除 `benchmarks/` 外**一行未改**。

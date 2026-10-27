@@ -125,8 +125,8 @@ namespace ShadowEmpire.Tools.ParityDump
 
         private static void AppendHeader(StringBuilder sb)
         {
-            sb.AppendLine("# shadow-empire-sim golden vectors · 由 tools/ParityDump 生成 · 请勿手改");
-            sb.AppendLine("# 重新生成: dotnet run --project tools/ParityDump  (须在仓库根目录)");
+            sb.AppendLine("# shadow-empire-sim golden vectors · 由 verify/ParityDump 生成 · 请勿手改");
+            sb.AppendLine("# 重新生成: dotnet run --project verify/ParityDump  (须在仓库根目录)");
             sb.AppendLine("# 行格式:");
             sb.AppendLine("#   q <worldSeed> <streamName> <count>  开始一段序列;流名: '-'=null '+'=空串 其余=十六进制 UTF-8");
             sb.AppendLine("#   r <NextRaw hex8> <NextFloat(-1,1) 的 f32 位型 hex8> <NextInt(0,1000)> <NextInt(MIN,MAX)>");
@@ -155,12 +155,16 @@ namespace ShadowEmpire.Tools.ParityDump
 
         private static string FindRepoRoot()
         {
+            // 探测 .git 而不是 .sln —— 引擎搬进 verify/ 后 sln 不再是根的标志物,
+            // 按旧逻辑会把 verify/ 误当仓库根,golden 会写进 verify/rust/...。
+            // (.git 在 worktree 里是文件,所以 Directory.Exists || File.Exists 双查。)
             DirectoryInfo dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ShadowEmpire.Sim.sln")))
+            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, ".git"))
+                               && !File.Exists(Path.Combine(dir.FullName, ".git")))
                 dir = dir.Parent;
             if (dir == null)
                 throw new InvalidOperationException(
-                    "找不到仓库根(向上找不到 ShadowEmpire.Sim.sln)。请在仓库内运行。");
+                    "找不到仓库根(向上找不到 .git)。请在仓库内运行。");
             return dir.FullName;
         }
     }

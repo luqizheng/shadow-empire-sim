@@ -13,12 +13,12 @@ title: 第 0 课 · 这是什么
 ## 它长什么样
 
 ```text
-ShadowEmpire.Sim.sln
+verify/ShadowEmpire.Sim.sln
 ├── ShadowEmpire.Sim/        引擎本体（44 个 .cs，分 Core / Events / World / Decision 四层）
 ├── ShadowEmpire.Sim.Tests/  引擎测试（110 个用例，只测机制，不读任何数据文件）
 └── docs/engine/             引擎开发文档
 
-demos/ShadowEmpire.Demo.CoalHill/   一个真实可跑的调用方示例（不在 sln 里）
+verify/ShadowEmpire.Demo.CoalHill/   一个真实可跑的调用方示例（不在 sln 里）
 ShadowEmpire.AiFramework/           LLM 决策层（调用方侧，允许有 NuGet 依赖）
 ```
 

@@ -104,7 +104,7 @@ features:
 ::: info 这份教程不替代什么
 - [`CLAUDE.md`](https://github.com/) —— 编码标准与改代码前的检查清单（仓库根目录）
 - [`docs/engine/`](https://github.com/) —— 引擎开发参考文档：架构分层、接缝契约、ADR
-- [`demos/ShadowEmpire.Demo.CoalHill/README.md`](https://github.com/) —— 可运行 Demo 的说明
+- [`verify/ShadowEmpire.Demo.CoalHill/README.md`](https://github.com/) —— 可运行 Demo 的说明
 
 **本教程与代码冲突时，以 `ShadowEmpire.Sim/*.cs` 为准。**
 :::
