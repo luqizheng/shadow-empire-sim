@@ -21,7 +21,7 @@ hero:
 
 features:
   - title: 它不是游戏
-    details: 没有 UI、没有渲染、没有存档、没有网络、没有音频，也没有 Main。它是一套 net8.0 类库——只有机制，没有内容。你要用它，先学会往七个接缝里填自己的东西。
+    details: 没有 UI、没有渲染、没有存档、没有网络、没有音频，也没有 Main。引擎主实现已是 Rust crate（rust/sim）；本教程讲解的 .NET 实现（net8.0 类库，居 verify/）现用于数据推演与数据测试。它只有机制，没有内容——要用它，先学会往七个接缝里填自己的东西。
   - title: 它不认识任何一款游戏
     details: 引擎里没有势力名、人名、地名、历法、数值表。字段叫什么、延迟几天、保真多少，全部由你定义。判据很简单：换一个政治模型完全不同的游戏，引擎应当零改动。
   - title: 它保证同种子同世界
@@ -106,6 +106,7 @@ features:
 - [`docs/engine/`](https://github.com/) —— 引擎开发参考文档：架构分层、接缝契约、ADR
 - [`verify/ShadowEmpire.Demo.CoalHill/README.md`](https://github.com/) —— 可运行 Demo 的说明
 
+引擎主实现现为 Rust（`rust/sim`）；本教程围绕 .NET 镜像实现（`verify/ShadowEmpire.Sim`，用于数据推演与数据测试）讲解心智模型。
 **本教程与代码冲突时，以 `ShadowEmpire.Sim/*.cs` 为准。**
 :::
 

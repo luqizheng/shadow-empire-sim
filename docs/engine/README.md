@@ -4,7 +4,11 @@
 
 ## 这是什么
 
-`ShadowEmpire.Sim` 是一个 **.NET 8 类库**（`net8.0`，无 `PackageReference`，无第三方依赖），实现了一套**确定性、可重放、无渲染**的世界模拟内核：
+`ShadowEmpire.Sim` 引擎是一套**确定性、可重放、无渲染**的世界模拟内核。主实现为
+Rust crate [`rust/sim`](../../rust/sim)（新特性在此首发，引擎语义以它为基准）；本目录
+描述的 **.NET 8 类库**（`net8.0`，无 `PackageReference`，无第三方依赖，现居
+`verify/ShadowEmpire.Sim`）是引擎的 C# 镜像实现，当前用于**数据推演与数据测试**
+（口径见根 README「维护策略」与 [verify/README](../../verify/README.md)）：
 
 - 一个**事件管道**：决议（决议态）→ 计划态（可撤销、可挂起）→ 已发生事件（append-only）。
 - 一套**投递与感知层**：事件落地后按渠道、延迟、保真度生成"消息副本"，按 tick 投递到各主体。

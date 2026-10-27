@@ -6,25 +6,27 @@
 
 ## 这是什么
 
-本仓库是一套**确定性、可重放、无渲染**的世界模拟内核的**双实现仓库**(2026-10 起):
+本仓库是一套**确定性、可重放、无渲染**的世界模拟内核仓库(2026-10 起):
+引擎为 **Rust 实现**,.NET/C# 侧用于**数据推演与数据测试**。
 
 | 侧 | 位置 | 角色 |
 |---|---|---|
-| **Rust 主实现** | `rust/sim`(零依赖 crate) | 新引擎特性在此**首发**;`games/ShadowEmpire.Bevy` 消费它,后继游戏特性在此独走 |
-| **C# 验证侧** | `verify/ShadowEmpire.Sim`(.NET 8 类库) | **对拍真值源**与快速验证环(build/test 秒级);黄金向量由它生成 |
+| **Rust 引擎** | `rust/sim`(零依赖 crate) | **引擎主实现**,新引擎特性在此**首发**,引擎语义以它为基准;`games/ShadowEmpire.Bevy` 消费它,后继游戏特性在此独走 |
+| **.NET 数据侧** | `verify/`(C#,.NET 8) | **数据推演与数据测试**:种子推演 / 世界线输出(`--verify` / `--climate`)、机制测试、跨语言黄金向量对拍(build/test 秒级,推演与测试环跑得快) |
 
 **主从纪律**:
-- **引擎层双维护** —— 引擎算法改动必须两侧同步改,并重新生成黄金向量
-  (`dotnet run --project verify/ParityDump`;真值源 = C# 参考实现)。只改一侧 = 对拍断裂。
+- **引擎算法两侧同步** —— `verify/ShadowEmpire.Sim` 是引擎的 C# 镜像,
+  引擎算法改动必须两侧同步改,并重新生成黄金向量
+  (`dotnet run --project verify/ParityDump`)。只改一侧 = 对拍断裂。
 - **游戏层 Rust 独走** —— 后继游戏特性只落 Bevy 侧;`verify/ShadowEmpire.WarCore`(界河)
-  已冻结,仅作为气候跨语言 golden 的真值发生器存在。
+  已冻结,仅作为气候跨语言 golden 的生成器存在。
 - 移植规约、映射表与显式差异见 [rust/PORTING.md](rust/PORTING.md);
   verify/ 目录的角色与命令清单见 [verify/README.md](verify/README.md)。
 
 **引擎不是游戏**:不含 UI、渲染、存档、网络、音频,不持有任何游戏数据,也不知道任何势力名 / 人名 / 地名。
 
 **引擎也不是应用**:它没有入口类、没有可执行程序,装配由调用方完成(见 [docs/engine/README.md](docs/engine/README.md) 最小装配)。
-`verify/ShadowEmpire.Sim.sln` 只含 C# 引擎参考实现与其测试两个项目。
+`verify/ShadowEmpire.Sim.sln` 只含引擎的 C# 镜像实现与其测试两个项目(数据推演与数据测试的底座)。
 [`ShadowEmpire.AiFramework`](ShadowEmpire.AiFramework/README.md) 是调用方侧 C# LLM 库,留在仓库根,不属验证侧。
 
 ## 七条硬约束（承重墙，改动等于改引擎语义；Rust 侧同守，映射见 rust/PORTING.md）
@@ -101,7 +103,7 @@ Ck 'new (ImpactResolver|BuiltinAiDriver|EventEngine|MessageBus|PerceptionDecisio
 > （调用方侧库，不是引擎的一部分），封装 LLamaSharp 驱动的 LLM 决策、模型自动定位与可观测降级。
 > 它**允许**有 `PackageReference` —— 硬约束 1 只约束 `ShadowEmpire.Sim`。
 > 引擎侧因此仍满足「零 vendor 类型」：LLamaSharp 类型止步于该库内部。
-> ⚠ 它**不在** `verify/ShadowEmpire.Sim.sln` 里（该 sln 只含引擎自身与引擎测试）。
+> ⚠ 它**不在** `verify/ShadowEmpire.Sim.sln` 里（该 sln 只含引擎的 C# 镜像与引擎测试）。
 
 **最常见的构建失败**：未使用的私有字段 / 未使用的方法参数。加接缝参数但暂不消费时，用 `_` 前缀命名或显式消费。
 

@@ -4,17 +4,18 @@
 显式差异清单与逐位对拍机制。
 
 **目标**:Bevy 前端直接以 crate 形式消费同一套确定性模拟内核;
-C# 侧引擎继续作为真值源与回放基准,两侧输出逐位一致。
+C# 侧(现居 `verify/`)用于数据推演与数据测试,两侧输出逐位一致。
 
-> ## 方向更新(2026-10-27 起):Rust 为主实现
+> ## 方向更新(2026-10-27 起):Rust 为主实现,.NET 侧转数据推演与数据测试
 >
-> 移植已完成的今天,主从关系翻转:**新引擎特性在 `rust/sim` 首发**,
-> C# 参考实现(现居 `verify/ShadowEmpire.Sim`)同步镜像以维持对拍。
+> 移植已完成的今天,主从关系翻转:**引擎以 `rust/sim` 为主实现,新引擎特性在此首发,
+> 引擎语义以 Rust 源码为基准**;C# 侧(现居 `verify/`)不再承担引擎语义基准,
+> 角色转为**数据推演与数据测试**(种子推演 / 世界线输出 / 机制测试 / 跨语言对拍)。
 > 本文件的映射表与差异表继续双向适用 —— 只是"移植一个新模块"的
-> 六步流程从此反过来走:先写 Rust,再镜像 C#,golden 仍由 C# 侧
-> `verify/ParityDump` 生成(真值源不变,已提交向量无需重生成)。
+> 六步流程从此反过来走:先写 Rust,再镜像 C#,golden 向量仍由 C# 侧
+> `verify/ParityDump` 采样生成(已提交向量无需重生成)。
 > **游戏层不再双维护**:`games/ShadowEmpire.Bevy` 独走,
-> `verify/ShadowEmpire.WarCore` 冻结为气候跨语言 golden 的真值发生器。
+> `verify/ShadowEmpire.WarCore` 冻结,仅作气候跨语言 golden 的生成器。
 
 ## 路线与进度
 
@@ -57,9 +58,10 @@ cargo fmt --manifest-path rust/Cargo.toml                # 提交前
 dotnet run --project verify/ParityDump                    # 重新生成黄金向量(仓库根目录执行)
 ```
 
-黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**。它由 C# 引擎自身
-(`verify/ParityDump`,调用方侧工具,不进 sln,经反射读 private 成员)采样生成,
-Rust 只复算断言 —— **C# 是真值源**。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
+黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**。它由 C# 侧
+(`verify/ParityDump`,数据测试工具,不进 sln,经反射读 private 成员)采样生成,
+Rust 只复算断言 —— 引擎语义的基准是 `rust/sim`,向量重生成只在算法有意变更、
+两侧同步改之后进行。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
 
 什么时候重新生成:算法有意变更时(必须 C#/Rust 同步改,见差异表 #2)。
 
