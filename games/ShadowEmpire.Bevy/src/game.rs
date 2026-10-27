@@ -109,7 +109,11 @@ pub struct GameMap {
 
 impl GameMap {
     pub fn new(width: i32, height: i32) -> Self {
-        GameMap { width, height, blocked: vec![false; (width * height) as usize] }
+        GameMap {
+            width,
+            height,
+            blocked: vec![false; (width * height) as usize],
+        }
     }
 
     pub fn walkable(&self, x: i32, y: i32) -> bool {
@@ -146,6 +150,10 @@ pub struct AgentState {
     pub beliefs: Vec<Belief>,
     /// 持续指令:每 tick 朝目标点走一步(玩家与 AI 同款)。
     pub objective: Option<(i32, i32)>,
+    /// 最近感到的天候 `(天气, 抵达 tick)` —— 气候广播经消息抵达时更新。
+    /// 天气影响的是物理结算(立刻生效),「感到」走消息、晚一刻;
+    /// v1 只记录,给将来按体感行军的 AI 留口。
+    pub felt: Option<(crate::climate::WeatherKind, i32)>,
 }
 
 impl AgentState {
@@ -188,7 +196,12 @@ impl GameState {
         for u in &units {
             agent_states.insert(u.id, Rc::new(RefCell::new(AgentState::default())));
         }
-        GameState { map, units, agent_states, last_reports: 0 }
+        GameState {
+            map,
+            units,
+            agent_states,
+            last_reports: 0,
+        }
     }
 
     #[must_use]
@@ -236,10 +249,20 @@ mod tests {
     fn belief_updates_only_through_note() {
         let mut s = AgentState::default();
         assert!(s.freshest_belief().is_none());
-        s.note(Belief { x: 3, y: 4, seen_at_tick: 10, trust: 1.0 });
+        s.note(Belief {
+            x: 3,
+            y: 4,
+            seen_at_tick: 10,
+            trust: 1.0,
+        });
         assert_eq!(s.freshest_belief().unwrap().x, 3);
         // 同位置更新 → 不重复,取更优
-        s.note(Belief { x: 3, y: 4, seen_at_tick: 12, trust: 0.5 });
+        s.note(Belief {
+            x: 3,
+            y: 4,
+            seen_at_tick: 12,
+            trust: 0.5,
+        });
         assert_eq!(s.beliefs.len(), 1);
         assert_eq!(s.beliefs[0].seen_at_tick, 12);
         assert_eq!(s.beliefs[0].trust, 1.0);
@@ -254,11 +277,17 @@ mod tests {
         map.block(2, 1);
         assert!(!map.walkable(2, 1));
 
-        let g = GameState::new(map, vec![unit(1, Side::Player, 0, 0), unit(2, Side::Enemy, 1, 1)]);
+        let g = GameState::new(
+            map,
+            vec![unit(1, Side::Player, 0, 0), unit(2, Side::Enemy, 1, 1)],
+        );
         assert!(g.occupied_by_ally(Side::Player, 0, 0));
         assert!(!g.occupied_by_ally(Side::Player, 1, 1));
         assert_eq!(g.enemy_at(Side::Player, 1, 1).unwrap().id, 2);
-        assert!(g.enemy_at(Side::Enemy, 1, 1).is_none(), "对敌方而言那是自己人");
+        assert!(
+            g.enemy_at(Side::Enemy, 1, 1).is_none(),
+            "对敌方而言那是自己人"
+        );
     }
 
     #[test]

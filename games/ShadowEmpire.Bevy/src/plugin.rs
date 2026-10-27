@@ -42,8 +42,8 @@ use bevy::ecs::resource::Resource;
 use bevy::prelude::*;
 
 use shadow_empire_sim::core::impact_pipeline::ImpactPipeline;
-use shadow_empire_sim::core::sim_loop::{SimLoop, SharedActionSubmitter, SharedEventRouter};
-use shadow_empire_sim::decision::action_submitter::ActionSubmitter;
+use shadow_empire_sim::core::sim_loop::{SharedActionSubmitter, SharedEventRouter, SimLoop};
+use shadow_empire_sim::decision::action_submitter::{ActionSubmitter, ResolvedAction};
 use shadow_empire_sim::decision::agent::AgentHandle;
 use shadow_empire_sim::decision::registry::{AgentRegistry, SharedAgentRegistry};
 use shadow_empire_sim::events::perception::TickScopedViewCache;
@@ -51,9 +51,12 @@ use shadow_empire_sim::events::router::EventRouter;
 use shadow_empire_sim::events::routing::InFlightQueue;
 use shadow_empire_sim::world::sim_world::{SharedSimWorld, SimWorld};
 
-use crate::game::{GameState, GameMap, Side, Unit, UnitKind};
+use crate::climate::{self, Climate, Season, WeatherKind, KIND_AUTONOMY};
+use crate::game::{GameMap, GameState, Side, Unit, UnitKind};
 use crate::intent::{check_outcome, intent_phase, observe_phase, Outcome, UnitAgent};
-use crate::seams::{BattleResolver, BattleRouter, BattleTranslator, NeverSuspend, UnitLookup, SEED};
+use crate::seams::{
+    BattleResolver, BattleRouter, BattleTranslator, NeverSuspend, UnitLookup, SEED, WORLD_AGENT_ID,
+};
 
 /// 模拟的完整状态(非 Send —— 因为引擎内部是 `Rc<RefCell<..>>`)。
 pub struct SimState {
@@ -69,6 +72,8 @@ pub struct SimState {
     pub loop_: SimLoop,
     /// 主体注册表(投递到手主体时按 id 找 agent)。
     pub registry: SharedAgentRegistry,
+    /// 气候状态机(世界自治的一支;translator/resolver 与本相位共享同一句柄)。
+    pub climate: Rc<RefCell<Climate>>,
     /// 结局。
     pub outcome: Outcome,
     /// 已跑 tick 数。
@@ -95,6 +100,9 @@ pub struct SimSnapshot {
     pub facts: usize,
     pub delivered_last_tick: usize,
     pub reports_last_tick: usize,
+    /// 当季(tick 的纯函数)与当前天气(物理真相)。
+    pub season: Season,
+    pub weather: WeatherKind,
 }
 
 /// Bevy 里标记"这是一个单位"的组件。
@@ -117,37 +125,51 @@ fn initial_units(width: i32, _height: i32) -> Vec<Unit> {
     ]
 }
 
-/// 装配整套模拟(引擎 + 游戏),返回非 Send 状态。
+/// 装配整套模拟(引擎 + 游戏),返回非 Send 状态。用默认种子 `SEED`。
 pub fn build_sim(width: i32, height: i32) -> SimState {
+    build_sim_seeded(SEED, width, height)
+}
+
+/// 带种子的装配 —— 跨语言对拍时用 C# 侧用过的同一颗种子整场复现。
+pub fn build_sim_seeded(seed: i32, width: i32, height: i32) -> SimState {
     let game = Rc::new(RefCell::new(GameState::new(
         GameMap::new(width, height),
         initial_units(width, height),
     )));
 
     // ---- 引擎组件(栈二:SimWorld + EventRouter + ImpactPipeline + SimLoop)----
-    let world: SharedSimWorld = Rc::new(RefCell::new(SimWorld::new(SEED)));
+    let world: SharedSimWorld = Rc::new(RefCell::new(SimWorld::new(seed)));
     let in_flight = InFlightQueue::new(Rc::clone(&world));
-    let planner = Rc::new(BattleRouter::new(Rc::clone(&game), 1, 3));
+    let planner = Rc::new(BattleRouter::new(Rc::clone(&game), seed, 1, 3));
     let router: SharedEventRouter = Rc::new(RefCell::new(EventRouter::new(
         Rc::clone(&world),
         in_flight,
         planner,
-        SEED,
+        seed,
     )));
 
     let submitter: SharedActionSubmitter = Rc::new(RefCell::new(ActionSubmitter::new()));
 
+    // 气候状态机:分域流 "(seed, world.climate)" —— 与 C# WarCore 同流名,
+    // 于是同种子必得同一串天气(跨语言一致性由集成测试钉死)。
+    let climate = Rc::new(RefCell::new(Climate::new(seed)));
+
     let impact = ImpactPipeline::new(
         Rc::clone(&world),
-        Rc::new(BattleTranslator::new(Rc::clone(&game))),
-        Rc::new(BattleResolver::new(Rc::clone(&game))),
+        Rc::new(BattleTranslator::new(Rc::clone(&game), Rc::clone(&climate))),
+        Rc::new(BattleResolver::new(Rc::clone(&game), Rc::clone(&climate))),
         Rc::new(UnitLookup::new(Rc::clone(&game))),
     );
 
     // ---- 主体(每个单位一个;注册表要求 id 唯一)----
     let agents: Vec<AgentHandle> = {
         // 先取 id 快照再写回 —— 不能在持有 game.borrow() 时 borrow_mut()
-        let ids: Vec<i32> = game.borrow().live_units().into_iter().map(|u| u.id).collect();
+        let ids: Vec<i32> = game
+            .borrow()
+            .live_units()
+            .into_iter()
+            .map(|u| u.id)
+            .collect();
         let mut v = Vec::with_capacity(ids.len());
         for id in ids {
             // 持续指令:向地图中央推进(部署时的既定目标 —— 与"是否听说敌人"无关)
@@ -166,7 +188,7 @@ pub fn build_sim(width: i32, height: i32) -> SimState {
             v.push(Rc::new(RefCell::new(UnitAgent::new(
                 id,
                 state,
-                shadow_empire_sim::rng::SimRng::new(SEED, Some(&format!("agent.{id}.tactical"))),
+                shadow_empire_sim::rng::SimRng::new(seed, Some(&format!("agent.{id}.tactical"))),
             ))) as AgentHandle);
         }
         v
@@ -199,6 +221,7 @@ pub fn build_sim(width: i32, height: i32) -> SimState {
         submitter,
         loop_,
         registry: Rc::clone(&registry),
+        climate,
         outcome: Outcome::Undecided,
         ticks: 0,
     }
@@ -208,10 +231,10 @@ pub fn build_sim(width: i32, height: i32) -> SimState {
 // 模拟一步
 // ============================================================================
 
-/// 推进一个 tick —— 七段,顺序与 C# WarCore 的 `Battle.Step()` 同构。
+/// 推进一个 tick —— 顺序与 C# WarCore 的 `Battle.Step()` 同构。
 ///
-/// ① 路由 → ② 察觉 → ③ 意图 → ④ 影响 → ⑤ 衰变
-/// (本样板没有"世界自治"与"补给漂移"两段 —— 它们不是本样板要讲的东西。)
+/// ① 路由 → ② 察觉 → ③ 世界自治(气候) → ④ 意图 → ⑤ 影响 → ⑥ 衰变
+/// (补给漂移一段本样板仍缺 —— 与 C# 的差异照旧,见 `rust/PORTING.md`。)
 pub fn step_sim(state: &mut SimState) -> Result<SimSnapshot, shadow_empire_sim::error::SimError> {
     let tick = state.world.borrow().current_tick();
 
@@ -225,23 +248,56 @@ pub fn step_sim(state: &mut SimState) -> Result<SimSnapshot, shadow_empire_sim::
             continue;
         };
         for env in envelopes {
-            agent.borrow_mut().on_perception(&shadow_empire_sim::decision::agent::PerceptionEvent {
-                tick,
-                body: shadow_empire_sim::decision::agent::PerceptionBody::Envelope(env),
-            });
+            agent.borrow_mut().on_perception(
+                &shadow_empire_sim::decision::agent::PerceptionEvent {
+                    tick,
+                    body: shadow_empire_sim::decision::agent::PerceptionBody::Envelope(env),
+                },
+            );
         }
     }
 
     // ---- ② 察觉:物理全知的眼睛。看见不等于知道:要发消息,消息要走路 ----
-    let reports = observe_phase(&state.game, &state.router, tick, 4)?;
+    // 雨雪蔽目:视野 -1,最低 1(贴脸总看得见)。与 C# 同序 —— 察觉先于变天。
+    let weather_now = state.climate.borrow().current();
+    let sight = (4 - climate::climate_rules::sight_penalty(weather_now)).max(1);
+    let reports = observe_phase(&state.game, &state.router, tick, sight)?;
 
-    // ---- ③ 意图:AI 只看私有信念 ----
+    // ---- ③ 世界自治(气候):天先变,再谈意图。变了才下单,不变连动作都不产生 ----
+    if let Some((weather, _desc)) = state.climate.borrow_mut().consider(tick) {
+        use shadow_empire_sim::decision::action_submitter::ActionSubmitterFace;
+
+        state
+            .submitter
+            .borrow_mut()
+            .submit_range(vec![ResolvedAction {
+                action_id: 0,
+                agent_id: WORLD_AGENT_ID,
+                seq: 0, // 提交器按入队序重排(与意图动作同一约定)
+                schema: crate::seams::schema::CLIMATE.to_string(),
+                payload: Some(weather.ordinal().to_string()),
+            }]);
+
+        // 广播:全员可感,下一刻送达 —— 「感到天变」与目击报告的时差同构。
+        // 全灭时没有收件人,EventRouter::send 会抛错 —— 天还在变,但没人需要知道。
+        if !state.game.borrow().live_units().is_empty() {
+            state.router.borrow_mut().send(
+                WORLD_AGENT_ID,
+                KIND_AUTONOMY,
+                climate::pack_weather(weather),
+                shadow_empire_sim::events::envelope::TrustLevel::High,
+                shadow_empire_sim::world::fact::CauseRef::NONE,
+            )?;
+        }
+    }
+
+    // ---- ④ 意图:AI 只看私有信念 ----
     intent_phase(&state.game, &state.submitter, tick);
 
-    // ---- ④ 影响:全部动作在同一批里结算 ----
+    // ---- ⑤ 影响:全部动作在同一批里结算 ----
     let facts = state.loop_.run_impact()?;
 
-    // ---- ⑤ 衰变:引擎推进 tick ----
+    // ---- ⑥ 衰变:引擎推进 tick ----
     state.loop_.run_decay()?;
 
     state.ticks += 1;
@@ -251,13 +307,10 @@ pub fn step_sim(state: &mut SimState) -> Result<SimSnapshot, shadow_empire_sim::
 }
 
 /// 生成 ECS 快照(纯数据)。
-fn snapshot_of(
-    state: &SimState,
-    delivered: usize,
-    reports: usize,
-    facts: usize,
-) -> SimSnapshot {
+fn snapshot_of(state: &SimState, delivered: usize, reports: usize, facts: usize) -> SimSnapshot {
     let game = state.game.borrow();
+    let tick = state.world.borrow().current_tick();
+    let climate = state.climate.borrow();
     SimSnapshot {
         tick: state.ticks,
         units: game
@@ -276,6 +329,8 @@ fn snapshot_of(
         facts,
         delivered_last_tick: delivered,
         reports_last_tick: reports,
+        season: climate::climate_rules::season_of(tick),
+        weather: climate.current(),
     }
 }
 

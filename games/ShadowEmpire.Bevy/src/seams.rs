@@ -14,12 +14,13 @@ use std::rc::Rc;
 
 use shadow_empire_sim::core::impact_pipeline::{ActionTranslator, ImpactResolver, TargetLookup};
 use shadow_empire_sim::core::impact_types::{FieldChange, ImpactEvent, ImpactResult};
-use shadow_empire_sim::core::target::{Target, TargetHandle};
 use shadow_empire_sim::core::sim_loop::StrategicCadence;
+use shadow_empire_sim::core::target::{Target, TargetHandle};
 use shadow_empire_sim::events::envelope::MessageEnvelope;
 use shadow_empire_sim::events::routing::{RoutePlanner, RoutedRecipient};
 use shadow_empire_sim::world::sim_world::WorldView;
 
+use crate::climate::{self, parse_weather, Climate};
 use crate::game::{GameState, Side, Unit, UnitKind};
 
 /// 动作 schema(游戏侧约定;引擎不解析)。
@@ -30,6 +31,8 @@ pub mod schema {
     pub const FIRE: &str = "fire.v1";
     /// 原地驻守(什么都不做,占一个 tick 的动作位)。
     pub const HOLD: &str = "hold.v1";
+    /// 天气翻转 —— 世界自治给的。载荷是 weather 序数(C# WarCore 同款)。
+    pub const CLIMATE: &str = "climate.v1";
 }
 
 /// 冲击类型(游戏侧约定;引擎不解释数值)。
@@ -43,6 +46,8 @@ pub mod impact_type {
     /// 为什么单独一档:命中与射空的**结算后果不同**(前者扣血,后者不扣)。
     /// 引擎不认识这两个数,只把 kind 原样透传给 resolver —— 判定权在游戏侧。
     pub const FIRE_MISS: i32 = 4;
+    /// 天气翻转:打在河界锚点上(C# WarCore `ImpactType.Climate = 7` 同值)。
+    pub const CLIMATE: i32 = 7;
 }
 
 /// 字段名(游戏侧约定;引擎只按键写事实,不解释)。
@@ -50,7 +55,14 @@ pub mod field {
     pub const X: &str = "x";
     pub const Y: &str = "y";
     pub const HP: &str = "hp";
+    /// 天气(打在河界锚点 900 上,全图一份)。
+    pub const WEATHER: &str = "weather";
 }
+
+/// 「河界」伪目标 id:天气翻转打在它身上(C# `Rules.MapAgentId` 同值)。
+pub const MAP_AGENT_ID: i32 = 900;
+/// 世界自治事件的发件人 id —— 引擎允许 from=0 表示内部触发。
+pub const WORLD_AGENT_ID: i32 = 0;
 
 // ============================================================================
 // ① 动作 → 冲击事件
@@ -62,11 +74,12 @@ pub mod field {
 /// 然后提交"意图"由本接缝翻译。这条分界让"物理全知、玩家无知"成立。
 pub struct BattleTranslator {
     game: Rc<std::cell::RefCell<GameState>>,
+    climate: Rc<RefCell<Climate>>,
 }
 
 impl BattleTranslator {
-    pub fn new(game: Rc<std::cell::RefCell<GameState>>) -> Self {
-        BattleTranslator { game }
+    pub fn new(game: Rc<std::cell::RefCell<GameState>>, climate: Rc<RefCell<Climate>>) -> Self {
+        BattleTranslator { game, climate }
     }
 }
 
@@ -106,18 +119,39 @@ impl ActionTranslator for BattleTranslator {
                     Some(v) => (v.id, impact_type::FIRE),
                     None => (action.agent_id, impact_type::FIRE_MISS),
                 };
+                // 弓弦怕潮更怕冻 —— 天候修正表在 climate_rules(内容,不进引擎)。
+                let weather = self.climate.borrow().current();
+                let intensity = shooter.map_or(0.0, |u| {
+                    u.kind.atk() + climate::climate_rules::atk_penalty(u.kind, weather)
+                });
                 Ok(Some(ImpactEvent {
                     kind,
                     target_id: target_id.to_string(),
-                    intensity: shooter.map_or(0.0, |u| u.kind.atk()),
+                    intensity,
                     source: source_of(shooter),
                     tick_number: 0,
                     description: action.payload.clone(),
                     ..ImpactEvent::default()
                 }))
             }
+            schema::CLIMATE => {
+                // 天气翻转:和地形同款的世界自治 —— 打在河界锚点上。
+                parse_weather(action.payload.as_deref())
+                    .ok_or_else(|| format!("climate 载荷无法解析: {:?}", action.payload))?;
+                Ok(Some(ImpactEvent {
+                    kind: impact_type::CLIMATE,
+                    target_id: MAP_AGENT_ID.to_string(),
+                    intensity: 0.0,
+                    source: shadow_empire_sim::core::enums::EventSource::WorldAutonomy,
+                    tick_number: 0,
+                    description: action.payload.clone(),
+                    ..ImpactEvent::default()
+                }))
+            }
             schema::HOLD => Ok(None), // 不需结算
-            other => Err(format!("未知动作 schema '{other}' —— 引擎不解析,是本样板的约定写错了")),
+            other => Err(format!(
+                "未知动作 schema '{other}' —— 引擎不解析,是本样板的约定写错了"
+            )),
         }
     }
 }
@@ -147,11 +181,12 @@ fn parse_point(payload: Option<&str>) -> Option<(i32, i32)> {
 /// 战斗与移动的全部规则。引擎不持有其中任何一条。
 pub struct BattleResolver {
     game: Rc<std::cell::RefCell<GameState>>,
+    climate: Rc<RefCell<Climate>>,
 }
 
 impl BattleResolver {
-    pub fn new(game: Rc<std::cell::RefCell<GameState>>) -> Self {
-        BattleResolver { game }
+    pub fn new(game: Rc<std::cell::RefCell<GameState>>, climate: Rc<RefCell<Climate>>) -> Self {
+        BattleResolver { game, climate }
     }
 }
 
@@ -162,11 +197,15 @@ impl ImpactResolver for BattleResolver {
         impact: &ImpactEvent,
     ) -> Result<ImpactResult, String> {
         let mut game = self.game.borrow_mut();
-        let target_id: i32 = target.id().parse().map_err(|_| "目标 id 不是数字".to_string())?;
+        let target_id: i32 = target
+            .id()
+            .parse()
+            .map_err(|_| "目标 id 不是数字".to_string())?;
 
         match impact.kind {
             impact_type::MARCH => self.march(&mut game, target_id, impact),
             impact_type::FIRE => self.fire(&mut game, target_id, impact),
+            impact_type::CLIMATE => self.climate_flip(impact),
             impact_type::FIRE_MISS => Ok(ImpactResult {
                 target_id: Some(target.id().to_string()),
                 verdict: Some("射空 —— 那一格没有敌人".into()),
@@ -280,6 +319,44 @@ impl BattleResolver {
             ..ImpactResult::default()
         })
     }
+
+    /// 天气翻转:打在河界锚点(900)上,字段 `entities.900.weather`。
+    ///
+    /// before 取 `climate.committed`(已入史的值)—— 考虑期先变天,
+    /// 结算期史才追上,同一 tick 内对齐。没变就不写行。
+    fn climate_flip(&self, impact: &ImpactEvent) -> Result<ImpactResult, String> {
+        let mut changes = Vec::new();
+
+        let Some(next) = parse_weather(impact.description.as_deref()) else {
+            return Ok(ImpactResult {
+                target_id: Some(MAP_AGENT_ID.to_string()),
+                verdict: Some("天气指令无法解析".into()),
+                kind: impact.kind,
+                ..ImpactResult::default()
+            });
+        };
+
+        let before = self.climate.borrow().committed();
+        let verdict = if next == before {
+            "天气未变".to_string()
+        } else {
+            self.climate.borrow_mut().commit(next);
+            changes.push(FieldChange::new(
+                field::WEATHER,
+                before.ordinal() as f32,
+                next.ordinal() as f32,
+            ));
+            format!("天色 {} → {}", before.name(), next.name())
+        };
+
+        Ok(ImpactResult {
+            target_id: Some(MAP_AGENT_ID.to_string()),
+            changes,
+            verdict: Some(verdict),
+            kind: impact.kind,
+            ..ImpactResult::default()
+        })
+    }
 }
 
 // ============================================================================
@@ -299,9 +376,18 @@ impl UnitLookup {
 
 impl TargetLookup for UnitLookup {
     fn get(&self, agent_id: i32) -> Option<TargetHandle> {
+        // 河界锚点:天气翻转这类"地图级"冲击的落点(不是单位,别去 units 里找)
+        if agent_id == MAP_AGENT_ID {
+            return Some(Rc::new(UnitTarget {
+                id: MAP_AGENT_ID.to_string(),
+            }) as TargetHandle);
+        }
         let game = self.game.borrow();
-        game.find_unit(agent_id)
-            .map(|u| Rc::new(UnitTarget { id: u.id.to_string() }) as TargetHandle)
+        game.find_unit(agent_id).map(|u| {
+            Rc::new(UnitTarget {
+                id: u.id.to_string(),
+            }) as TargetHandle
+        })
     }
 }
 
@@ -326,6 +412,9 @@ impl Target for UnitTarget {
 /// 敌人"这件事要走消息系统,会被路由延迟,也会被撤回。
 pub struct BattleRouter {
     game: Rc<std::cell::RefCell<GameState>>,
+    /// 世界种子(分域流的派生根)—— 由装配传入,不再是全局常量,
+    /// 这样跨语言对拍可以用 C# --climate 用过的同一颗种子整场复现。
+    seed: i32,
     /// 每个观察者一条持久的 dispatch 域流(同侧转报的延迟来源)。
     /// **必须持久**:每次调用新建会从同一初值开始,延迟恒等。
     dispatch_streams: RefCell<std::collections::HashMap<i32, shadow_empire_sim::rng::SimRng>>,
@@ -335,9 +424,15 @@ pub struct BattleRouter {
 }
 
 impl BattleRouter {
-    pub fn new(game: Rc<std::cell::RefCell<GameState>>, delay_min: i32, delay_max: i32) -> Self {
+    pub fn new(
+        game: Rc<std::cell::RefCell<GameState>>,
+        seed: i32,
+        delay_min: i32,
+        delay_max: i32,
+    ) -> Self {
         BattleRouter {
             game,
+            seed,
             dispatch_streams: RefCell::new(std::collections::HashMap::new()),
             delay_min,
             delay_max,
@@ -348,7 +443,7 @@ impl BattleRouter {
     fn dispatch_delay(&self, observer_id: i32) -> i32 {
         let mut streams = self.dispatch_streams.borrow_mut();
         let stream = streams.entry(observer_id).or_insert_with(|| {
-            shadow_empire_sim::rng::SimRng::new(SEED, Some(&format!("dispatch.{observer_id}")))
+            shadow_empire_sim::rng::SimRng::new(self.seed, Some(&format!("dispatch.{observer_id}")))
         });
         // NextInt 是半开区间 [min, max),想要含 max 就得写 max+1
         stream.next_int(self.delay_min, self.delay_max + 1)

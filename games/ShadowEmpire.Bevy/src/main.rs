@@ -82,10 +82,12 @@ fn main() {
 fn print_snapshot(s: &SimSnapshot) {
     let alive = s.units.iter().filter(|u| u.alive).count();
     println!(
-        "tick {:>3} · 存活 {}/{} · 事实 {} · 投递 {} · 报告 {}",
+        "tick {:>3} · 存活 {}/{} · {}·{} · 事实 {} · 投递 {} · 报告 {}",
         s.tick,
         alive,
         s.units.len(),
+        s.season.name(),
+        s.weather.name(),
         s.facts,
         s.delivered_last_tick,
         s.reports_last_tick

@@ -15,9 +15,7 @@ use std::rc::Rc;
 
 use shadow_empire_sim::core::enums::EventSource;
 use shadow_empire_sim::decision::action_submitter::ResolvedAction;
-use shadow_empire_sim::decision::agent::{
-    Agent, BehaviorCatalog, PerceptionBody, PerceptionEvent,
-};
+use shadow_empire_sim::decision::agent::{Agent, BehaviorCatalog, PerceptionBody, PerceptionEvent};
 use shadow_empire_sim::events::envelope::{PayloadRef, TrustLevel};
 use shadow_empire_sim::rng::SimRng;
 use shadow_empire_sim::world::fact::CauseRef;
@@ -102,22 +100,26 @@ impl Agent for UnitAgent {
             return;
         };
 
-        let Some((x, y)) = unpack_contact(&env.payload) else {
+        // 信念入口只收认识的东西:先试目击报告,再试气候广播,都不认识才丢。
+        if let Some((x, y)) = unpack_contact(&env.payload) {
+            let trust = match env.trust {
+                TrustLevel::High => 1.0,
+                TrustLevel::Medium => 0.5,
+                TrustLevel::Low => 0.2,
+            };
+
+            self.state.borrow_mut().note(Belief {
+                x,
+                y,
+                seen_at_tick: evt.tick,
+                trust,
+            });
             return;
-        };
+        }
 
-        let trust = match env.trust {
-            TrustLevel::High => 1.0,
-            TrustLevel::Medium => 0.5,
-            TrustLevel::Low => 0.2,
-        };
-
-        self.state.borrow_mut().note(Belief {
-            x,
-            y,
-            seen_at_tick: evt.tick,
-            trust,
-        });
+        if let Some(w) = crate::climate::unpack_weather(&env.payload) {
+            self.state.borrow_mut().felt = Some((w, evt.tick));
+        }
     }
 
     /// 意图入口 —— 本样板**不**用它(游戏自己驱动意图相位,见 `intent_phase`)。
@@ -158,7 +160,11 @@ pub fn observe_phase(
             }
 
             // 相邻目击 = High(亲见),远距离目击 = Medium(转述)
-            let trust = if d <= 1 { TrustLevel::High } else { TrustLevel::Medium };
+            let trust = if d <= 1 {
+                TrustLevel::High
+            } else {
+                TrustLevel::Medium
+            };
 
             router.borrow_mut().send(
                 obs.id,
@@ -186,7 +192,9 @@ pub fn observe_phase(
 ///   2. 否则朝最近的信念方向迈一步
 ///   3. 什么都没有 → 原地驻守
 pub fn decide_action(unit: &Unit, state: &AgentState, tick: i32) -> ResolvedAction {
-    let belief = state.freshest_belief().filter(|b| tick - b.seen_at_tick <= 4);
+    let belief = state
+        .freshest_belief()
+        .filter(|b| tick - b.seen_at_tick <= 4);
 
     // ① 有新鲜信念且够得着 → 开火
     if let Some(b) = belief {

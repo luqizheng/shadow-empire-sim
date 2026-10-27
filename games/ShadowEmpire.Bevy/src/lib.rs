@@ -13,14 +13,17 @@
 //! 玩法:两军对垒。单位看见射程内的敌人 → 发报告(走消息)→ 同侧同伴延迟
 //! 1~3 刻得知 → 按信念开火或推进 → 结算扣血 → 阵亡即分胜负。
 
+pub mod climate;
 pub mod game;
 pub mod intent;
 pub mod plugin;
 pub mod seams;
 
+pub use climate::{Climate, Season, WeatherKind};
 pub use game::{GameMap, GameState, Side, Unit, UnitKind};
 pub use intent::Outcome;
 pub use plugin::{
-    build_app, build_sim, step_sim, ShadowEmpireSimPlugin, SimSnapshot, SimState, UnitView,
+    build_app, build_sim, build_sim_seeded, step_sim, ShadowEmpireSimPlugin, SimSnapshot, SimState,
+    UnitView,
 };
 pub use seams::SEED;
