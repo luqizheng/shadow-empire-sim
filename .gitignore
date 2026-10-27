@@ -22,9 +22,5 @@ target/
 # .claude/ 是 Claude Code 专属绑定层（agent 人设 + 上游原版技能），
 # 与 DSH / Trae / Cursor 等客户端强相关，不入库 —— 需要技能请用 .agents/。
 
-# Godot 引擎缓存。.godot/ 是本机导入缓存（uid_cache.bin / imported/ / mono/），
-# 随 Godot 版本与本机路径变化，不入库 —— 由 Godot 首次打开时重建。
-.godot/
-
 # 本机 LLM 运行配置。backend / avx 随硬件与驱动而变，不是不重要，是不可移植。
 bk.json

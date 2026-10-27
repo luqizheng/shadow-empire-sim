@@ -14,7 +14,9 @@
 | 可用 SDK | .NET SDK **10.0.401** | 唯一安装版本；能构建 `net8.0` 目标（需要 `net8.0` targeting pack） |
 | 测试框架 | xUnit | `xunit 2.9.2` + `Microsoft.NET.Test.Sdk 17.11.1` |
 | 解决方案 | `verify/ShadowEmpire.Sim.sln` | 只含引擎与引擎测试两个项目（见 [§2](#2-解决方案结构)） |
-| Godot 客户端 | 4.7.2 mono | **仅调用方侧**，引擎不依赖 |
+
+> Godot 客户端(`ShadowEmpire.WarGodot`,4.7.2 mono)已于 2026-10-27 移除 ——
+> 前端线归 Bevy(`games/ShadowEmpire.Bevy`),引擎自始不依赖它。
 
 **引擎零外部包依赖**：`ShadowEmpire.Sim.csproj` **没有** `PackageReference`、没有 `ProjectReference`。这是可 CI 检查的硬约束（见 [§8](#8-引擎调用方边界检查)）。
 
@@ -75,7 +77,7 @@ verify/ShadowEmpire.Sim.sln
 
 **`LangVersion=9` 的理由（沿革）**：原设计目标引擎是 Unity 6，其 C# 上限取决于 Player Settings 的 API Compatibility。9 是所有 Unity 版本都能接受的下界，故今天写的代码保证能在 Unity 6 编译。**升级触发器**：实测 Unity 6 的 API Compatibility 后，若 ≥ C# 10，**必须先改 ADR-0003 D2 的理由，再改这个属性——不得只动一个**。
 
-> ⚠️ 注意：当前仓库中 `sim` **不再被 Unity 引用**（已改为纯 .NET 类库 + Godot 客户端）。`csproj` 头部注释里关于 Unity 6 的表述属**沿革留痕**，不是当前事实。但 `LangVersion=9` 仍是生效的硬约束，不要据此擅自放宽。
+> ⚠️ 注意：当前仓库中 `sim` **不再被 Unity 引用**(Unity 时代之后曾长期作为纯 .NET 类库 + Godot 客户端;Godot 前端亦已于 2026-10-27 移除,前端线归 Bevy)。`csproj` 头部注释里关于 Unity 6 的表述属**沿革留痕**，不是当前事实。但 `LangVersion=9` 仍是生效的硬约束，不要据此擅自放宽。
 
 **`TreatWarningsAsErrors=true` 的实战影响**：最常见的失败原因是**未使用的私有字段 / 未使用的方法参数**（如 `private readonly` 注入但未消费）。加接缝参数时若暂不消费，用 `_` 前缀命名或显式消费。
 
@@ -412,7 +414,7 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 
 ## 9. 已知工程坑（调用方侧，引擎不涉及但会影响联调）
 
-这些是本项目已踩过的坑，写在这里避免重复：
+这些是本项目已踩过的坑，写在这里避免重复（前四条来自已移除的 Godot 客户端，留作同类前端的避坑记录）：
 
 | 坑 | 症状 | 应对 |
 |---|---|---|
@@ -421,7 +423,6 @@ Select-String -Path "$engine/ShadowEmpire.Sim.csproj" -Pattern "PackageReference
 | `Label` 不解析 BBCode | 标签原样显示 `[b]xx[/b]` | 改用 `RichTextLabel` |
 | 合成鼠标点击受 DPI 虚拟化干扰 | UI 自检点击落点偏移 | 自检走 `-- --autotest` 参数（`OS.GetCmdlineUserArgs`），内部直接驱动 `OnDispatch`，不依赖真实点击 |
 | NuGet 内网源不可达 | 还原超时/失败 | 检查 `nuget.config`；必要时追加 `-p:NuGetAudit=false` |
-| 截图自检 | 需要像素证据 | 视口 `GetImage().SavePng()` 到 `user://` |
 
 **引擎测试不涉及以上任何一项**——它们全在调用方 / 客户端侧。若发现引擎测试里出现了 Godot 或 UI 相关断言，说明该测试放错了项目。
 

@@ -1,17 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    界河 · 模拟内核（类库）
+    界河 · 模拟内核（类库，2026-10-27 起冻结 —— 只作气候 golden 真值发生器）
     ==============================================================
     这里是**纯逻辑**：地图、单位、接缝、主循环、胜负判定。
     它不含任何渲染、不含任何输入设备 —— 所以同一份模拟
-    可以同时被两个前端驱动：
+    可以被不同前端驱动：
 
-        demos/ShadowEmpire.Demo.WarMap   控制台版（可用 verify 参数跑确定性）
-        games/ShadowEmpire.WarGodot      Godot 像素版
+        verify/ShadowEmpire.Demo.WarMap   控制台版（verify/climate 参数跑确定性对拍）
+        games/ShadowEmpire.Bevy           Rust 镜像（games/ 独走侧，见 rust/PORTING.md）
 
-    这也是**为什么它必须是类库**：Godot .NET 不接受 OutputType=Exe，
-    而复制一份模拟进 Godot 项目必然分叉。
+    （Godot 像素版前端已于 2026-10-27 移除，前端线归 Bevy。）
 
     边界（同引擎硬约束 1）：
       * 只通过 ProjectReference 单向依赖 ShadowEmpire.Sim；

@@ -15,7 +15,6 @@
 | `ShadowEmpire.WarCore/` | 界河 C#(栈二活体)—— **已冻结**,仅作气候跨语言 golden 的真值发生器 |
 | `ShadowEmpire.Demo.WarMap/` | 界河控制台 demo:`--verify` 双跑对拍、`--climate` 气候自检与真值输出 |
 | `ShadowEmpire.Demo.CoalHill/` | 煤山那一夜(栈一活体调用方) |
-| `ShadowEmpire.WarGodot/` | Godot 4.7 C# 前端(界河可玩演示;`.godot/` 缓存随本机路径重建) |
 | `ShadowEmpire.Sim.Bench/` | 引擎基准(结果见 `RESULTS.md`) |
 
 ## 快速验证环(全在仓库根执行)
