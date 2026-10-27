@@ -89,7 +89,7 @@ cargo test                       # 5 条集成测试
 
 ## 装配形状
 
-对齐 C# 侧 `games/ShadowEmpire.WarCore` 的同一形状(栈二):
+对齐 C# 侧 `verify/ShadowEmpire.WarCore` 的同一形状(栈二):
 
 ```rust
 let world    = SimWorld::new(SEED);                       // 事实流(因果日志)

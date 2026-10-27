@@ -93,7 +93,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
+    <ProjectReference Include="..\verify\ShadowEmpire.Sim\ShadowEmpire.Sim.csproj" />
   </ItemGroup>
 
 </Project>

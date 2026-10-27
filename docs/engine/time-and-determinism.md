@@ -32,7 +32,7 @@
 | 天 `day` | **调用方的派生量**（引擎不认识） | 调用方自己（`day = floor(tick / ticks_per_day)`，如 `ticks_per_day = 12`） | 界面日期显示、调用方按自身历法口径校准的数值 |
 | 回合 `turn` | **调用方的派生量**（引擎不认识） | 调用方自己（如 `TurnLengthDays = 3`） | 调用方的行动点预算、界面节奏、调度分组 |
 
-硬约束：**所有时间字段一律 `int`，不得用 `DateTime` / `TimeSpan` / 浮点时间**。见 [EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs#L11-L17) 头注。
+硬约束：**所有时间字段一律 `int`，不得用 `DateTime` / `TimeSpan` / 浮点时间**。见 [EventSkeleton.cs](../../verify/ShadowEmpire.Sim/Events/EventSkeleton.cs#L11-L17) 头注。
 
 **"回合"在引擎里此前已被彻底移除**（本轮重构）：`WorldState.CurrentTurn`、`IGameCalendar.CurrentTurn` / `TotalDays`、`SimpleGameCalendar.MonthsPerTurn`、`WorldContext.Turn`、`WorldTick.ResolveTurn`、`IAgent.TickIntent(int turn)`、`*PerTurn` 系列常量与字段名，曾全部改名为 `*Day` 或直接删除。**同日稍后由 ADR-0001 反转为 `tick`**：`day` 亦下沉调用方，引擎连 `*Day` 系列符号 / 历法都不再持有（见 §1.2–§1.3）。若你在旧笔记、旧 ADR 或旧测试里看到 `turn` 或 `day` 参数，那是重构前的形态。
 
@@ -50,7 +50,7 @@ day = floor(tick / ticks_per_day)      // ticks_per_day 是调用方常量，引
 ```
 
 - 引擎**不假定任何历法**——一个月几天、绝对 tick 如何映射到年月日，全部由调用方决定，引擎无从反推"当前时刻"。
-- 引擎内也不存在"按固定间隔复检"的时间锚点：`CheckAnchor` / `CheckProgress` / `CheckRecord` 已随「公共面纯化」从引擎删除（[EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs#L13-L19) 头注）。
+- 引擎内也不存在"按固定间隔复检"的时间锚点：`CheckAnchor` / `CheckProgress` / `CheckRecord` 已随「公共面纯化」从引擎删除（[EventSkeleton.cs](../../verify/ShadowEmpire.Sim/Events/EventSkeleton.cs#L13-L19) 头注）。
 
 ### 1.3 `tick` 是唯一持久化时间字段
 
@@ -67,8 +67,8 @@ day = floor(tick / ticks_per_day)      // ticks_per_day 是调用方常量，引
 | 入口 | 位置 | 职责 |
 |---|---|---|
 | ⚠ `WorldTick.ResolveTick(impacts, advanceTick)` | **已 `[Obsolete]`**（2026-09-30，见下） | 结算一批冲击、写世界史、可选推进"当前 tick" |
-| `EventEngine.AdvanceTo(tick)` | [EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L282-L308) | 按 tick 推进计划态：先跑检查点，再落地到期计划 |
-| `PerceptionDecisionLoop.AdvanceTo(tick)` | [PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L93-L108) | `AdvanceTo` + 双相位 tick（完整闭环，推荐入口） |
+| `EventEngine.AdvanceTo(tick)` | [EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L282-L308) | 按 tick 推进计划态：先跑检查点，再落地到期计划 |
+| `PerceptionDecisionLoop.AdvanceTo(tick)` | [PerceptionDecisionLoop.cs](../../verify/ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L93-L108) | `AdvanceTo` + 双相位 tick（完整闭环，推荐入口） |
 
 #### `advanceTick` 的意义
 
@@ -100,7 +100,7 @@ WorldTick.ResolveTick(impacts, advanceTick: false)  // 同一 tick 内的第 2..
 
 ### 1.5 一个 tick 内部的时序（双相位）
 
-`PerceptionDecisionLoop` 是"世界动起来"的地方，其顺序有明确因果（[PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L93-L141)）：
+`PerceptionDecisionLoop` 是"世界动起来"的地方，其顺序有明确因果（[PerceptionDecisionLoop.cs](../../verify/ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L93-L141)）：
 
 ```
 AdvanceTo(tick)
@@ -125,14 +125,14 @@ AdvanceTo(tick)
 
 - **① 先于 ②**：`AdvanceTo` 落地的事件会立即入投递；若其延迟为 0，**同一 tick 的相位 1 就能把它送到主体手上**。这正是"势力层立刻知道"（S-D-01）的机械形态。若先跑相位 1，零延迟消息要等下一个 tick。
 - **相位 1 先于相位 2**：主体在本 tick 的决策必须基于本 tick 已送达的全部消息；否则同一 tick 内"知道"与"反应"的先后会取决于遍历顺序。
-- **`OnTick` 先于 `TickIntent`**：主体用 `ITickAwareAgent.OnTick(tick)` 把"当前 tick"先告知，再用 `IAgent.TickIntent(tick)` 决策。引擎侧仅保留 `IAgent` / `ITickAwareAgent` 契约（[PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L124-L128)），具体主体实现由调用方提供。
-- **每个 `EventEngine` 只装配一个 `PerceptionDecisionLoop`**：构造时会把 `OnEventOccurred += Publish` 挂上；重复装配会重复入队，由 `WorldHistory.RecordMessage` 的重复键检查抛错拦下（[PerceptionDecisionLoop.cs](../../ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L72-L79)）。
+- **`OnTick` 先于 `TickIntent`**：主体用 `ITickAwareAgent.OnTick(tick)` 把"当前 tick"先告知，再用 `IAgent.TickIntent(tick)` 决策。引擎侧仅保留 `IAgent` / `ITickAwareAgent` 契约（[PerceptionDecisionLoop.cs](../../verify/ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L124-L128)），具体主体实现由调用方提供。
+- **每个 `EventEngine` 只装配一个 `PerceptionDecisionLoop`**：构造时会把 `OnEventOccurred += Publish` 挂上；重复装配会重复入队，由 `WorldHistory.RecordMessage` 的重复键检查抛错拦下（[PerceptionDecisionLoop.cs](../../verify/ShadowEmpire.Sim/Events/PerceptionDecisionLoop.cs#L72-L79)）。
 
 ### 1.6 检查点复检机制已移出引擎
 
-"每隔 N tick 复检一次条件、连续达标才生效"这类**检查点进度**（`CheckAnchor` / `CheckProgress` / `CheckRecord`）**已从引擎删除**，记录在 [EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs#L13-L19) 与 [PendingOccurrence.cs](../../ShadowEmpire.Sim/Events/PendingOccurrence.cs#L10-L16) 的头注里。同期删除的还有 `RetractionTrigger` / `AwaitingPlayerConfirmation` / `RevalMode` / `VoteReq` / `PlayerReq` 等字段。
+"每隔 N tick 复检一次条件、连续达标才生效"这类**检查点进度**（`CheckAnchor` / `CheckProgress` / `CheckRecord`）**已从引擎删除**，记录在 [EventSkeleton.cs](../../verify/ShadowEmpire.Sim/Events/EventSkeleton.cs#L13-L19) 与 [PendingOccurrence.cs](../../verify/ShadowEmpire.Sim/Events/PendingOccurrence.cs#L10-L16) 的头注里。同期删除的还有 `RetractionTrigger` / `AwaitingPlayerConfirmation` / `RevalMode` / `VoteReq` / `PlayerReq` 等字段。
 
-**留在引擎里的只有一件事**：条件**只在 `SubmitResolution` 那一刻求值一次**（[EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L157-L174)）——不达标即 `Cancelled`，不达标项写进世界史的 `PendingCancelled` 节点。推进到 tick 时引擎**不再重算任何条件**。
+**留在引擎里的只有一件事**：条件**只在 `SubmitResolution` 那一刻求值一次**（[EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L157-L174)）——不达标即 `Cancelled`，不达标项写进世界史的 `PendingCancelled` 节点。推进到 tick 时引擎**不再重算任何条件**。
 
 需要"连续 N 次达标"或"每隔 N tick 复检"这类机制的调用方，应自行在本地的时间推进里实现，不要往引擎加回这些字段。
 
@@ -149,15 +149,15 @@ AdvanceTo(tick)
 | `TOccur` | **实际发生 tick** | `OccurredEvent` / `Message` | 落地那 tick（`AdvanceTo` 传入的 `tick`） |
 | `TArrive` | **抵达某人手上之 tick** | `Message` | `TOccur + delay(渠道, 机密, 抖动)` |
 
-`leadTime = TOccur - ResolvedTick` 会写进世界史的 `stateChanges`（`IEventFormatter.BuildOccurredChanges` → [IEventFormatter.cs](../../ShadowEmpire.Sim/Core/IEventFormatter.cs#L77)），供复盘与 UI 使用。
+`leadTime = TOccur - ResolvedTick` 会写进世界史的 `stateChanges`（`IEventFormatter.BuildOccurredChanges` → [IEventFormatter.cs](../../verify/ShadowEmpire.Sim/Core/IEventFormatter.cs#L77)），供复盘与 UI 使用。
 
 这条切分的意义：**"我决定了" ≠ "它发生了" ≠ "对手知道了"**。三个时刻之间各自可以出岔子（计划被撤销 / 目标已死 / 消息还在路上），而这些岔子都必须能在世界史里追溯。
 
 ### 在途 = 投影，不是队列
 
-`Message.IsInFlightAt(tick) := TOccur <= tick < TArrive`（[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs#L107-L111)）。
+`Message.IsInFlightAt(tick) := TOccur <= tick < TArrive`（[MessageDelivery.cs](../../verify/ShadowEmpire.Sim/Events/MessageDelivery.cs#L107-L111)）。
 
-`TOccur` 字段是 ADR-0006 **D7 的必要补全**——D7 把在途消息定义为 `投影查询(tOccur ≤ now < tArrive)`，缺了 `tOccur` 这条查询就得回读事件表，"纯投影"就名不副实（[MessageDelivery.cs](../../ShadowEmpire.Sim/Events/MessageDelivery.cs#L93-L105)）。**不要把它当成冗余字段删掉。**
+`TOccur` 字段是 ADR-0006 **D7 的必要补全**——D7 把在途消息定义为 `投影查询(tOccur ≤ now < tArrive)`，缺了 `tOccur` 这条查询就得回读事件表，"纯投影"就名不副实（[MessageDelivery.cs](../../verify/ShadowEmpire.Sim/Events/MessageDelivery.cs#L93-L105)）。**不要把它当成冗余字段删掉。**
 
 ---
 
@@ -175,7 +175,7 @@ AdvanceTo(tick)
 
 ### 3.2 `SimRNG`：唯一的伪随机数生成器
 
-[SimRNG.cs](../../ShadowEmpire.Sim/Core/SimRNG.cs) 是**引擎内随机性的唯一入口**。CI 扫描禁止 `ShadowEmpire.Sim` 内出现 `new Random(`。
+[SimRNG.cs](../../verify/ShadowEmpire.Sim/Core/SimRNG.cs) 是**引擎内随机性的唯一入口**。CI 扫描禁止 `ShadowEmpire.Sim` 内出现 `new Random(`。
 
 **算法组合**（选型理由见文件头注）：
 
@@ -193,7 +193,7 @@ int   NextInt(int min, int max)            // 半开区间 [min, max) —— 上
 T     WeightedRandom<T>(Dictionary<T, float> weights)   // 按权重抽样，返回命中键
 ```
 
-`NextInt` 是**半开区间**，这是最常见的 off-by-one 来源。`MessageBus.BuildMessage` 里的写法可作范例（[MessageBus.cs](../../ShadowEmpire.Sim/Events/MessageBus.cs#L197-L199)）：
+`NextInt` 是**半开区间**，这是最常见的 off-by-one 来源。`MessageBus.BuildMessage` 里的写法可作范例（[MessageBus.cs](../../verify/ShadowEmpire.Sim/Events/MessageBus.cs#L197-L199)）：
 
 ```csharp
 // 想要 [DelayMinTicks, DelayMaxTicks] 闭区间 → 上界 +1
@@ -206,9 +206,9 @@ int baseDelay = rng.NextInt(rule.DelayMinTicks, rule.DelayMaxTicks + 1);
 
 | 域名 | 产地 | 用途 | 持久性要求 |
 |---|---|---|---|
-| `tiebreak.<pendingId>` | [EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L210-L216) | 同一 tick 到期计划的排序键 | 每域只取一次（pendingId 单调不复用） |
-| `deliver.<listenerId>` | [MessageBus.cs](../../ShadowEmpire.Sim/Events/MessageBus.cs#L226-L235) | 投递延迟抖动 | **必须持久**：字典缓存，首次访问时创建 |
-| `agent.<agentId>.<streamName>` | [SimRngWarmer.cs](../../ShadowEmpire.Sim/Core/SimRngWarmer.cs#L109-L116) | 主体级流预热（`SimRngWarmer.Prime` / `PrimeAll`），**域名由调用方定** | 装配阶段持有；预热只做哈希派生，不消耗熵 |
+| `tiebreak.<pendingId>` | [EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L210-L216) | 同一 tick 到期计划的排序键 | 每域只取一次（pendingId 单调不复用） |
+| `deliver.<listenerId>` | [MessageBus.cs](../../verify/ShadowEmpire.Sim/Events/MessageBus.cs#L226-L235) | 投递延迟抖动 | **必须持久**：字典缓存，首次访问时创建 |
+| `agent.<agentId>.<streamName>` | [SimRngWarmer.cs](../../verify/ShadowEmpire.Sim/Core/SimRngWarmer.cs#L109-L116) | 主体级流预热（`SimRngWarmer.Prime` / `PrimeAll`），**域名由调用方定** | 装配阶段持有；预热只做哈希派生，不消耗熵 |
 
 > **引擎内没有任何预置域**：既没有 `"decision"` / `"perception"` / `"impact"` / `"routing"` / `"world"` 这样的固定域名，也没有"按模块预置流"的注册表——`rg '"(decision|perception|impact|routing|world)"' ShadowEmpire.Sim` 除注释外 0 命中。调用方若需要主体级随机，自行按 `<模块>.<id>` 命名，并**长期持有流实例**。
 
@@ -222,7 +222,7 @@ int baseDelay = rng.NextInt(rule.DelayMinTicks, rule.DelayMaxTicks + 1);
 
 #### ① 消息到期出队 —— `WorldHistory.DueMessages`
 
-键 = **`(TArrive, listenerId 序数, EventId)`**（[WorldHistory.cs](../../ShadowEmpire.Sim/World/WorldHistory.cs#L117-L136)）：
+键 = **`(TArrive, listenerId 序数, EventId)`**（[WorldHistory.cs](../../verify/ShadowEmpire.Sim/World/WorldHistory.cs#L117-L136)）：
 
 ```csharp
 if (a.TArrive != b.TArrive) return a.TArrive.CompareTo(b.TArrive);
@@ -235,7 +235,7 @@ return a.EventId.CompareTo(b.EventId);
 
 #### ② 同一 tick 到期计划 —— `EventEngine.ComparePendingStable`（三键 + 兜底）
 
-键 = **`ScheduledTick` 升序 → `Tiebreak` 升序 → `Id` 升序**（[EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L195-L208)）：
+键 = **`ScheduledTick` 升序 → `Tiebreak` 升序 → `Id` 升序**（[EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L195-L208)）：
 
 ```csharp
 private static int ComparePendingStable(PendingOccurrence a, PendingOccurrence b)
@@ -254,13 +254,13 @@ private static int ComparePendingStable(PendingOccurrence a, PendingOccurrence b
 | 2 | `Tiebreak` | 升序（**必要的随机**） | 同 tick 内按创建时抽定的随机键定序，保证同种子逐位可复现 |
 | 3 | `Id` | 升序（**兜底**） | 保证全序，防 `Tiebreak` 浮点碰撞；承 R-13 |
 
-**`PendingOccurrence` 只有这三个排序键——既没有 `Priority`，也没有 `Interruptible`**（[PendingOccurrence.cs](../../ShadowEmpire.Sim/Events/PendingOccurrence.cs#L24-L45)）。"谁先落地""能不能被打断"属游戏判定，已随「公共面纯化」迁出引擎；引擎只保证**顺序可复现**，不决定**顺序是什么**。
+**`PendingOccurrence` 只有这三个排序键——既没有 `Priority`，也没有 `Interruptible`**（[PendingOccurrence.cs](../../verify/ShadowEmpire.Sim/Events/PendingOccurrence.cs#L24-L45)）。"谁先落地""能不能被打断"属游戏判定，已随「公共面纯化」迁出引擎；引擎只保证**顺序可复现**，不决定**顺序是什么**。
 
-`Tiebreak` 在**计划创建时**由 `tiebreak.<pendingId>` 域取定并**存进 `PendingOccurrence`**（[EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L176-L189)），而不是排序时现算。这保证"同一 tick 新增/删除一个计划不会改变其余计划的先后"——若改成"排序时对整批洗一次牌"，多一个事件就会重洗，别人跟着变。回归见 [SameTickOrderingTests.cs](../../ShadowEmpire.Sim.Tests/SameTickOrderingTests.cs)（5 个用例，守硬约束 6）。
+`Tiebreak` 在**计划创建时**由 `tiebreak.<pendingId>` 域取定并**存进 `PendingOccurrence`**（[EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L176-L189)），而不是排序时现算。这保证"同一 tick 新增/删除一个计划不会改变其余计划的先后"——若改成"排序时对整批洗一次牌"，多一个事件就会重洗，别人跟着变。回归见 [SameTickOrderingTests.cs](../../verify/ShadowEmpire.Sim.Tests/SameTickOrderingTests.cs)（5 个用例，守硬约束 6）。
 
 #### ③ 主体遍历（双相位 tick 相位 2）—— `MessageBus.ListenersInStableOrder`
 
-键 = **`listenerId` 字符串序（`Ordinal`）**（[MessageBus.cs](../../ShadowEmpire.Sim/Events/MessageBus.cs#L136-L141)）。`Publish` 的入队迭代也走同一序。
+键 = **`listenerId` 字符串序（`Ordinal`）**（[MessageBus.cs](../../verify/ShadowEmpire.Sim/Events/MessageBus.cs#L136-L141)）。`Publish` 的入队迭代也走同一序。
 
 #### ④ 候选评估（自治主体侧 · 引擎不实现，但同一纪律适用）
 
@@ -282,7 +282,7 @@ candidates.Sort((a, b) => {
 
 ### 3.5 append-only 世界史与投影
 
-`WorldHistory`（[WorldHistory.cs](../../ShadowEmpire.Sim/World/WorldHistory.cs)）是整个确定性的**存储底座**：
+`WorldHistory`（[WorldHistory.cs](../../verify/ShadowEmpire.Sim/World/WorldHistory.cs)）是整个确定性的**存储底座**：
 
 - 本区**只有 `Record*` 写入与 `Get*` 读取**，不得出现 `Update` / `Delete` / `Clear` / `Remove`。
 - "已投递"**不是** `Message` 上的可变布尔位（那等于 Update），而是**追加一条台账键** `_deliveredKeys`（`RecordMessageDelivered`），使"投递"本身也是一条世界史事实。
@@ -291,7 +291,7 @@ candidates.Sort((a, b) => {
 
 `CausalNode.StateChanges` 让每条史节点自带"状态从什么变成什么"（如 `hawk: "12.0 -> 18.5"`），`FormatCausalChain(nodeId)` 可递归打印完整因果链——这是 P4「复盘可追溯」的数据基础。
 
-**投递的记账顺序**（[MessageBus.DeliverDue](../../ShadowEmpire.Sim/Events/MessageBus.cs#L253-L281)）：**先记账，再交付**。
+**投递的记账顺序**（[MessageBus.DeliverDue](../../verify/ShadowEmpire.Sim/Events/MessageBus.cs#L253-L281)）：**先记账，再交付**。
 
 ```csharp
 _history.RecordMessageDelivered(msg.EventId, msg.ListenerId, tick);  // ← 先
@@ -353,10 +353,10 @@ listener.Agent.OnPerception(new PerceptionEvent { ... });            // ← 后
 | `NextFloat` 的浮点精度 | 内部 `double` 映射后转 `float` | 跨语言复现时注意 `float` 转换点一致；`NextRaw()` 是逐位精确的 |
 | `WeightedRandom` 的枚举序 | 遍历 `weights` 的 `Dictionary` 枚举 | 同插入序的 `Dictionary` 枚举序在 .NET 上是确定的，但**权重相等的键的命中顺序**依赖插入序；如需强保证，调用方应先按显式键构建 |
 | `Tiebreak` 浮点碰撞 | 由第 3 级 `Id` 升序兜底 | 不会挂，但两条计划的先后可能不反映"随机意图" |
-| 延迟取整 | `Math.Round(..., MidpointRounding.AwayFromZero)`（[MessageBus.cs](../../ShadowEmpire.Sim/Events/MessageBus.cs#L201-L205)） | 改动取整方式会改全部投递时刻 → 视为破坏性变更 |
+| 延迟取整 | `Math.Round(..., MidpointRounding.AwayFromZero)`（[MessageBus.cs](../../verify/ShadowEmpire.Sim/Events/MessageBus.cs#L201-L205)） | 改动取整方式会改全部投递时刻 → 视为破坏性变更 |
 | `WorldHistory` 的内存增长 | 无裁剪 | append-only 是刻意的；长局的内存策略由调用方决定，引擎不提供 `Clear` |
 | 地理距离项 | **未实现** | ADR-0006 D3 公式第二项 `(1 + distCoef × 距离)` 未接线；缺的是 seed 里的**城市实体**（城名 + 大区），距离表本身已存在 |
 | `fidelity.<listenerId>` 抽样域 | **未实现** | 当前保真度 = 基准 × 档位乘子，为确定性查表，非抽样 |
-| 无界增殖三闸 / 事件 TTL | **未实现** | D9 未落地，当前依赖 `MaxPendingPerFaction = 30`（[EventEngine.cs](../../ShadowEmpire.Sim/Events/EventEngine.cs#L53-L57)）；原密度配额模块已随「公共面纯化」**迁出引擎**（2026-09，见 [architecture.md](architecture.md) §5） |
+| 无界增殖三闸 / 事件 TTL | **未实现** | D9 未落地，当前依赖 `MaxPendingPerFaction = 30`（[EventEngine.cs](../../verify/ShadowEmpire.Sim/Events/EventEngine.cs#L53-L57)）；原密度配额模块已随「公共面纯化」**迁出引擎**（2026-09，见 [architecture.md](architecture.md) §5） |
 
 > 沿革说明：源码注释中出现的 `ADR-0001`…`ADR-0019` / `control-manifest.md` / `agents/constraints.md` / `§十五.x` 等编号，是**外部档案**的引用，多数不在本仓库内。引用它们的注释在本文中都被翻译为**自述机制**；不要假设读者持有那些档案（见 [README](README.md) 的"沿革与命名"）。

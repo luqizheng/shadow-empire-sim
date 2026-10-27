@@ -23,8 +23,8 @@
 
 两条栈都自洽、都编译、都有活体调用方：
 
-- **栈一** ← `demos/ShadowEmpire.Demo.CoalHill`（`Court.Build`）
-- **栈二** ← `games/ShadowEmpire.WarCore`（《界河》，`Battle.cs:116-138`）
+- **栈一** ← `verify/ShadowEmpire.Demo.CoalHill`（`Court.Build`）
+- **栈二** ← `verify/ShadowEmpire.WarCore`（《界河》，`Battle.cs:116-138`）
   与 `ShadowEmpire.Sim.Tests` 的多数用例
 
 **问题**：`docs/engine/seams.md` §4 的「最小装配」只示范了**栈一**。
@@ -161,8 +161,8 @@ return null;      // → AppendFailure(succeeded:false) + 不调用 ApplyImpact
 
 | 结论 | 出处 |
 |---|---|
-| 《界河》跑栈二 | `games/ShadowEmpire.WarCore/Battle.cs:116-138` |
-| CoalHill 跑栈一 | `demos/ShadowEmpire.Demo.CoalHill/Court.cs:58-109` |
+| 《界河》跑栈二 | `verify/ShadowEmpire.WarCore/Battle.cs:116-138` |
+| CoalHill 跑栈一 | `verify/ShadowEmpire.Demo.CoalHill/Court.cs:58-109` |
 | 栈一产事件不产影响 | `Events/PerceptionDecisionLoop.cs` 全文无 `Impact` 引用 |
 | `ResolvedAction` 无 `ScheduledTick` | `Core/IActionSubmitter.cs:32-39` |
 | 目标解析只做 `int.TryParse` | `Core/ImpactPipeline.cs:228-239` |

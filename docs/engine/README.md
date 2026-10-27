@@ -85,7 +85,7 @@ loop.AdvanceTo(tick: 90);
 ## 代码位置
 
 ```
-ShadowEmpire.Sim.sln
+verify/ShadowEmpire.Sim.sln
 ├── ShadowEmpire.Sim/        引擎本体（44 个 .cs；不含 `NationState.cs` / `Stance.cs` —— 2026-XX 已迁至调用方层）
 │   ├── ShadowEmpire.Sim.csproj
 │   ├── ShadowEmpire.Sim.asmdef   Unity 调用方的程序集定义

@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn known_answer_locked_from_csharp_golden() {
-        // 已知答案取自 tools/ParityDump 生成向量的第一条(42 / "tiebreak.7"),
+        // 已知答案取自 verify/ParityDump 生成向量的第一条(42 / "tiebreak.7"),
         // 在 golden 文件之外额外锁一道,防止无意改动派生或步进。
         let mut rng = SimRng::new(42, Some("tiebreak.7"));
         assert_eq!(rng.next_raw(), 0x64A6_5C8A, "NextRaw 首值与 C# 不一致");
@@ -243,17 +243,17 @@ mod tests {
 }
 
 /// C# ↔ Rust 逐位对拍(黄金向量),放本 crate 内部的原因:
-/// `NextRaw` 在 C# 侧就是 private,对拍工具(tools/ParityDump)在 C# 侧靠
+/// `NextRaw` 在 C# 侧就是 private,对拍工具(verify/ParityDump)在 C# 侧靠
 /// 反射读取;Rust 侧的等价物是 `#[cfg(test)]` 单元测试直接访问私有方法 ——
 /// 不为测试扩大公共 API 面。
 ///
-/// 真值源是 C# 引擎:`tools/ParityDump` 用引擎自身的 SimRNG / SimRngWarmer
+/// 真值源是 C# 引擎:`verify/ParityDump` 用引擎自身的 SimRNG / SimRngWarmer
 /// 采样生成 `tests/golden/rng_vectors.txt`,本测试逐位复算并断言一致。
 /// 纪律:golden 文件缺失 = 直接失败(不静默跳过 —— 硬约束 5)。
 /// 该文件是引擎机制自身的位型,不是游戏数据 —— 「删掉调用方数据目录
 /// 仍须全绿」的判据依然成立(见 rust/PORTING.md)。
 ///
-/// 重新生成(在仓库根目录):`dotnet run --project tools/ParityDump`
+/// 重新生成(在仓库根目录):`dotnet run --project verify/ParityDump`
 #[cfg(test)]
 mod golden_parity {
     use super::*;
@@ -282,7 +282,7 @@ mod golden_parity {
     #[test]
     fn rng_vectors_match_csharp_bit_for_bit() {
         let text = fs::read_to_string(Path::new(GOLDEN))
-            .expect("golden 文件缺失:先在仓库根目录执行 dotnet run --project tools/ParityDump");
+            .expect("golden 文件缺失:先在仓库根目录执行 dotnet run --project verify/ParityDump");
 
         let mut lines = text
             .lines()

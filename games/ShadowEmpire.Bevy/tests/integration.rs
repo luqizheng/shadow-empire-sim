@@ -175,7 +175,7 @@ fn engine_writes_facts_for_every_resolved_action() {
 }
 
 // ============================================================================
-// 气候(镜像自 C# games/ShadowEmpire.WarCore/Climate.cs)
+// 气候(镜像自 C# verify/ShadowEmpire.WarCore/Climate.cs)
 // ============================================================================
 
 /// 从世界史抽出天气翻转序列 —— `entities.900.weather` 的 StateChangedFact,
@@ -211,7 +211,7 @@ fn climate_flip_timeline_matches_csharp_golden() {
     // 之所以逐条一致:两侧用同一条分域流 (seed, "world.climate"),
     // 窗口节奏(8 刻一窗)与掷法(next_int(0,100) 小于概率)完全同构 ——
     // RNG 的逐位一致早已被引擎黄金向量钉死,这里把**游戏层公式**也钉死。
-    // 再生成/更新真值:`dotnet run --project demos/ShadowEmpire.Demo.WarMap -- --climate 20261027`
+    // 再生成/更新真值:`dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --climate 20261027`
     let expected: Vec<(i32, WeatherKind)> = vec![
         (8, WeatherKind::Rain),
         (16, WeatherKind::Clear),

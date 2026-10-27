@@ -1,5 +1,5 @@
-# shadow-empire-sim golden vectors · 由 tools/ParityDump 生成 · 请勿手改
-# 重新生成: dotnet run --project tools/ParityDump  (须在仓库根目录)
+# shadow-empire-sim golden vectors · 由 verify/ParityDump 生成 · 请勿手改
+# 重新生成: dotnet run --project verify/ParityDump  (须在仓库根目录)
 # 行格式:
 #   q <worldSeed> <streamName> <count>  开始一段序列;流名: '-'=null '+'=空串 其余=十六进制 UTF-8
 #   r <NextRaw hex8> <NextFloat(-1,1) 的 f32 位型 hex8> <NextInt(0,1000)> <NextInt(MIN,MAX)>

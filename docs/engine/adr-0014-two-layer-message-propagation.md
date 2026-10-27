@@ -22,7 +22,7 @@ relay 只能建在管道 A 上（管道 B 的 `MessageId` 是发送级标识，�
 | 字段 | 内容 |
 |---|---|
 | **Depends On** | [ADR-0009](adr-0009-event-message-system.md)（消息系统 —— 两管道的形状来源）<br>[ADR-0011](adr-0011-truth-world-state-system.md)（append-only 世界史 —— 转述事件亦须入史） |
-| **Enables** | 谣言 / 谣言市价类玩法；`demos/ShadowEmpire.Demo.CoalHill` 的转述用例 |
+| **Enables** | 谣言 / 谣言市价类玩法；`verify/ShadowEmpire.Demo.CoalHill` 的转述用例 |
 | **Blocks** | `production/epics/` 下的故事系统**不存在**（本仓库无 GDD / 无故事）→ 无 |
 | **Ordering Note** | **无未接受的依赖**。ADR-0009 / 0011 均已接受，故本 ADR 可独立推进。<br>[ADR-0013](adr-0013-agent-memory-as-world-derivation.md)（主体记忆，**草案**）方向一致但**非前置** —— D4 只需普通实现即可满足，不依赖它落地。 |
 | **不冲突声明** | 与 ADR-0013 唯一的交集是"主体私有状态存哪"。即便 0013 被否决或重写，D4 依然成立。 |
@@ -41,7 +41,7 @@ relay 只能建在管道 A 上（管道 B 的 `MessageId` 是发送级标识，�
 | 准入门槛 | `tier >= secrecy` + 自涉豁免 | 无 |
 | 去重键 | `Message.Key = EventId:listenerId` | `MakeCopyKey = (MessageId, RecipientId)` |
 | 投递台账 | `WorldHistory._deliveredKeys` | `InFlightQueue._deliveredCopies` |
-| 在用 | `demos/ShadowEmpire.Demo.CoalHill` | `demos/ShadowEmpire.Demo.WarMap` |
+| 在用 | `verify/ShadowEmpire.Demo.CoalHill` | `verify/ShadowEmpire.Demo.WarMap` |
 
 实际玩法需要两种**性质不同**的传播形态：
 
@@ -132,7 +132,7 @@ DeliveryChannel? ChannelFor(OccurredEvent ev, string listenerId, ListenerTier ti
 比"图有限"这类结构性论证更贴近真实语义。
 
 > 主体私有状态属调用方实现。`IAgent` 契约不约束，但实现可以持有
-> （`demos/ShadowEmpire.Demo.CoalHill/CourtAgent` 已有私有感知账本）。
+> （`verify/ShadowEmpire.Demo.CoalHill/CourtAgent` 已有私有感知账本）。
 > 与 [ADR-0013](adr-0013-agent-memory-as-world-derivation.md)（草案）方向一致，
 > 但**不依赖它** —— 本条只需普通实现即可满足。
 
@@ -257,5 +257,5 @@ public sealed class MessageCancelledFact : WorldFact
 
 1. ⏳ **D6 · per-copy 撤回** —— `MessageCancelledFact` 加可空 `To` + `IsCancelled` 按二元组判
 2. ⏳ 在 [02-event-message-system.md](./02-event-message-system.md) 增一节「传播的两层模型」，与本 ADR 交叉引用
-3. ⏳ 在 `demos/ShadowEmpire.Demo.CoalHill` 落一个场景 2 的最小用例（谣言转述 + 根 id seen-set）
+3. ⏳ 在 `verify/ShadowEmpire.Demo.CoalHill` 落一个场景 2 的最小用例（谣言转述 + 根 id seen-set）
 4. ⏳ 补 §5 中标记 ⏳ 的用例

@@ -105,7 +105,7 @@
 
 - `Events/EventSkeleton.cs` **[核心]** — **ConditionMode, ConditionOp, ResolutionStatus, Condition, ConditionSet, ConditionEvidence, EventSkeleton, GeoRef, Resolution, ResolutionOutcome** — 管道的数据形状总集。
   - `ResolutionStatus`：**只有三态** Waiting / Triggered / Cancelled（终态 = Triggered / Cancelled；超期与撤销同样记为 `Cancelled`，仅 `ClosedBy` 文案区分）。
-  - 原 `RefKind` / `TargetRole` / `TargetRef` / `RevalidationMode` / `ConfirmationRoute` / `CheckAnchor` / `CheckProgress` / `VoteRequirement` / `PlayerConfirmation` / `ConditionSet.Validate` 已随玩家交互与目标有效性判定一并移出引擎（见 [EventSkeleton.cs](../../ShadowEmpire.Sim/Events/EventSkeleton.cs) 头注）。
+  - 原 `RefKind` / `TargetRole` / `TargetRef` / `RevalidationMode` / `ConfirmationRoute` / `CheckAnchor` / `CheckProgress` / `VoteRequirement` / `PlayerConfirmation` / `ConditionSet.Validate` 已随玩家交互与目标有效性判定一并移出引擎（见 [EventSkeleton.cs](../../verify/ShadowEmpire.Sim/Events/EventSkeleton.cs) 头注）。
 - `Events/PendingOccurrence.cs` **[核心]** — **PendingOccurrence, OccurredEvent** — 计划态与已发生事件。计划态持 `Tiebreak`（同一 tick 排序随机键，创建时一次取定）、`Status` / `ClosedBy` / `Evidence` / `SupersededBy`；`IsTerminal` = `Triggered` / `Cancelled`。`OccurredEvent` 提供 `AllTargets()`（引擎不再区分目标角色）。
 - `Events/EventEngine.cs` **[核心]** — **EventEngine** — 管道引擎。
   - 构造函数 `EventEngine(world, history, reader)` —— 三参，**不接收目标有效性接缝**。

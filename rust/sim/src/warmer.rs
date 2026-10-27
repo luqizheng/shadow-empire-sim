@@ -101,7 +101,7 @@ impl SimRngWarmer {
 /// warmer 内部去重键:FNV-1a over `(agentId 低半字 | agentId 高半字 | stream_name)`。
 ///
 /// 与 SimRng 自身的种子派生**无关**,仅用于去重;逐位对拍值由 golden 文件锁死
-/// (C# 侧 `MakeKey` 是 private,tools/ParityDump 经反射读取)。
+/// (C# 侧 `MakeKey` 是 private,verify/ParityDump 经反射读取)。
 #[must_use]
 pub fn make_key(agent_id: i32, stream_name: &str) -> u64 {
     const FNV_OFFSET: u32 = 2_166_136_261;

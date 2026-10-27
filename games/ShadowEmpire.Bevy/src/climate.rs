@@ -1,4 +1,4 @@
-//! 气候系统 v1 —— C# `games/ShadowEmpire.WarCore/Climate.cs` 的镜像。
+//! 气候系统 v1 —— C# `verify/ShadowEmpire.WarCore/Climate.cs` 的镜像。
 //!
 //! 分层纪律(与 C# 侧逐条对应):
 //!   * 季节/温度期望 = tick 的**纯函数** —— 零存储、零随机。

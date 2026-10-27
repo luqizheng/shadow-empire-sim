@@ -59,7 +59,7 @@ CoalHill demo、测试与文档。
 
 ### 为什么《界河》没暴露它
 
-`games/ShadowEmpire.WarCore/Seams.cs:64` 的 `BattleTranslator.Translate(ResolvedAction, WorldView)`
+`verify/ShadowEmpire.WarCore/Seams.cs:64` 的 `BattleTranslator.Translate(ResolvedAction, WorldView)`
 **完全不使用 `view` 参数**，改读自己持有的 `_battle` 状态。
 全仓 `rg` 确认 WarCore 里 `RelationChangedFact` / `AgentSelfStateChangedFact` 出现 **0 次**。
 
