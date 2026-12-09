@@ -1,7 +1,7 @@
 # 栈二 tick 吞吐基准 · Rust 主实现 · 结果报告
 
 > 引擎:**`rust/sim`(Rust 语义主实现)**,**当前未优化版本** —— 本基准一行引擎代码都没改。
-> 基准项目:`verify/rust-bench/`(独立 Cargo 包,不进 `rust/` 工作区,**零第三方依赖**,零 `unsafe`(仅计数分配器包装 `std::alloc::System`))。
+> 基准项目:`verify/rust-bench/`(独立 Cargo 包,不进 `rust/` 工作区,**零第三方依赖**;除计数分配器包装 `std::alloc::System` 所必需的 `unsafe impl GlobalAlloc`(`src/alloc.rs`,本基准唯一的 `unsafe`)外,不使用 `unsafe`)。
 > 装配形状:[`docs/engine/seams.md` §4.1]「最小装配示例(栈二 · `SimWorld` 系)」。
 > 复现:`cd verify/rust-bench && cargo run --release`(环境、原始数据、逐 tick 数据见 [`results/`](results/),完整控制台输出见 [`full-run.log`](full-run.log))。
 > C# 镜像侧对照报告:[`verify/ShadowEmpire.Sim.Bench/RESULTS.md`](../ShadowEmpire.Sim.Bench/RESULTS.md)。
@@ -116,7 +116,7 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 
 📐 **归因(逐相拟合,N ≥ 200 各档)**:**漂移斜率的 97.5~98.4% 在阶段② perception**;N=2000 的总耗时中 perception 占 93.3%(39 299 / 42 137 ms;routing 62 ms、tactical 313 ms、impact 2 447 ms、decay 0.4 ms)。C# 侧同为"漂移 ~100% 在阶段②"。
 
-✅ **机制(代码定位,与 C# BUG-1 同源)**:`SimWorld::advance()` 每 tick 把 `cached_view` 置 None(`rust/sim/src/world/sim_world.rs` `advance()`),下一 tick 第一个读 view 的是 `SimLoop::run_perception`(`run_perception` 第一行 `world.view()`),于是 `SimWorld::derive()` **每 tick 全量重扫整条 append-only 历史**。Rust 侧 `derive` 的提前终止条件 `f.at() > at` **恒不触发** —— `append` 只允许写当前 tick,历史按 At 单调不减但所有事实 `at == current_tick`,循环永远扫到底。产出还是一个**恒空**的投影(见 §6 WorldView 探针)。
+✅ **机制(代码定位,与 C# BUG-1 同源)**:`SimWorld::advance()` 每 tick 把 `cached_view` 置 None(`rust/sim/src/world/sim_world.rs` `advance()`),下一 tick 第一个读 view 的是 `SimLoop::run_perception`(`run_perception` 第一行 `world.view()`),于是 `SimWorld::derive()` **每 tick 全量重扫整条 append-only 历史**。Rust 侧 `derive` 的提前终止条件 `f.at() > at` **恒不触发** —— `append` 只允许写当前 tick,历史按 At 单调不减但所有事实 `at == current_tick`,循环永远扫到底。在本基准负载下,产出还是一个**恒空**的投影(结论范围见 §6 WorldView 探针)。
 
 ### 2.3 世界史内存:每事实 ~157~194 B,C# ~259~272 B
 
@@ -186,21 +186,27 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 
 ## 5. 50 ms/tick 预算:Rust 侧答案
 
-📐 以下均为**拟合推断**(数据窗口:每档 1 000 tick 实测漂移,线性外推 `t* = (50 − a)/b`;解 `ms/tick(t*) = 50`):
+📐 以下破线 tick 均为**拟合推断**,口径先钉死:**「拟合均值线交点」** —— 对每档 1 000 tick 实测漂移做最小二乘 `ms/tick(t) = a + b·t`,解 `a + b·t* = 50` 得 `t* = (50 − a)/b`,即**均值意义上** ms/tick 到达 50 的 tick 序号。它**不是**「窗口内每个实测 tick 都 ≤ 50 ms」(最坏 tick 口径),也**不是**「窗口平均 ≤ 50 ms」(平均口径);三种口径结果不同,不得混用(见本节末尾)。
 
-| 场景 | 50 ms/tick 破线 tick(拟合) | 依据 |
+| 场景 | 50 ms/tick 破线 tick(拟合均值线交点) | 依据 |
 |---|---:|---|
-| 2 000 主体 | **≈ 470~630**(两轮拟合区间) | run B b=84.3 µs/tick²、run A 分桶 b≈62.6 |
-| 1 000 主体 | ≈ 1 220 | b=41.0 µs/tick² |
+| 2 000 主体 | **≈ 470~630**(两轮拟合区间) | run B b=84.3 µs/tick² → t*≈587、run A 分桶 b≈62.6 → t*≈790;区间取 §7.3 所述 ~20% 凸性折减(×0.8) |
+| 1 000 主体 | ≈ 1 220 | b=41.0 µs/tick²,a=0.20 ms → t*=1215 |
 | 500 主体 | ≈ 2 290 | b=22.4 µs/tick² |
 | 200 主体 | ≈ 7 160 | b=7.12 µs/tick² |
 | 50 主体 | ≈ 82 000 | b=0.61 µs/tick² |
-| 10 000 主体 | ❌ 开局即贴线(首桶均值 34 ms,第二个桶 76 ms) | 实测分桶 |
+| 10 000 主体 | ❌ 实测自 **tick 46** 起破线(916/1 000 个 tick > 50 ms) | run B 逐 tick CSV |
 | 2 000 主体 + 每主体 1 条消息 | ❌ **开局即破**(25 tick 均值 62 ms/tick,且随索引增长上扬) | B 组实测 |
 
-**与 C# 侧同口径的结论**:纯动作负载下守 50 ms/tick 的主体上限,1 000 tick 内 Rust ≈ 3 500~4 000(C# ≈ 1 300@5000tick;两者都随 tick 线性下移);有消息流量时上限塌到两位数,开关问题而非调参问题 —— 这一条**两侧同形**。
+**主体上限必须按口径分开说**。原报告「1 000 tick 内可守约 3 500~4 000 主体」与本表及 §2.2 破线数据**直接矛盾** —— N=2 000 拟合破线 tick ≈ 470~630 < 1 000,即 2 000 主体已在 1 000 tick 窗口内破线,上限不可能在 2 000 之上;该结论系错误,**已删除**。修订后:
 
-> ⚠ 上述破线 tick 是**外推**,不是实测;1 000 tick 以外的运行能力未验证(§8)。
+- ✅ **实测(最坏 tick 口径:窗口内每个实测 tick ≤ 50 ms)**:N ≤ 500 全窗守约(N=500 最大单 tick 39.3 ms);**N=1 000 不严格守约** —— 11/1 000 个 tick > 50 ms(首破 tick 625、最大 70.9 ms;超线 tick 呈孤立尖峰形态,夹在 24~49 ms 邻居之间,OS 抖动主导,末 100 tick 仅 2 个超线、均值 37.7 ms);N=2 000 有 391/1 000 个 tick > 50 ms,**自 tick 631 起持续超线**(首破 tick 443;末 tick 133.6 ms);N=10 000 自 tick 46 起大面积破线。(全部为 run B 逐 tick CSV 实测)
+- 📐 **拟合推断(均值线口径:拟合交点 t* ≥ 1 000)**:N=1 000 → t*≈1 215 ✓;N=2 000 → t*≈587(run B)/≈790(run A 分桶)✗。两点之间对 N 线性插值 ⇒ **1 000 tick 窗口的上限 ≈ 1 300~1 500 主体**(下沿用 run B 锚点插得 ≈1 340,上沿来自 run A 更平缓的 N=2 000 分桶拟合,插得 ≈1 500;`b/N ≈ 常数` 交叉核对:`t*·N ≈ 1.2×10⁶ ~ 1.6×10⁶ tick·主体`,同一区间)。N=2 000 档漂移有轻微凸性(§7.3),真实上限可能更低 —— 此为**外推推断**,未实测。
+- 📐 **拟合推断(平均口径:窗口平均 ≤ 50 ms)**:N=2 000 实测窗口平均 42.7 ms ✓ 守约;N=10 000 实测 209.9 ms ✗;两点间线性插值 ⇒ 上限 ≈ 2 300 主体(未实测)。注意:平均口径下 N=2 000 守约与最坏 tick 口径下同档破线**并不矛盾** —— 平均 42.7 ms 的窗口可以包含大量 > 50 ms 的 tick;两种口径不得混用。
+
+**与 C# 侧的对照数字**(C# ≈ 1 300@5000tick)出自 C# 报告自己的窗口与拟合口径,与上列任一口径都不构成同窗口同口径对照,只作量级参考;有消息流量时上限塌到两位数,开关问题而非调参问题 —— 这一条**两侧同形**。
+
+> ⚠ 上述破线 tick 与主体上限均为**拟合推断**,不是实测;1 000~2 000 与 2 000~10 000 之间的主体档位未实测,1 000 tick 以外的运行能力未验证(§8)。
 
 ---
 
@@ -226,7 +232,14 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 - ✅ **跨进程**:三个独立进程(被截断的 run-1 / run A / run B)中全部重叠配置的 checksum **逐位一致** —— 其中 run A vs run B 是**全套 37 行逐一相等**(含消息负载与 10 000 主体档),详见 `results/raw-summary-run{A,B}.csv` 的 checksum 列对照;
 - 每次全套运行共执行 35 个测量场景 + 2 次组内确定性双跑,正确性断言全绿。
 
-**WorldView 投影探针(每档打印)**:`RelationCount=0,历史可投影事实=0 ⇒ 投影恒空` —— ✅ **C# 侧 BUG-1 在 Rust 主实现中原样存在**:`derive` 只投影 `RelationChangedFact` / `AgentSelfStateChangedFact`,而栈二唯一写入口 `ImpactPipeline` 写的是 `StateChangedFact`。§2.2 那条 O(历史)/tick 的漂移,正是这个恒空投影的成本。
+**WorldView 投影探针(每档打印)**:`RelationCount=0,历史可投影事实=0` —— 本基准负载下投影为空。结论范围经复核收紧如下(修订:原「引擎恒空」表述范围过宽,已按证据分级重述):
+
+- ✅ **实测(A · 基准负载)**:负载每 tick 产生的事实只有 `ActionResolvedFact` + `StateChangedFact`(消息档另有 `MessageIssuedFact`),而 `SimWorld::derive()` 只投影 `RelationChangedFact` / `AgentSelfStateChangedFact` 两类 —— **负载事实类型与投影所需类型不相交,故本次基准负载下 WorldView 为空**;
+- ✅ **代码核查(B · 生产写入路径,静态)**:`WorldFact` 全引擎恰有 6 个实现,无其他;`rust/sim` 全部 7 处生产 `append` 调用点(`core/impact_pipeline.rs` ×4、`core/sim_loop.rs` ×1、`events/router.rs` ×2)只写 `ActionResolvedFact` / `StateChangedFact` / `MessageIssuedFact` / `MessageCancelledFact` 四类,**无一写两种可投影事实**;全仓库对这两种事实的构造点只有 `sim_world.rs` 的单元测试(与 C# 报告 BUG-1 的全引擎 grep 结论同形)。因此在**当前仓库的生产装配**(基线 commit `17d2066`)下,WorldView 收不到任何可投影事实;
+- ✅ **但投影机制本身工作正常**:单测 `view_derives_relations_and_fields_and_hash_changes` 证明 append 这两类事实后投影立即非空 —— 缺陷定性应从「投影恒空(投影算法坏)」修正为「**生产装配没有任何写入路径喂可投影事实(接线缺口)**」;
+- ❓ **不可外推到任意部署**:`RelationChangedFact` / `AgentSelfStateChangedFact` 是 pub 类型(pub 字段,`lib.rs` 导出),下游使用方可以直接构造并 append(引擎单测即如此)——「恒空」仅对**引擎自身生产装配**成立;游戏层是否需要/是否会写这两类事实,**NOT VERIFIED**(本基准不测游戏层)。
+
+§2.2 那条 O(历史)/tick 的漂移,正是本基准负载下这个空投影的成本。
 
 ### 6.1 run A vs run B(全套独立复跑,稳定性)
 
@@ -265,11 +278,11 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 | GC / 分配 | 无 GC 暂停;累计分配 2 429 MB(2 000×1000) | 1 000 tick 仅 5/2/2 次回收;分配 354.7 MB@200t | 口径不同:Rust 记分配字节,C# 记 GC 代数;**两侧世界史都是长寿命对象、常驻只涨不落** |
 | 结构性上限 | 单 tick 消息 ≤ 65 536(`MessageId` seq 16 位);单 tick 事实 ≤ 65 536(`FactId` seq 16 位);收件人 id < 65 536(copy key 截 u16) | 同三条,数字相同 | **1:1 移植保真**(本基准最大档 36 000 facts/tick,留 16 k 余量未触顶) |
 | C# act/s 列语义 | 本报告 actions/s = N×T/wall | 该列 = N/wall(主体吞吐) | **对照时需换算**(§1.1 已换) |
-| `WorldView` 恒空(BUG-1) | 存在(探针证实) | 存在 | **镜像同样带病** —— 引擎层缺口,非移植走样 |
+| `WorldView` 投影(BUG-1) | 本基准负载下为空(探针);生产 `append` 路径无一写可投影事实(代码核查,§6) | 存在(C# 报告全引擎 grep 口径) | **同形接线缺口** —— 两侧投影机制本身均经单测验证写入即投影,是生产装配不喂可投影事实,非移植走样 |
 
 ### 7.2 引擎侧发现(继承 C# 报告编号,Rust 侧复核结论)
 
-- 🔴 **BUG-1(功能级,两侧同病)**:`WorldView` 投影在栈二恒为空(§6 探针)。
+- 🔴 **BUG-1(功能级;编号承袭 C# 报告,描述经修订收紧)**:引擎 6 个 `WorldFact` 实现中,`derive` 只投影 `RelationChangedFact` / `AgentSelfStateChangedFact` 两类;截至基线 commit `17d2066`,`rust/sim` 全部 7 处生产 `append` 调用点只写其余 4 类 —— 引擎自身生产装配下 WorldView 收不到任何可投影事实(§6:代码核查 + 基准探针双证)。投影机制本身经单测验证写入即投影,缺陷定性是**生产写入路径缺口(接线缺口)**,不是投影算法损坏;两类可投影事实为 pub 类型,下游可自行构造写入,故「恒空」仅对引擎自身生产装配成立,游戏层是否写入 NOT VERIFIED(§6)。
 - 🟠 **PERF-2(高,两侧同构)**:`InFlightQueue::pull` 全表线性扫描 ⇒ 路由 O(主体数²)/tick。Rust 常数小 10×,但形状不变;C3 实验进一步证明成本在索引扫描不在投递。
 - 🟡 **PERF-3(中)**:`AgentRegistry::all()` 每次调用 `Vec` 分配 + N 次 Rc 克隆(routing/perception 各一次 ⇒ 每 tick 2 次)。比 C# 少了每次的 `Sort()`(Rust 构造期已排好),但仍是每 tick O(N) 分配。
 - 🟡 **PERF-4(中)**:`run_perception` 每主体每 tick 经 `TickScopedViewCache` miss 路径构建 `PerceptionView`(含空 `observed_from` Vec 分配)并插入 BTreeMap —— 与 C# 的闭包 + SortedDictionary 重建同构。
@@ -282,11 +295,11 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 1. 主表全部档位(50~2000 × 200/1000,加 10 000 探索)的 ms/tick、分相耗时、分配量、事实与消息计数;
 2. ms/tick 对 tick 序号近似线性上扬,1000 tick 内 11~27 倍;漂移斜率 98% 在 perception(N≥200);`b/N` 近似常数;
 3. 消息路由对主体数近似二次;副本数与 ms/tick 脱钩(键数封顶);到期/未到期积压的 routing 成本几乎相同;
-4. `WorldView` 投影恒空;每场景正确性计数全部吻合;同种子双跑 + 跨进程 checksum 逐位一致;
-5. C# 侧对应形状(二次路由 / O(N·T²) 漂移 / 恒空投影)在 Rust 侧全部复现 —— **镜像语义保真**。
+4. 本基准负载下 `WorldView` 投影为空,且生产 `append` 路径无一写可投影事实(§6);每场景正确性计数全部吻合;同种子双跑 + 跨进程 checksum 逐位一致;
+5. C# 侧对应形状(二次路由 / O(N·T²) 漂移 / 本负载下空投影)在 Rust 侧全部复现 —— **镜像语义保真**。
 
 **📐 拟合推断**(标注了拟合式与窗口,不能当实测用):
-1. §5 的破线 tick 与 5 000 tick 投影 —— 线性外推,N=2000 档漂移有轻微凸性,可能偏乐观 ~20%;
+1. §5 的破线 tick 与三种口径的主体上限插值(均值线口径 ≈1 300~1 500 / 平均口径 ≈2 300)—— 线性外推/插值,N=2000 档漂移有轻微凸性,可能偏乐观 ~20%;
 2. §2.1 的线性拟合 `a`/`b`(全程 5 点)在 N≥500 段已不适配(逐段指数 1.6),只作形状参考;
 3. 「Rust 纯动作大 N 慢 2×」的幅度含跨机差异(.NET 宿主 ≠ Rust 宿主),同机 A/B 才能标定真实倍数。
 
@@ -304,7 +317,7 @@ C# 报告的 "act/s" 列语义是 `N/wall`(主体吞吐);本表 actions/s = **N�
 2. **单机单线程读数**:引擎本身单线程;宿主机后台负载会引入 p95/max 抖动(run A 的 max 列最高 676 ms @G 末桶,含 OS 调度尖峰),均值与 p50 稳定;
 3. **跨机对照不可标定**:C# 报告宿主机不同(见 §7 头注),倍数是量级不是标定;
 4. **分配器口径**:计数分配器给每次分配加 2~3 次原子 RMW(全场景一致),并覆盖基准自身开销;与 .NET `GC.GetTotalMemory` 口径不同(托管堆 vs 全进程请求分配);
-5. **不外推**:1 000 tick 实测漂移线性外推到 5 000 tick 属推断(§5/§7.3),更长窗口未验证;
+5. **不外推**:1 000 tick 实测漂移的破线 tick 外推与主体上限插值(三种口径)均属推断(§5/§7.3),更长窗口与中间主体档位未验证;
 6. **确定性范围**:校验和覆盖世界史全部事实字段 + 主体终值 + 投递台账;计时列不参与确定性断言(物理量,允许波动)。
 
 ---
