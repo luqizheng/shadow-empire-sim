@@ -244,11 +244,11 @@ EventRouter.Cancel(id, reason, cause):
    world.Append(new MessageCancelledFact(world.NextFactId(), world.CurrentTick, cause, id, reason))
    // 注意：envelope 本身**不动**，inFlight 里也**不删**
 
-InFlightQueue.Pull(recipient, at):
-   遍历主索引，逐条比对 recipient 段，只看目标收件人的桶
-   过滤 keyArrives > at                                  ← 还没到
-   过滤 world.IsCancelled(env.Id)                         ← 取消在这里生效
-   过滤 _deliveredCopies.Contains(MakeCopyKey(id, To))   ← 已投过不在这里重投
+InFlightQueue.pull(recipient, at):                      ← PERF-ROUTING-03-R1 起（Rust 为主）
+   主索引 BTreeMap<(recipient, arrivesAt, messageId)> 有界区间查询:
+     range((recipient, i32::MIN, 0) ..= (recipient, at, MessageId::MAX))   ← 只访问该收件人已到期记录, O(log N + 命中数)
+   过滤 world.is_cancelled(env.id)                        ← 取消在这里生效
+   过滤 delivered_copies.contains((env.id, env.to))       ← 已投过不在这里重投（元组键, 无位打包）
    按 (recipient, arrivesAt, messageId) 序返回
 
 EventRouter.Deliver(recipient, at):                     ← 先记账再交付
@@ -279,6 +279,23 @@ EventRouter.Deliver(recipient, at):                     ← 先记账再交付
 >
 > **为什么先记账再交付**：反序（先回调、后记账）且回调中途抛错时，重跑会把同一份副本
 > 再交一次，主体就重复感知了。「至多一次」是可复现性的前提，不是优化。
+
+> **索引与台账键形(2026-12-10,PERF-ROUTING-03-R1 起)**:主索引与台账弃用手工
+> u64 位打包,改复合元组键 —— 主索引 `(recipient, arrivesAt, messageId)`
+> (BTreeMap,Pull 走有界区间查询而非全扫),副本键/台账键 `(MessageId, RecipientId)`。
+> 旧打包键有三处截断碰撞:recipient 截 u16(-1↔65535、1↔65537)、arrivesAt 截 u16
+> (≥65536 回绕未到先达)、MessageId 只保留低 48/16 位(同 seed 同 seq 同收件人、
+> tick 相差 65536 的两条消息塌缩,第二条被误判重复丢弃)。详见
+> `verify/routing-bench/RESULTS.md` 与 `rust/sim/tests/routing_index.rs` 回归用例。
+>
+> **⚠ 破坏性 API 变更(有意)**:`InFlightQueue::get_delivered_copy_keys()` 的返回类型
+> 由 `HashSet<u64>`(位打包整数键)改为 `HashSet<(MessageId, i32)>`(元组键)。
+> 仓库内无调用方;若仓外有旧调用方,迁移方式 = 把整数键 `k` 的解码
+> (`recipient = (k >> 48) as u16 as i32`、`id = k & 0xFFFF_FFFF_FFFF`)替换为直接使用
+> 元组的 `(id, recipient)` 两个字段 —— 截断域内的旧键与新元组一一对应,域外
+> (越界 recipient / 高位 id)旧键本身有碰撞,没有等价迁移,应改用新键。
+> 该变更有意随 0.1.0 未发布周期落地(0.x 阶段,semver 允许);C# 镜像已
+> archived,不再提供对应迁移。
 
 ### 4.5 硬约束
 
