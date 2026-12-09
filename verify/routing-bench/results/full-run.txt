@@ -2,90 +2,95 @@
      Running `target\release\examples\routing_bench.exe`
 # PERF-ROUTING-03-R1 路由性能对照
 
-环境:见 verify/routing-bench/results/env.txt;REPS=5(正式计时轮数,预热/校验轮不计入);
+环境:见 verify/routing-bench/results/env.txt;REPS=5(正式计时轮数;pull 预热 1 轮 + 命中校验 1 轮不计时,append 无预热/校验轮);
+
+> 注(2026-12-10 文档收尾):本文件全部**数值**为 2026-12-10 R2 重跑的程序原始输出,未改动;
+> 仅将头部与逐场景说明文案据实修正 —— 程序打印行把"预热 1 + 命中校验 1 轮不计时"笼统写成
+> 对 append 与 pull 都适用,实际仅 pull 有预热/校验轮,append 冷建即计时;程序打印文案
+> (routing_bench.rs)本次未改,重跑输出仍为旧文案,测量口径以 RESULTS.md §2 为准。
 新旧同进程测量,顺序按轮次奇偶轮换:偶数轮 new→legacy,奇数轮 legacy→new(append 与 pull 各自独立);
 fanout>0 场景为严格 fanout(构造后断言 + 命中数断言),fanout=0 场景收件人均匀随机(未控制 fanout)
 
 ### S1a 主体 N=100
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S1a 主体 N=100 | 300 | 100 | | 357 | 240 | 0.67x | | 53 | 116 | 2.2x | 49 | 115 | 3 |
 
 ### S1b 主体 N=500
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S1b 主体 N=500 | 1500 | 500 | | 339 | 227 | 0.67x | | 59 | 463 | 7.9x | 57 | 462 | 3 |
 
 ### S1c 主体 N=2000
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S1c 主体 N=2000 | 6000 | 2000 | | 369 | 231 | 0.63x | | 68 | 1975 | 29.2x | 67 | 1969 | 3 |
 
 ### S2a 总量 C=1万
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S2a 总量 C=1万 | 10000 | 200 | | 411 | 251 | 0.61x | | 390 | 440 | 1.1x | 368 | 430 | 50 |
 
 ### S2b 总量 C=5万
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S2b 总量 C=5万 | 50000 | 200 | | 536 | 260 | 0.49x | | 1340 | 1088 | 0.8x | 1286 | 1010 | 250 |
 
 ### S2c 总量 C=20万
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S2c 总量 C=20万 | 200000 | 200 | | 756 | 370 | 0.49x | | 23347 | 12901 | 0.6x | 20394 | 10879 | 1000 |
 
 ### S3a 稀疏(6000 收件域)
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S3a 稀疏(6000 收件域) | 60000 | 6000 | | 601 | 307 | 0.51x | | 588 | 6726 | 11.4x | 275 | 6652 | 10 |
 
 ### S3b 稠密(200 收件域)
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S3b 稠密(200 收件域) | 60000 | 200 | | 662 | 358 | 0.54x | | 2006 | 1409 | 0.7x | 1634 | 1284 | 300 |
 
 ### S3c 单点热(1 收件域)
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S3c 单点热(1 收件域) | 60000 | 1 | | 636 | 261 | 0.41x | | 284300 | 169700 | 0.6x | 232200 | 133900 | 60000 |
 
 ### S4 无匹配收件人
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S4 无匹配收件人 | 60000 | 300 | | 624 | 250 | 0.40x | | 26 | 149 | 5.8x | 26 | 149 | 0 |
 
 ### S5 90% 远期消息
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S5 90% 远期消息 | 60000 | 200 | | 570 | 273 | 0.48x | | 326 | 588 | 1.8x | 306 | 548 | 30 |
 
 ### S6a fanout=1
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S6a fanout=1 | 60000 | 60000 | | 532 | 362 | 0.68x | | 125 | 95355 | 762.1x | 84 | 94530 | 1 |
 
 ### S6b fanout=5
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S6b fanout=5 | 60000 | 12000 | | 528 | 285 | 0.54x | | 183 | 12913 | 70.4x | 154 | 12653 | 5 |
 
 ### S6c fanout=20
-计时样本:append 5 轮、pull 5 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
+计时样本:append 5 轮、pull 5 轮(pull 预热 1 + 命中校验 1 轮不计时;append 无预热/校验轮,冷建即计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)
 | 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |
 |---|---:|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | S6c fanout=20 | 60000 | 3000 | | 599 | 247 | 0.41x | | 351 | 3819 | 10.9x | 268 | 3453 | 20 |

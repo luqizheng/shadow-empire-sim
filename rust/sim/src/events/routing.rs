@@ -15,12 +15,15 @@
 //!      不依赖 Dictionary 顺序。
 
 // 变更留痕(PERF-ROUTING-03-R1):主索引与副本键弃用手工位打包(u64),
-// 改为复合键 (i32, i32, MessageId) / (MessageId, i32)。旧打包有两处位宽缺陷:
+// 改为复合键 (i32, i32, MessageId) / (MessageId, i32)。旧打包有三类位宽缺陷:
 //   * 副本键 recipient 截到 u16 —— -1 与 65535、1 与 65537 互相碰撞,
 //     副本唯一性与投递台账在越界 recipient 下失效;
-//   * 主键 arrivesAt 截到 u16 —— ≥65536 回绕(65536→0),Pull 的到期过滤
-//     跨 65536 tick 失效;且 messageId 只进低 16 位,同桶排序退化为插入序,
-//     违反不变量 6(messageId asc)。
+//   * 主键 arrivesAt 截到 u16 —— 存储位宽不足,≥65536 回绕(65536→0),
+//     Pull 的到期过滤跨 65536 tick 失效(未到先达);
+//   * MessageId 只保留低位 —— 副本键截低 48 位、主键仅低 16 位:高位不同的
+//     两条 id 可能互相碰撞(同 seed、同 seq、同 recipient、tick 相差 65536 的
+//     new_id 低 48 位全同,第二条副本被误判"重复入队"直接丢失);主键还因
+//     messageId 位段过窄令同桶排序退化为插入序,违反不变量 6(messageId asc)。
 // 复合键下 Pull 走 BTreeMap 有界区间查询,只访问 (recipient, arrivesAt ≤ at)
 // 的记录,消除旧实现的全索引扫描。
 
