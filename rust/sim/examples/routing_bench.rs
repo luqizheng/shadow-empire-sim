@@ -9,8 +9,14 @@
 //! 口径:
 //!   * append —— 建满整个队列的耗时 → ns/副本、副本/秒;
 //!   * pull —— 交付轮(每个收件人一次 Pull)耗时 → ns/次、副本/次;
-//!   * 每场景预热 1 轮、测 REPS 轮,报中位数与最小值;
-//!   * 新旧实现同场景同输入(确定性 LCG 生成),仅实现不同。
+//!   * 每场景:预热 1 轮 + 命中校验 1 轮(均**不计时**),正式计时恰好 REPS 轮;
+//!     实际计时样本数随输出打印,中位数/最小值只取自这些样本;
+//!   * 测量顺序按轮次奇偶轮换:偶数轮 new → legacy,奇数轮 legacy → new
+//!     (append 与 pull 各自独立轮换)—— 消除固定顺序带来的暖机/缓存偏置;
+//!   * 新旧实现同场景同输入(确定性 LCG 生成),仅实现不同;
+//!   * fanout>0 的场景为**严格 fanout**:副本按 `to = i / fanout` 确定性分配,
+//!     每个收件人恰得 fanout 条副本(构造后断言校验,命中数也必须吻合);
+//!     fanout=0 的场景收件人均匀随机(未控制 fanout,均值 ≈ 副本数/收件域)。
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -135,6 +141,8 @@ struct Input {
     copies: Vec<(u64, i32, i32)>,
     /// pull 序列:(recipient, at)
     pulls: Vec<(i32, i32)>,
+    /// 严格 fanout(0 = 未控制,收件人均匀随机)。
+    fanout_hint: usize,
 }
 
 fn make_env(id: u64, to: i32, arrives_at: i32) -> Rc<MessageEnvelope> {
@@ -155,8 +163,11 @@ fn make_env(id: u64, to: i32, arrives_at: i32) -> Rc<MessageEnvelope> {
 }
 
 /// 生成一个场景的确定性输入。
-/// `recip_pool`:收件人域大小(稀疏/稠密控制);`future_ratio`:远期消息占比;
-/// `horizon`:远期消息的到达偏移;`pull_recip_pool`:pull 收件人域(含无匹配)。
+/// `recip_pool`:收件人域大小(稀疏/稠密控制);`fanout_hint` > 0 时为严格
+/// fanout(每收件人恰 `fanout_hint` 条副本,须有 `recip_pool * fanout_hint ==
+/// total_copies`);= 0 时收件人均匀随机(未控制 fanout)。
+/// `future_ratio`:远期消息占比;`horizon`:远期消息的到达偏移;
+/// `pull_recip_pool`:pull 收件人域(含无匹配)。
 fn gen_input(
     total_copies: usize,
     recip_pool: usize,
@@ -185,14 +196,42 @@ fn gen_input_ex(
     no_match_only: bool,
 ) -> Input {
     let mut rng = Lcg(0xBACC_5EED);
+    // fanout>0 = 严格 fanout(收件域×fanout 必须恰等于副本总量,断言于下);
+    // fanout=0 = 未控制 fanout,收件人均匀随机
+    let strict_fanout = fanout_hint > 0;
+    if strict_fanout {
+        assert_eq!(
+            recip_pool.checked_mul(fanout_hint),
+            Some(total_copies),
+            "严格 fanout 要求 收件域×fanout == 副本总量"
+        );
+    }
     let mut copies = Vec::with_capacity(total_copies);
     // id 唯一:高 48 位顺序号,低 16 位固定(不参与去重,只影响旧键桶内顺序)
     for i in 0..total_copies {
-        let to = (rng.next() % recip_pool as u64) as i32;
+        // 严格 fanout:按 `i / fanout` 分块确定性分配 —— 收件人 r 恰得
+        // fanout_hint 条副本(区间 [r*f, (r+1)*f))
+        let to = if strict_fanout {
+            (i / fanout_hint) as i32
+        } else {
+            (rng.next() % recip_pool as u64) as i32
+        };
         let future = rng.next() % 100 < future_ratio_pct;
         let arrives = if future { horizon } else { 10 };
         let id = ((i as u64) << 16) | 0x1234;
         copies.push((id, to, arrives));
+    }
+
+    // 构造后断言:严格 fanout 场景的每个收件人确实恰得 fanout_hint 条副本
+    if strict_fanout {
+        let mut per_recipient = vec![0usize; recip_pool];
+        for &(_, to, _) in &copies {
+            per_recipient[to as usize] += 1;
+        }
+        assert!(
+            per_recipient.iter().all(|&c| c == fanout_hint),
+            "严格 fanout 违约:实际每收件人副本数 ≠ {fanout_hint}"
+        );
     }
 
     let mut pulls = Vec::new();
@@ -207,8 +246,11 @@ fn gen_input_ex(
             pulls.push((recipient, 10));
         }
     }
-    let _ = fanout_hint;
-    Input { copies, pulls }
+    Input {
+        copies,
+        pulls,
+        fanout_hint,
+    }
 }
 
 fn load_new(input: &Input) -> NewQueue {
@@ -262,36 +304,64 @@ fn median(xs: &[u128]) -> u128 {
 }
 
 fn bench(label: &str, input: &Input) {
-    // ---- append 吞吐(队列冷建) ----
+    // ---- append 吞吐(队列冷建,计时恰好 REPS 轮,顺序按轮次奇偶轮换) ----
     let mut append_new = Vec::new();
     let mut append_legacy = Vec::new();
-    for _ in 0..REPS {
-        let t = Instant::now();
-        black_box(load_new(input));
-        append_new.push(t.elapsed().as_nanos());
-        let t = Instant::now();
-        black_box(load_legacy(input));
-        append_legacy.push(t.elapsed().as_nanos());
+    for rep in 0..REPS {
+        if rep % 2 == 0 {
+            let t = Instant::now();
+            black_box(load_new(input));
+            append_new.push(t.elapsed().as_nanos());
+            let t = Instant::now();
+            black_box(load_legacy(input));
+            append_legacy.push(t.elapsed().as_nanos());
+        } else {
+            let t = Instant::now();
+            black_box(load_legacy(input));
+            append_legacy.push(t.elapsed().as_nanos());
+            let t = Instant::now();
+            black_box(load_new(input));
+            append_new.push(t.elapsed().as_nanos());
+        }
     }
 
-    // ---- pull 时延(热队列,预热 1 轮) ----
+    // ---- pull 时延(热队列) ----
+    // 预热 1 轮 + 命中校验 1 轮,均不计时;校验轮顺序反转(legacy → new)。
     let (mut hot_new, mut hot_legacy) = (load_new(input), load_legacy(input));
     run_pull_round(&mut hot_new, input);
     run_pull_round(&mut hot_legacy, input);
-
-    let mut pull_new = Vec::new();
-    let mut pull_legacy = Vec::new();
-    let (n_pulls, hits) = run_pull_round(&mut hot_new, input);
     let (n_pulls_l, hits_l) = run_pull_round(&mut hot_legacy, input);
+    let (n_pulls, hits) = run_pull_round(&mut hot_new, input);
     assert_eq!(n_pulls, n_pulls_l);
     assert_eq!(hits, hits_l, "新旧命中数不一致 —— 基准输入损坏");
-    for _ in 1..REPS {
-        let t = Instant::now();
-        run_pull_round(&mut hot_new, input);
-        pull_new.push(t.elapsed().as_nanos());
-        let t = Instant::now();
-        run_pull_round(&mut hot_legacy, input);
-        pull_legacy.push(t.elapsed().as_nanos());
+    // 严格 fanout 场景:命中数必须逐次吻合场景定义
+    if input.fanout_hint > 0 {
+        assert_eq!(
+            hits,
+            n_pulls * input.fanout_hint,
+            "严格 fanout 违约:命中数 ≠ pull 次数 × fanout"
+        );
+    }
+
+    // 正式计时恰好 REPS 轮(与预热/校验轮独立),顺序按轮次奇偶轮换
+    let mut pull_new = Vec::new();
+    let mut pull_legacy = Vec::new();
+    for rep in 0..REPS {
+        if rep % 2 == 0 {
+            let t = Instant::now();
+            run_pull_round(&mut hot_new, input);
+            pull_new.push(t.elapsed().as_nanos());
+            let t = Instant::now();
+            run_pull_round(&mut hot_legacy, input);
+            pull_legacy.push(t.elapsed().as_nanos());
+        } else {
+            let t = Instant::now();
+            run_pull_round(&mut hot_legacy, input);
+            pull_legacy.push(t.elapsed().as_nanos());
+            let t = Instant::now();
+            run_pull_round(&mut hot_new, input);
+            pull_new.push(t.elapsed().as_nanos());
+        }
     }
 
     let copies = input.copies.len();
@@ -302,6 +372,11 @@ fn bench(label: &str, input: &Input) {
     let min_legacy = *pull_legacy.iter().min().unwrap();
 
     println!("### {label}");
+    println!(
+        "计时样本:append {} 轮、pull {} 轮(预热 1 + 命中校验 1 轮不计时);顺序按轮次奇偶轮换(偶数轮 new→legacy,奇数轮 legacy→new)",
+        append_new.len(),
+        pull_new.len()
+    );
     println!(
         "| 场景 | 副本数 | pull 次数/轮 | | append 新 ns/副本 | append 旧 ns/副本 | append 加速 | | pull 新 ns/次 (中位) | pull 旧 ns/次 (中位) | pull 加速 | pull 新 ns/次 (最小) | pull 旧 ns/次 (最小) | 命中/次 |"
     );
@@ -327,10 +402,12 @@ fn bench(label: &str, input: &Input) {
 fn main() {
     println!("# PERF-ROUTING-03-R1 路由性能对照");
     println!();
-    println!("环境:见 verify/routing-bench/results/env.txt;REPS={REPS};新旧同进程交错测量");
+    println!("环境:见 verify/routing-bench/results/env.txt;REPS={REPS}(正式计时轮数,预热/校验轮不计入);");
+    println!("新旧同进程测量,顺序按轮次奇偶轮换:偶数轮 new→legacy,奇数轮 legacy→new(append 与 pull 各自独立);");
+    println!("fanout>0 场景为严格 fanout(构造后断言 + 命中数断言),fanout=0 场景收件人均匀随机(未控制 fanout)");
     println!();
 
-    // S1 主体规模:收件人数扩容(fanout 恒 3 副本/人,交付全量轮询)
+    // S1 主体规模:收件人数扩容(严格 fanout=3:每主体恰 3 副本,交付全量轮询)
     for &n in &[100usize, 500, 2_000] {
         let label: &'static str = match n {
             100 => "S1a 主体 N=100",
@@ -376,7 +453,7 @@ fn main() {
         &gen_input(60_000, 200, 0, 90, 100_010, 200, 1),
     );
 
-    // S6 不同 fanout(总量恒 6 万:收件域随之收缩)
+    // S6 不同严格 fanout(总量恒 6 万:收件域随之收缩,每收件人恰 f 副本)
     for &f in &[1usize, 5, 20] {
         let label: &'static str = match f {
             1 => "S6a fanout=1",
