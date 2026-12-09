@@ -1,0 +1,16 @@
+[package]
+name = "rust-bench"
+version = "0.1.0"
+edition = "2021"
+description = "ShadowEmpire.Sim 引擎内核(Rust 主实现)的性能基准 —— 独立调用方程序,零第三方依赖,一行不改引擎生产逻辑"
+publish = false
+
+# 与 C# 侧 verify/ShadowEmpire.Sim.Bench 同约定:
+#   * 不加入任何工作区(rust/Cargo.toml 的 members 只有 sim)—— 引擎构建与
+#     测试完全不受本基准影响;
+#   * 零第三方依赖 —— 直接路径依赖引擎 crate,`cargo build` 时锁定同版 rustc。
+[dependencies]
+shadow-empire-sim = { path = "../../rust/sim" }
+
+# 使用 cargo 默认 Release 配置(opt-level=3、lto=false、codegen-units=16),
+# 不做 LTO / PGO 等额外调优 —— 与 C# 侧「裸 Release」对齐,读数可对比、可复现。
