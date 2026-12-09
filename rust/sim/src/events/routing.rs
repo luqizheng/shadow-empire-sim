@@ -14,6 +14,16 @@
 //!   6. 稳定排序:(recipientId asc, arrivesAt asc, messageId asc),
 //!      不依赖 Dictionary 顺序。
 
+// 变更留痕(PERF-ROUTING-03-R1):主索引与副本键弃用手工位打包(u64),
+// 改为复合键 (i32, i32, MessageId) / (MessageId, i32)。旧打包有两处位宽缺陷:
+//   * 副本键 recipient 截到 u16 —— -1 与 65535、1 与 65537 互相碰撞,
+//     副本唯一性与投递台账在越界 recipient 下失效;
+//   * 主键 arrivesAt 截到 u16 —— ≥65536 回绕(65536→0),Pull 的到期过滤
+//     跨 65536 tick 失效;且 messageId 只进低 16 位,同桶排序退化为插入序,
+//     违反不变量 6(messageId asc)。
+// 复合键下 Pull 走 BTreeMap 有界区间查询,只访问 (recipient, arrivesAt ≤ at)
+// 的记录,消除旧实现的全索引扫描。
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -51,16 +61,19 @@ pub trait RoutePlanner {
 /// 它不是什么:不是消息的唯一存储 —— 消息本体在 SimWorld 的
 /// MessageIssuedFact 里。这里只是加速"某主体在 tick T 收到什么"的查询。
 pub struct InFlightQueue {
-    // 主索引:按 (recipientId, arrivesAt, messageId 低 16) 复合键排序 —— 稳定、可预测
-    by_recipient: BTreeMap<u64, Vec<Rc<MessageEnvelope>>>,
+    // 主索引:按 (recipientId, arrivesAt, messageId) 复合键排序 —— 稳定、可预测。
+    // 键天然唯一:同 (MessageId, RecipientId) 的副本在 append 已被拒(键的
+    // 第 1、3 分量与之等价)。BTreeMap 的有序性让 Pull 走区间查询而非全扫描。
+    by_recipient: BTreeMap<(i32, i32, MessageId), Rc<MessageEnvelope>>,
     // (msgId,to) → envelope。变更留痕(C# 原文):原按 MessageId 去重 →
     // 一条消息投给 N 个收件人时第 2 个就被判重复。正确语义是
     // **(MessageId, RecipientId) 唯一** —— 一条消息对每个收件人各有一份副本。
-    by_copies: HashMap<u64, Rc<MessageEnvelope>>,
+    // PERF-ROUTING-03-R1:键改为 (MessageId, i32) 元组,不再手工位打包。
+    by_copies: HashMap<(MessageId, i32), Rc<MessageEnvelope>>,
     by_message: HashMap<u64, Vec<Rc<MessageEnvelope>>>,
     // 投递台账 —— 键 = (msgId, recipient)。**只在内存**:投递是过程不是
     // 事实,不进 append-only 世界史(与管道 A 的 deliveredKeys 同构)。
-    delivered_copies: HashSet<u64>,
+    delivered_copies: HashSet<(MessageId, i32)>,
     world: SharedSimWorld,
 }
 
@@ -84,13 +97,12 @@ impl InFlightQueue {
     /// 这份副本是否已投递给该收件人(审计 / 复现用)。
     #[must_use]
     pub fn is_copy_delivered(&self, id: MessageId, recipient: i32) -> bool {
-        self.delivered_copies
-            .contains(&make_copy_key(id, recipient))
+        self.delivered_copies.contains(&(id, recipient))
     }
 
     /// 投递台账的快照(供复现 / 对账)。
     #[must_use]
-    pub fn get_delivered_copy_keys(&self) -> HashSet<u64> {
+    pub fn get_delivered_copy_keys(&self) -> HashSet<(MessageId, i32)> {
         self.delivered_copies.clone()
     }
 
@@ -100,8 +112,7 @@ impl InFlightQueue {
     /// 建一份独立信封,但它们**共用同一个 MessageId**。只按 MessageId 记账的话,
     /// 一条消息只有 id 最小的收件人拿得到,其余收件人永远收不到。
     pub fn record_delivered(&mut self, envelope: &MessageEnvelope) {
-        self.delivered_copies
-            .insert(make_copy_key(envelope.id, envelope.to));
+        self.delivered_copies.insert((envelope.id, envelope.to));
     }
 
     /// 在途副本总数(一条消息投给 N 人 = N 份)。
@@ -121,25 +132,31 @@ impl InFlightQueue {
     /// # Errors
     /// 同一消息投给同一收件人两次(`SimError::Configuration`)。
     pub fn append(&mut self, envelope: Rc<MessageEnvelope>) -> Result<(), SimError> {
-        // 去重键 = (MessageId, RecipientId) 的组合
-        let copy_key = make_copy_key(envelope.id, envelope.to);
-        if self.by_copies.contains_key(&copy_key) {
-            return Err(SimError::Configuration(format!(
-                "Duplicate message copy in InFlightQueue: {} -> agent {}",
-                envelope.id, envelope.to
-            )));
+        // 去重键 = (MessageId, RecipientId) —— 元组键,无位打包、无截断碰撞。
+        // entry API:一次哈希查找同时完成"查重 + 插入"(PERF-ROUTING-03-R1)。
+        // 已取消的消息仍入队(世界史上它"发出过"),但 Pull 时会被过滤。
+        let copy_key = (envelope.id, envelope.to);
+        match self.by_copies.entry(copy_key) {
+            std::collections::hash_map::Entry::Occupied(_) => {
+                return Err(SimError::Configuration(format!(
+                    "Duplicate message copy in InFlightQueue: {} -> agent {}",
+                    envelope.id, envelope.to
+                )));
+            }
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(Rc::clone(&envelope));
+            }
         }
-
-        // 已取消的消息仍入队(世界史上它"发出过"),但 Pull 时会被过滤
-        self.by_copies.insert(copy_key, Rc::clone(&envelope));
 
         self.by_message
             .entry(envelope.id.value)
             .or_default()
             .push(Rc::clone(&envelope));
 
-        let key = make_key(envelope.to, envelope.arrives_at, envelope.id);
-        self.by_recipient.entry(key).or_default().push(envelope);
+        // 主索引:键 (to, arrives_at, id) 与去重键等价唯一 → insert 必为新条目
+        let key = (envelope.to, envelope.arrives_at, envelope.id);
+        let replaced = self.by_recipient.insert(key, envelope);
+        debug_assert!(replaced.is_none(), "by_recipient key must be unique");
         Ok(())
     }
 
@@ -153,32 +170,23 @@ impl InFlightQueue {
     pub fn pull(&self, recipient: i32, at: i32) -> Vec<Rc<MessageEnvelope>> {
         let mut result = Vec::new();
 
-        // 变更留痕(C# 原文):原实现用 lo/hi 双界 + break,但 key 的高位是
-        // recipient —— 一旦某个 recipient 的 key 超过 hi,break 会终止整个
-        // 字典的扫描,后面其他 recipient 的消息全部丢失。正确做法:逐条比较
-        // recipient 段。数据量小(每 tick 数千条),线性扫描可接受,语义绝对正确。
+        // 变更留痕(PERF-ROUTING-03-R1):旧实现逐条全扫 by_recipient(更早的
+        // 版本用 lo/hi 双界 + break,高位是 recipient,一旦某 recipient 的 key
+        // 超过 hi,break 便终止整个扫描,后面其他 recipient 的消息全部丢失 ——
+        // 当时为修正确性退成了 O(N) 全扫)。现在键为 (recipient, arrivesAt,
+        // messageId) 元组,recipient 居首,有界区间查询天然安全:
+        // 只访问指定 recipient 且 arrivesAt ≤ at 的记录,O(log N + 命中数)。
+        let lower = (recipient, i32::MIN, MessageId { value: 0 });
+        let upper = (recipient, at, MessageId { value: u64::MAX });
         let cancelled = self.world.borrow().cancelled_snapshot();
-        for (key, list) in &self.by_recipient {
-            let key_recipient = ((key >> 32) as u32) as i32;
-            if key_recipient != recipient {
-                continue; // 不是这个收件人
+        for (_key, env) in self.by_recipient.range(lower..=upper) {
+            if cancelled.contains(&env.id.value) {
+                continue; // 撤回/拦截 → 不投递
             }
-            let key_arrives = ((key >> 16) & 0xFFFF) as i32;
-            if key_arrives > at {
-                continue; // 还没到
+            if self.delivered_copies.contains(&(env.id, env.to)) {
+                continue; // 已投过 → 不重投
             }
-            for env in list {
-                if cancelled.contains(&env.id.value) {
-                    continue; // 撤回/拦截 → 不投递
-                }
-                if self
-                    .delivered_copies
-                    .contains(&make_copy_key(env.id, env.to))
-                {
-                    continue; // 已投过 → 不重投
-                }
-                result.push(Rc::clone(env));
-            }
+            result.push(Rc::clone(env));
         }
 
         result
@@ -223,20 +231,4 @@ impl RoutePlanner for InFlightQueue {
     fn pull_for(&self, recipient: i32, at: i32, _view: &WorldView) -> Vec<Rc<MessageEnvelope>> {
         self.pull(recipient, at)
     }
-}
-
-// key = recipient(32) | arrivesAt(16) | messageIdLow16(16) —— 便于区间扫描
-fn make_key(recipient: i32, arrives_at: i32, id: MessageId) -> u64 {
-    make_key_prefix(recipient, arrives_at) | (id.value & 0xFFFF)
-}
-
-// 去重键 = messageId(48) | recipient(16) —— 一条消息对每个收件人各一份
-fn make_copy_key(id: MessageId, recipient: i32) -> u64 {
-    (id.value & 0xFFFF_FFFF_FFFF) | ((recipient as u16 as u64) << 48)
-}
-
-fn make_key_prefix(recipient: i32, arrives_at: i32) -> u64 {
-    // 变更留痕(C# 原文):原式漏了 <<16,arrivesAt 落在第 0-15 位,
-    // 与 messageId 低 16 位段重叠 → 两者互相污染,Pull 的 arrivesAt 过滤失效。
-    ((recipient as u32 as u64) << 32) | ((arrives_at as u16 as u64) << 16)
 }

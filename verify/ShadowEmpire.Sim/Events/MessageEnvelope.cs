@@ -76,7 +76,10 @@ namespace ShadowEmpire.Sim
     }
 
     /// <summary>消息 id(64 位,确定性派生)。</summary>
-    public readonly struct MessageId : IEquatable<MessageId>
+    // PERF-ROUTING-03-R1:实现 IComparable —— InFlightQueue 主索引的复合键
+    // (recipient, arrivesAt, MessageId) 需按整条 id 排序(Rust 侧 MessageId
+    // 已派生 Ord,两侧对齐)。
+    public readonly struct MessageId : IEquatable<MessageId>, IComparable<MessageId>
     {
         public readonly ulong Value;
 
@@ -123,6 +126,7 @@ namespace ShadowEmpire.Sim
         public bool Equals(MessageId other) => Value == other.Value;
         public override bool Equals(object obj) => obj is MessageId other && Equals(other);
         public override int GetHashCode() => Value.GetHashCode();
+        public int CompareTo(MessageId other) => Value.CompareTo(other.Value);
         public static bool operator ==(MessageId a, MessageId b) => a.Value == b.Value;
         public static bool operator !=(MessageId a, MessageId b) => a.Value != b.Value;
 
