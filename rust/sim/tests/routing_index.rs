@@ -493,13 +493,79 @@ fn negative_arrives_at_is_supported() {
     assert_eq!(projection(&q.pull(6, 0)), vec![(0x0900_0001, 6), (0x0900_0002, 6)]);
 }
 
+/// MessageId 高位截断碰撞(≥48 位)—— 旧副本键/主键只保留 id 低 48/16 位,
+/// 同 seed、同 seq、同 recipient、tick 相差 65536 的两条消息在旧键下完全塌缩。
+/// `MessageId::new_id` 布局:高 32 位 = tick、中 16 位 = seq、低 16 位 = seed 前缀,
+/// tick=0 与 tick=65_536 恰好只差第 48 位起的 tick 段 —— 确定性构造,非随机覆盖。
+#[test]
+fn message_id_high_bits_truncation_collision_is_fixed() {
+    // 同 seed 同 seq,tick 相差 65_536 → 完整 id 不同,但低 48 位全同
+    let first = MessageId::new_id(42, 0, 7).unwrap();
+    let second = MessageId::new_id(42, 65_536, 7).unwrap();
+    assert_ne!(first, second, "完整 MessageId 必须可区分两条消息");
+    assert_eq!(first.value & 0xFFFF_FFFF_FFFF, second.value & 0xFFFF_FFFF_FFFF,
+        "构造前提:两条 id 的低 48 位(旧副本键的键域)完全相同");
+    assert_eq!(first.value & 0xFFFF, second.value & 0xFFFF,
+        "构造前提:低 16 位(旧主键的 id 段)也相同");
+
+    // 旧算法证明:副本键与主键双双碰撞
+    let recipient = 9;
+    assert_eq!(
+        LegacyPackedQueue::make_copy_key(first, recipient),
+        LegacyPackedQueue::make_copy_key(second, recipient),
+        "旧副本键(48 位掩码)应在此暴露高位截断碰撞"
+    );
+    assert_eq!(
+        LegacyPackedQueue::make_key(recipient, 10, first),
+        LegacyPackedQueue::make_key(recipient, 10, second),
+        "旧主键(低 16 位 id 段)应在此暴露同桶塌缩"
+    );
+    // 旧实现后果:第二条副本被判"重复入队"直接拒收 —— 消息丢失
+    let mut legacy = LegacyPackedQueue::new();
+    legacy.append(env(first.value, recipient, 10)).unwrap();
+    assert!(
+        legacy.append(env(second.value, recipient, 10)).is_err(),
+        "旧实现应在此暴露高位截断误判重复"
+    );
+    assert_eq!(legacy.count(), 1, "旧实现只存下了第一条消息");
+
+    // 新实现:两条消息同时保存、分别可见、按 (arrivesAt, messageId) 稳定排序
+    let (_world, mut q) = queue();
+    q.append(env(first.value, recipient, 10)).unwrap();
+    q.append(env(second.value, recipient, 65_546)).unwrap();
+    assert_eq!(q.count(), 2, "新实现必须同时保存两条消息");
+    assert_eq!(q.distinct_message_count(), 2);
+    assert_eq!(q.pull(recipient, 65_545).len(), 1, "未到期的不应可见");
+    assert_eq!(
+        projection(&q.pull(recipient, 65_546)),
+        vec![(first.value, recipient), (second.value, recipient)],
+        "新实现必须把两条消息各自投出"
+    );
+
+    // 投递台账不串号:记一条不影响另一条,快照里是两个独立键
+    q.record_delivered(&env(first.value, recipient, 10));
+    assert!(q.is_copy_delivered(first, recipient));
+    assert!(!q.is_copy_delivered(second, recipient), "台账不得把两条消息误判为同一副本");
+    assert_eq!(
+        projection(&q.pull(recipient, 65_546)),
+        vec![(second.value, recipient)],
+        "已投递的第一条被过滤,第二条仍可投"
+    );
+    q.record_delivered(&env(second.value, recipient, 65_546));
+    let keys = q.get_delivered_copy_keys();
+    assert_eq!(keys.len(), 2, "台账必须区分两条消息");
+    assert!(keys.contains(&(first, recipient)));
+    assert!(keys.contains(&(second, recipient)));
+    assert_eq!(q.pull(recipient, 65_546).len(), 0);
+}
+
 // ============================================================================
 // 差分测试
 // ============================================================================
 
 /// 随机差分:新实现 vs 朴素参考 —— 结果集合与顺序全等。
 /// 域刻意覆盖旧键的全部碰撞/回绕点(负 recipient、>u16 recipient、
-/// >u16 arrivesAt、同低 16 位的完整 MessageId)。
+/// >u16 arrivesAt、同低 16 位的完整 MessageId、低 48 位全同的高位截断 id)。
 #[test]
 fn differential_randomized_against_naive_reference() {
     let (world, mut q) = queue();
@@ -514,11 +580,13 @@ fn differential_randomized_against_naive_reference() {
     for _ in 0..2_000 {
         let op = rng.next() % 100;
         if op < 50 {
-            // 追加:偶发低 16 位碰撞 + 偶发重复 (id, to)
+            // 追加:偶发低 16 位碰撞 + 偶发重复 (id, to) + 确定性高位截断域
+            // (每 5 条置起第 48 位,构造低 48 位全同的高位碰撞对 —— 钉死旧键缺陷域)
             let to = rng.pick(&recipients);
             let arrives = rng.pick(&arrivals);
             let low = if rng.next().is_multiple_of(4) { 0x0042 } else { next_id & 0xFFFF };
-            let id = (next_id & 0xFFFF_FFFF_FFFF_0000) | low;
+            let high = if next_id.is_multiple_of(5) { 0x0001_0000_0000_0000 } else { 0 };
+            let id = ((next_id & 0xFFFF_FFFF_FFFF_0000) | low) | high;
             next_id += 1;
             let e = env(id, to, arrives);
             let accepted_new = q.append(Rc::clone(&e)).is_ok();
