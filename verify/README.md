@@ -17,7 +17,8 @@
 | `ShadowEmpire.WarCore/` | 界河 C#(栈二活体)—— **已冻结**,仅作气候跨语言 golden 的生成器 |
 | `ShadowEmpire.Demo.WarMap/` | 界河控制台 demo —— **数据推演**入口:`--verify` 同种子双跑对拍、`--climate` 气候推演与时间线输出 |
 | `ShadowEmpire.Demo.CoalHill/` | 煤山那一夜(栈一活体调用方,推演用) |
-| `ShadowEmpire.Sim.Bench/` | 引擎基准(结果见 `RESULTS.md`) |
+| `ShadowEmpire.Sim.Bench/` | 引擎基准 · **C# 镜像侧**(结果见 `RESULTS.md`) |
+| `rust-bench/` | 引擎基准 · **Rust 主实现侧**(独立 Cargo 包,不进 `rust/` 工作区;结果见 `RESULTS.md`)—— 引擎语义主实现的实测以本件为准,C# 读数仅作跨语言对照 |
 
 ## 数据推演与数据测试(全在仓库根执行)
 

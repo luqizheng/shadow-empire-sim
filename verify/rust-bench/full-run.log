@@ -1,0 +1,188 @@
+rust-bench · ShadowEmpire.Sim 引擎内核(Rust 主实现)性能基线
+  os_family=windows
+  os=windows
+  arch=x86_64
+  windows_version=Microsoft Windows [�汾 10.0.26300.9974]
+  rustc=rustc 1.100.0 (0ef1bc386 2026-11-09)
+  cargo=cargo 1.100.0 (3acc79c0c 2026-11-05)
+  available_parallelism=32
+  cpu=AMD Ryzen 9 9950X 16-Core Processor
+  logical_processors_ps=32
+  total_ram_gb=31.1
+  build_profile=release(cargo 默认:opt-level=3,lto=false,codegen-units=16)
+  allocator=CountingAlloc(包装 std::alloc::System,原子计数,含全进程开销)
+  world_seed=20260927
+  warmup=每规模 40 tick(丢弃)+ 路由预热 N=200 k=4 × 20 tick(丢弃)
+  repetitions=每配置测量 1 次;整套套件独立复跑验证稳定性;确定性用同种子双跑逐位校验
+  groups={"a", "b", "c", "d", "g"}
+
+[warmup] 缓存 + 分配器预热(丢弃,不入任何读数)
+  warm N=50 ok  build+run 2 ms (ms/tick=0.0571)
+  warm N=200 ok  build+run 9 ms (ms/tick=0.2261)
+  warm N=500 ok  build+run 23 ms (ms/tick=0.5564)
+  warm N=1000 ok  build+run 45 ms (ms/tick=1.0969)
+  warm N=2000 ok  build+run 95 ms (ms/tick=2.2980)
+  warm router N=200 k=4 ok  28 ms
+  warmup 用时 236 ms
+
+=== EXPERIMENT A · 主表:纯动作负载,每主体每 tick 1 个动作,零消息 ===
+  栈二:SimWorld / EventRouter / InFlightQueue / ActionSubmitter / ImpactPipeline / SimLoop(6 阶段)
+  动作注入:经 AiDriver(SimLoop 阶段③)—— 生产路径;无 LLM,无战略层
+  agents   ticks     wall(ms)      ms/tick     act/s        facts facts/tick   live(MB)  alloc(MB)    p50ms    p95ms
+      50     200         20.2       0.1010    494905        20000        100        3.5       12.6   0.0986   0.1553
+         -> resolverCalls=10000 facts/call=2.00 driverCalls=10000 max=0.2923 ms
+         -> 阶段 ms: routing=0.2 observe=0.0 perception=13.0 tactical=0.7 impact=6.2 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+      50    1000        356.2       0.3562    140376       100000        100       15.7       61.6   0.3560   0.6357
+         -> resolverCalls=50000 facts/call=2.00 driverCalls=50000 max=1.3490 ms
+         -> 阶段 ms: routing=1.3 observe=0.0 perception=315.3 tactical=4.1 impact=34.9 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99           0.091        0.089        0.128        0.208          2.0    100
+     100-199          0.147        0.134        0.219        0.604          3.6    100
+     200-299          0.193        0.190        0.224        0.563          5.1    100
+     300-399          0.277        0.253        0.381        0.424          6.8    100
+     400-499          0.316        0.315        0.353        0.390          8.0    100
+     500-599          0.387        0.374        0.431        1.349          9.8    100
+     600-699          0.436        0.434        0.480        0.587         12.0    100
+     700-799          0.494        0.492        0.528        0.552         13.3    100
+     800-899          0.559        0.554        0.605        0.665         14.5    100
+     900-999          0.658        0.629        0.799        0.871         15.7    100
+     200     200         83.0       0.4150    481970        80000        400       13.3       53.6   0.4085   0.6345
+         -> resolverCalls=40000 facts/call=2.00 driverCalls=40000 max=1.1930 ms
+         -> 阶段 ms: routing=0.8 observe=0.0 perception=52.7 tactical=3.1 impact=26.1 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+     200    1000       2607.8       2.6078     76693       400000        400       61.9      262.0   1.8532   6.2922
+         -> resolverCalls=200000 facts/call=2.00 driverCalls=200000 max=14.6061 ms
+         -> 阶段 ms: routing=4.2 observe=0.0 perception=2393.4 tactical=19.6 impact=188.7 decay=0.1
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99           0.273        0.265        0.386        0.645          6.9    100
+     100-199          0.531        0.524        0.648        1.214         13.3    100
+     200-299          0.790        0.769        0.906        2.392         19.4    100
+     300-399          1.095        1.040        1.361        2.085         26.3    100
+     400-499          1.578        1.547        2.005        2.926         31.2    100
+     500-599          2.172        2.010        2.890        5.581         38.3    100
+     600-699          3.109        2.899        4.446       10.110         47.2    100
+     700-799          4.013        3.901        5.836        7.032         52.1    100
+     800-899          5.430        4.806       10.384       13.438         57.0    100
+     900-999          7.073        6.099       14.382       14.606         61.9    100
+     500     200        228.1       1.1407    438319       200000       1000       31.2      119.9   0.9978   1.9708
+         -> resolverCalls=100000 facts/call=2.00 driverCalls=100000 max=2.7819 ms
+         -> 阶段 ms: routing=2.1 observe=0.0 perception=147.6 tactical=7.9 impact=69.8 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+     500    1000       9830.9       9.8309     50860      1000000       1000      157.0      605.0   9.5797  19.3538
+         -> resolverCalls=500000 facts/call=2.00 driverCalls=500000 max=39.3136 ms
+         -> 阶段 ms: routing=11.4 observe=0.1 perception=9181.0 tactical=64.7 impact=569.2 decay=0.1
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99           0.693        0.682        0.955        1.430         15.9    100
+     100-199          1.635        1.511        2.578        4.178         31.3    100
+     200-299          3.261        3.178        4.661        7.297         49.8    100
+     300-399          6.038        6.050        8.067       11.532         62.1    100
+     400-499          8.741        8.478       10.914       18.244         78.8    100
+     500-599         11.359       10.837       15.958       23.369         99.1    100
+     600-699         13.287       12.833       17.071       18.509        111.3    100
+     700-799         15.876       14.787       26.438       29.549        123.6    100
+     800-899         17.574       16.776       22.596       34.333        135.8    100
+     900-999         19.802       18.657       27.706       39.314        157.1    100
+    1000     200        692.4       3.4620    288853       400000       2000       62.1      240.4   2.6586   7.2999
+         -> resolverCalls=200000 facts/call=2.00 driverCalls=200000 max=10.1793 ms
+         -> 阶段 ms: routing=4.3 observe=0.0 perception=501.7 tactical=19.5 impact=165.4 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+    1000    1000      20683.6      20.6836     48347      2000000       2000      313.7     1213.2  20.8882  38.3742
+         -> resolverCalls=1000000 facts/call=2.00 driverCalls=1000000 max=70.8995 ms
+         -> 阶段 ms: routing=23.1 observe=0.1 perception=19342.7 tactical=153.5 impact=1155.4 decay=0.2
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99           1.509        1.376        2.487        3.122         31.5    100
+     100-199          5.275        5.188        7.310        9.495         62.3    100
+     200-299         11.460       10.870       17.222       19.194         99.3    100
+     300-399         14.329       14.365       17.064       20.622        123.8    100
+     400-499         19.274       18.676       24.048       39.693        157.3    100
+     500-599         23.349       22.443       27.555       42.146        197.8    100
+     600-699         27.820       25.825       47.613       55.700        222.3    100
+     700-799         30.590       29.612       34.338       58.026        246.8    100
+     800-899         35.411       33.859       44.250       70.900        271.3    100
+     900-999         37.738       37.110       41.152       59.282        313.8    100
+    2000     200       1949.7       9.7486    205157       800000       4000      123.9      481.5   9.1241  20.0942
+         -> resolverCalls=400000 facts/call=2.00 driverCalls=400000 max=26.7114 ms
+         -> 阶段 ms: routing=9.3 observe=0.0 perception=1510.1 tactical=46.9 impact=380.4 decay=0.0
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+    2000    1000      42661.9      42.6619     46880      4000000       4000      627.1     2429.4  41.1250  77.5507
+         -> resolverCalls=2000000 facts/call=2.00 driverCalls=2000000 max=148.6433 ms
+         -> 阶段 ms: routing=59.6 observe=0.1 perception=39895.0 tactical=306.9 impact=2383.2 decay=0.2
+         -> WorldView 探针: RelationCount=0 历史可投影事实=0 => 投影 恒空
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99           4.239        3.299        8.026        9.027         62.7    100
+     100-199         13.378       13.190       16.967       26.361        124.2    100
+     200-299         21.401       21.276       24.706       31.157        198.2    100
+     300-399         29.505       29.689       33.812       48.152        247.2    100
+     400-499         38.805       37.477       44.449       69.886        314.3    100
+     500-599         46.354       43.881       57.644       95.411        395.3    100
+     600-699         53.316       52.289       61.049       89.432        444.3    100
+     700-799         73.520       58.583      138.096      148.643        493.3    100
+     800-899         69.359       67.394       83.880      140.956        542.3    100
+     900-999         76.579       74.464       87.004      133.573        627.3    100
+
+  伸缩形状(ms/tick = c·N^p,逐段经验指数,200 tick 窗口):
+    50 -> 200 :  p = 1.019
+    200 -> 500 :  p = 1.104
+    500 -> 1000 :  p = 1.602
+    1000 -> 2000 :  p = 1.494
+  线性拟合 ms/tick = a + b·N:a = -0.7968 ms,b = 0.005027 ms/主体
+
+=== EXPERIMENT B · 消息伸缩:每主体每 tick 1 条消息(fanout=1,延迟 0~1) ===
+  agents   ticks    msg ms/tick   base ms/tick           倍数   routing ms     copies  delivered
+      50      25          0.132          0.055          2.4          0.9       1250       1200
+         -> 消息组阶段 ms: routing=0.9 observe=1.1 perception=0.3 tactical=0.1 impact=0.9 decay=0.0
+     200      25          0.915          0.198          4.6         12.5       5000       4800
+         -> 消息组阶段 ms: routing=12.5 observe=4.6 perception=1.2 tactical=0.5 impact=3.9 decay=0.0
+     500      25          3.769          0.518          7.3         71.0      12500      12000
+         -> 消息组阶段 ms: routing=71.0 observe=11.2 perception=2.3 tactical=1.1 impact=8.3 decay=0.0
+    1000      25         14.227          0.949         15.0        303.6      25000      24000
+         -> 消息组阶段 ms: routing=303.6 observe=25.7 perception=5.0 tactical=2.3 impact=18.3 decay=0.0
+    2000      25         63.601          1.728         36.8       1457.8      50000      48000
+         -> 消息组阶段 ms: routing=1457.8 observe=71.5 perception=12.6 tactical=5.9 impact=40.2 decay=0.0
+
+=== EXPERIMENT C · 路由代价:fanout / 每主体消息数 / 到期积压 ===
+  C1 fanout 扫描(N=500,k=1,25 tick):
+    fanout= 1  ms/tick=    3.739  routing=     72.1 ms  keys=   9506  copies=  12500  delivered=  12000
+    fanout= 4  ms/tick=    6.280  routing=    111.6 ms  keys=  12884  copies=  50000  delivered=  48000
+    fanout= 8  ms/tick=   11.412  routing=    184.5 ms  keys=  12997  copies= 100000  delivered=  96000
+  C2 每主体每 tick 消息数 k 扫描(fanout=1,10 tick):
+    N=  500 k= 1  ms/tick=    1.722  routing=      9.6 ms  keys=   3888  copies=    5000  delivered=    4500
+    N=  500 k= 4  ms/tick=    3.491  routing=     16.5 ms  keys=   5414  copies=   20000  delivered=   18000
+    N=  500 k=16  ms/tick=    9.531  routing=     28.6 ms  keys=   5500  copies=   80000  delivered=   72000
+    N= 2000 k= 1  ms/tick=   24.911  routing=    205.2 ms  keys=  15471  copies=   20000  delivered=   18000
+    N= 2000 k= 4  ms/tick=   36.357  routing=    276.3 ms  keys=  21684  copies=   80000  delivered=   72000
+    N= 2000 k=16  ms/tick=   72.807  routing=    397.7 ms  keys=  22000  copies=  320000  delivered=  288000
+  C3 到期积压(N=1000,k=1,fanout=1,50 tick):
+    delay=0    ms/tick=   39.604  routing=   1814.5 ms  keys=  50000  copies=   50000  delivered=   49000
+    delay=600  ms/tick=   37.752  routing=   1742.2 ms  keys=  50000  copies=   50000  delivered=       0
+
+=== EXPERIMENT D · 确定性:同种子重复运行,世界终态校验和逐位一致 ===
+  pure-action-N200-T100: checksum1=0DEF46EC54C4109C checksum2=0DEF46EC54C4109C counters_equal=true => PASS
+    run1: agents=200 tick=100 facts=40000 resolverCalls=20000 inFlight=0 delivered=0 driverCalls=20000 perceptions=0
+    run2: agents=200 tick=100 facts=40000 resolverCalls=20000 inFlight=0 delivered=0 driverCalls=20000 perceptions=0
+  msg-N100-k1-f2-T20: checksum1=E5588D70A1D8193F checksum2=E5588D70A1D8193F counters_equal=true => PASS
+    run1: agents=100 tick=20 facts=8000 resolverCalls=2000 inFlight=4000 delivered=3800 driverCalls=2000 perceptions=3800
+    run2: agents=100 tick=20 facts=8000 resolverCalls=2000 inFlight=4000 delivered=3800 driverCalls=2000 perceptions=3800
+
+=== EXPERIMENT G · 探索:N=10000 主体(纯动作负载) ===
+  N=10000 T=200: ms/tick=55.0025 facts=4000000 live=630.2 MB bytes/fact=165.2
+  投影 T=1000: 期望事实 20000000 条,live ≈ 3151.0 MB(守卫 24576 MB)
+  N=10000 T=1000: wall=211.7 s ms/tick=210.0025 facts=20000000 live=3885.2 MB
+       tick 区间      mean ms       p50 ms       p95 ms       max ms      live MB      n
+       0-99          34.334       36.328       55.792       75.031        948.4    100
+     100-199         77.001       74.252      101.206      158.750       1261.5    100
+     200-299        115.405      113.929      141.758      197.651       1570.6    100
+     300-399        149.022      145.918      165.638      289.829       1887.7    100
+     400-499        185.956      184.670      203.098      264.945       2260.8    100
+     500-599        224.543      224.050      262.555      304.262       2505.9    100
+     600-699        262.604      259.626      315.319      355.490       2751.0    100
+     700-799        311.928      307.078      363.910      475.390       3140.1    100
+     800-899        348.049      339.436      384.536      581.125       3641.2    100
+     900-999        390.092      382.508      467.427      503.704       3886.3    100
+
+全部完成,总用时 317.6 s。原始数据见 results/。
