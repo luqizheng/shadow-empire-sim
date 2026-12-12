@@ -56,13 +56,22 @@ public class OrganizerTests
         cfg.Organizer.EmergenceEnabled = false;
         var runner = TestEnv.MakeRunner(cfg);
 
-        TestEnv.RunWithConservation(runner, 12);
+        bool sawFoodIntent = false;
+        for (int day = 0; day < 12; day++)
+        {
+            runner.RunTick();
+            var dailyIntents = runner.State.Intents;
+            sawFoodIntent |= dailyIntents.ObjectivePool(dailyIntents.PetitionChoosers, CaObjectiveType.FoodRelief)
+                             + dailyIntents.ObjectivePool(dailyIntents.CollectiveChoosers, CaObjectiveType.FoodRelief) > 0;
+            TestEnv.AssertFullConservation(runner.State);
+        }
 
         var state = runner.State;
         Assert.Empty(state.Organizers);
         Assert.Empty(state.Cas); // 有共同意向、无组织者 → 不成 CA
         // 且确实存在过请愿/集体行动意向（前提成立）
-        Assert.True(state.Intents.ObjectivePool(state.Intents.PetitionChoosers, CaObjectiveType.FoodRelief) >= 0);
+        Assert.True(sawFoodIntent,
+            "测试前提必须成立：12 天过程中至少有一天确实出现粮食救济目标的请愿或集体行动意向");
         Assert.Contains(state.Cohorts, c => c.SeekHelpStreak > 0 || c.Frustration > 0);
     }
 

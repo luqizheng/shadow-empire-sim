@@ -354,8 +354,9 @@ public static class CaPhase
         return state.Organizers
             .Where(o => o.Available && o.LeadingCaId is null && o.Motivation > cfg.MotivationFloor)
             .Where(o => o.CoordinationCapability >= cfg.CapabilityMinToLead)
-            .Where(o => objective != CaObjectiveType.FoodRelief || o.GranaryKnown
-                        || informedWilling.Count > 0) // 组织者可从参与子组获知消息
+            // 组织者必须自己掌握目标所需信息。参与子组知情不能自动转移给组织者；
+            // 本实验尚未实现组织者与参与子组之间的消息传递，因此不在此处隐式推定已获知。
+            .Where(o => objective != CaObjectiveType.FoodRelief || o.GranaryKnown)
             .OrderByDescending(o => o.CoordinationCapability)
             .ThenBy(o => o.OrganizerId, StringComparer.Ordinal)
             .FirstOrDefault();
