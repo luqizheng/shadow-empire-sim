@@ -50,29 +50,54 @@ public class OrganizerTests
     [Fact]
     public void T10_Shared_Intent_Without_Organizer_Forms_No_CA()
     {
-        // 关闭组织者涌现 + 无初始组织者：即使几十人围绕同一目标选择请愿，也不得形成 CA
+        // 确定性机制测试：直接构造跨两个来源子组的共同意向，
+        // 隔离“意向是否自然出现”与“无组织者能否形成 CA”两个问题。
         var cfg = TestEnv.PoorOnlyVillage(TestEnv.LoadShippedConfig());
-        cfg.Info.PropagationBasePerTick = 0.6;
         cfg.Organizer.EmergenceEnabled = false;
         var runner = TestEnv.MakeRunner(cfg);
-
-        bool sawFoodIntent = false;
-        for (int day = 0; day < 12; day++)
-        {
-            runner.RunTick();
-            var dailyIntents = runner.State.Intents;
-            sawFoodIntent |= dailyIntents.ObjectivePool(dailyIntents.PetitionChoosers, CaObjectiveType.FoodRelief)
-                             + dailyIntents.ObjectivePool(dailyIntents.CollectiveChoosers, CaObjectiveType.FoodRelief) > 0;
-            TestEnv.AssertFullConservation(runner.State);
-        }
-
         var state = runner.State;
+
+        // 确保场景没有任何初始组织者；本测试只验证无组织者时的形成门槛。
+        state.Organizers.Clear();
+
+        int required = state.Config.Ca.MinParticipants;
+        int firstCount = (required + 1) / 2;
+        int secondCount = required - firstCount;
+        var origins = state.Cohorts
+            .Where(c => !c.IsCaParticipant && c.Stratum == SocialStratum.PoorFarmer
+                        && c.PopulationCount >= Math.Max(firstCount, secondCount))
+            .Take(2)
+            .ToList();
+        Assert.Equal(2, origins.Count);
+
+        // 两个独立子组都掌握粮仓信息，并有真实挫败动因；共同意向人数达到法定人数。
+        origins[0].GranaryKnown = true;
+        origins[0].Frustration = 1.5;
+        origins[1].GranaryKnown = true;
+        origins[1].Frustration = 1.5;
+
+        var intents = new TickIntents();
+        intents.AddCohortChoosers(intents.PetitionChoosers,
+            CaObjectiveType.FoodRelief, origins[0].CohortId, firstCount);
+        intents.AddCohortChoosers(intents.CollectiveChoosers,
+            CaObjectiveType.FoodRelief, origins[1].CohortId, secondCount);
+        state.Intents = intents;
+
+        int rawPool = intents.ObjectivePool(intents.PetitionChoosers, CaObjectiveType.FoodRelief)
+                      + intents.ObjectivePool(intents.CollectiveChoosers, CaObjectiveType.FoodRelief);
+        Assert.Equal(required, rawPool);
+        Assert.All(origins, c => Assert.True(CaPhase.ObjectiveGateInformed(c, CaObjectiveType.FoodRelief)));
+        Assert.All(origins, c => Assert.True(
+            ActionSelectionPhase.HasMobilizationGrievance(state, c, CaObjectiveType.FoodRelief)));
+
+        // 直接执行 CA 形成判定，不依赖随机行动选择、信息传播或等待若干 Tick。
+        CaPhase.TryFormCa(state, CaObjectiveType.FoodRelief);
+
         Assert.Empty(state.Organizers);
-        Assert.Empty(state.Cas); // 有共同意向、无组织者 → 不成 CA
-        // 且确实存在过请愿/集体行动意向（前提成立）
-        Assert.True(sawFoodIntent,
-            "测试前提必须成立：12 天过程中至少有一天确实出现粮食救济目标的请愿或集体行动意向");
-        Assert.Contains(state.Cohorts, c => c.SeekHelpStreak > 0 || c.Frustration > 0);
+        Assert.Empty(state.Cas);
+        Assert.Contains(state.TickNotes, note => note.Contains("暂无可用组织者发起协调"));
+
+        TestEnv.AssertFullConservation(state);
     }
 
     [Fact]
