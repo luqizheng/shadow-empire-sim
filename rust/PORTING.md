@@ -4,16 +4,20 @@
 显式差异清单与逐位对拍机制。
 
 **目标**:Bevy 前端直接以 crate 形式消费同一套确定性模拟内核;
-C# 侧(现居 `verify/`)用于数据推演与数据测试,两侧输出逐位一致。
+C# 侧(现居 `verify/`,**2026-12-12 起恢复维护**,2026-12-10 曾短暂归档)
+用于数据推演与数据测试;当前引擎语义与验收以 Rust 为准(见下方方向更新)。
 
 > ## 方向更新(2026-10-27 起):Rust 为主实现,.NET 侧转数据推演与数据测试
+> ## 再更新(2026-12-12 起):C# 镜像恢复维护(2026-12-10 的归档解除)
 >
 > 移植已完成的今天,主从关系翻转:**引擎以 `rust/sim` 为主实现,新引擎特性在此首发,
 > 引擎语义以 Rust 源码为基准**;C# 侧(现居 `verify/`)不再承担引擎语义基准,
 > 角色转为**数据推演与数据测试**(种子推演 / 世界线输出 / 机制测试 / 跨语言对拍)。
 > 本文件的映射表与差异表继续双向适用 —— 只是"移植一个新模块"的
-> 六步流程从此反过来走:先写 Rust,再镜像 C#,golden 向量仍由 C# 侧
-> `verify/ParityDump` 采样生成(已提交向量无需重生成)。
+> 六步流程反向走:先写 Rust,再镜像 C#,golden 向量仍由 C# 侧
+> `verify/ParityDump` 采样生成(算法变更后重生成并提交)。
+> (2026-12-10 曾收紧为"C# 镜像 archived / unmaintained",2026-12-12 解除;
+>  PERF-ROUTING-03 路由索引调优为恢复后第一次两侧同步。)
 > **游戏层不再双维护**:`games/ShadowEmpire.Bevy` 独走,
 > `verify/ShadowEmpire.WarCore` 冻结,仅作气候跨语言 golden 的生成器。
 
@@ -37,13 +41,17 @@ C# 侧(现居 `verify/`)用于数据推演与数据测试,两侧输出逐位一�
 | 编排 | `SimLoop`(六阶段 + 朝会状态机 + 战略接缝) | `core::sim_loop` | ✅ |
 | J 装配 | `IGameDataPaths` · `JsonLoader` · `SeedLoader` | `core::{game_data,json}` | ✅ |
 
-每个模块的验收 = ①既有 C# 测试逐条移植(标注出处)②需要跨语言逐位一致的
-(随机、哈希、浮点路径)补 golden 向量 ③`cargo test` 全绿 ④clippy `-D warnings` 干净。
+**移植期验收(历史口径,移植已完成,不再适用)**:每个模块 = ①既有 C# 测试逐条移植
+(标注出处)②需要跨语言逐位一致的(随机、哈希、浮点路径)补 golden 向量
+③`cargo test` 全绿 ④clippy `-D warnings` 干净。
 
-**当前状态**:Rust 82 个测试(75 单元 + 6 集成 + 1 doctest,含 C# 黄金向量逐位对拍)
-与 C# 侧 158 个测试双绿;`WorldView::compute_hash` / `MessageId` / `FactId` /
-`DecisionCacheKeys` 的哈希算法与 C# 逐位一致(前者由单元测试锁语义,
-golden 对拍覆盖 RNG 与 warmer 键)。
+**当前状态(2026-12-10 起,Rust-only)**:验收只看 Rust 侧 —— `cargo test` 全绿 +
+clippy 干净。当前 99 个测试:76 单元 + 6 集成(`engine_loops`)+ 16 路由
+(`routing_index`,PR #5)+ 1 doctest,2026-12-10 实测全绿。
+`WorldView::compute_hash` / `MessageId` / `FactId` / `DecisionCacheKeys` 的哈希算法
+与 C# 逐位一致(前者由单元测试锁语义,golden 对拍覆盖 RNG 与 warmer 键)为移植期成果。
+**C# 侧 158 个测试是归档前历史数据,2026-12-10 起不再运行、不作为任何验收依据** ——
+不存在"Rust/C# 双绿"的当前口径。
 
 **未移植(有意)**:LLM 战略驱动(`LlmDecisionDriverBase` / LLamaSharp)——
 Rust 侧由调用方实现 `StrategicScheduler` / `AiDriver` trait
@@ -52,18 +60,17 @@ Rust 侧由调用方实现 `StrategicScheduler` / `AiDriver` trait
 ## 构建 / 测试 / 对拍
 
 ```bash
-cargo test --manifest-path rust/Cargo.toml               # 单元测试 + doctest + 黄金向量对拍
+cargo test --manifest-path rust/Cargo.toml               # Rust 侧验收:单元测试 + doctest + 黄金向量复算
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path rust/Cargo.toml                # 提交前
-dotnet run --project verify/ParityDump                    # 重新生成黄金向量(仓库根目录执行)
 ```
 
-黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**。它由 C# 侧
+黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**,历史上由 C# 侧
 (`verify/ParityDump`,数据测试工具,不进 sln,经反射读 private 成员)采样生成,
-Rust 只复算断言 —— 引擎语义的基准是 `rust/sim`,向量重生成只在算法有意变更、
-两侧同步改之后进行。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
-
-什么时候重新生成:算法有意变更时(必须 C#/Rust 同步改,见差异表 #2)。
+Rust 只复算断言。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
+**2026-12-12 起 C# 镜像恢复维护(2026-12-10 的归档解除):黄金向量对拍约束恢复** ——
+引擎算法改动两侧同步改;`dotnet run --project verify/ParityDump` 重生成向量并提交
+(仓库根目录执行;语义中立改动重生成后应零变化 —— 向量变了而两侧测试不同绿 = 对拍断裂)。
 
 ## 映射规约(全模块遵守)
 
@@ -155,6 +162,10 @@ Rust 只复算断言 —— 引擎语义的基准是 `rust/sim`,向量重生成�
     见 `games/ShadowEmpire.Bevy/README.md` §①。
 
 ## 移植一个新模块的操作顺序
+
+> 引擎移植已全部完成(2026-10-25)。新引擎特性**先在 `rust/sim` 开发**,验收以 Rust 侧
+> `cargo test` 全绿 + clippy 干净为准,再镜像回 C# 侧(先 Rust 后 C#,2026-10-27 口径;
+> 2026-12-10 曾随归档暂停,2026-12-12 起恢复两侧同步);下列步骤仅说明当年 C#→Rust 的移植方法。
 
 1. 通读 C# 源文件与 `docs/engine/` 对应章节、ADR;
 2. 建 `src/<mod>.rs`,按映射规约翻译;`unchecked` / 位运算逐行核对;

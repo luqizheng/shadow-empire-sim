@@ -11,13 +11,28 @@
 //
 // 关键不变量：
 //   1. 路由判定权在调用方（IRoutePlanner 必须注入，引擎不提供默认实现）。
-//   2. 重复入队同一 MessageId → 抛 SimConfigurationException（不静默）。
+//   2. 重复入队同一 (MessageId, RecipientId) → 抛 SimConfigurationException（不静默）。
 //   3. 取消不删除消息 —— 写一条 MessageCancelledFact 作为新事实。
 //   4. Pull 不删除元素；在途仍是世界史的**投影**，不是独立队列。
 //   5. **投递至多一次**：台账键 = (MessageId, RecipientId)，与管道 A 的
 //      WorldHistory._deliveredKeys（eventId:listenerId）同构。
 //      记账由 EventRouter.Deliver 完成 —— 先记账再交付。
 //   6. 稳定排序：(recipientId asc, arrivesAt asc, messageId asc)，不依赖 Dictionary 顺序。
+//
+// PERF-ROUTING-03-R1：主索引与副本键弃用手工位打包（ulong），改为复合键
+// (recipient, arrivesAt, MessageId) / (MessageId, RecipientId)。旧打包有三类
+// 位宽缺陷：
+//   * 副本键 recipient 截到 u16 —— -1 与 65535、1 与 65537 互相碰撞，副本
+//     唯一性与投递台账在越界 recipient 下失效；
+//   * 主键 arrivesAt 截到 u16 —— 存储位宽不足，≥65536 回绕（65536→0），
+//     Pull 的到期过滤跨 65536 tick 失效（未到先达）；
+//   * MessageId 只保留低位 —— 副本键截低 48 位、主键仅低 16 位：高位不同的
+//     两条 id 可能互相碰撞（同 seed、同 seq、同 recipient、tick 相差 65536 的
+//     NewId 低 48 位全同，第二条副本被误判"重复入队"直接丢失）；主键还因
+//     messageId 位段过窄令同桶排序退化为插入序，违反不变量 6（messageId asc）。
+// 复合键下 Pull 走 SortedSet.GetViewBetween 有界区间查询，只访问
+// (recipient, arrivesAt ≤ at) 的记录，消除旧实现的全字典扫描（与 Rust
+// BTreeMap::range 同构）。
 
 using System;
 using System.Collections.Generic;
@@ -75,28 +90,36 @@ namespace ShadowEmpire.Sim
     /// </summary>
     public sealed class InFlightQueue : IRoutePlanner
     {
-        // 主索引：按 (recipientId, arrivesAt, messageId) 复合键排序 —— 稳定、可预测
-        private readonly SortedDictionary<ulong, List<MessageEnvelope>> _byRecipient;
-        private readonly Dictionary<ulong, MessageEnvelope> _byCopies;    // (msgId,to) → envelope
+        // 主索引:键 = (recipientId, arrivesAt, messageId) 复合元组 —— 稳定、可预测。
+        // 键天然唯一:同 (MessageId, RecipientId) 的副本在 Append 已被拒(键的
+        // 第 1、3 分量与之等价)。
+        // PERF-ROUTING-03-R1:_byRecipientOrder 提供有序视图(GetViewBetween 区间
+        // 查询),_byRecipient 提供键→信封的 O(1) 取回;append-only,两侧同步加。
+        private readonly SortedSet<(int Recipient, int ArrivesAt, MessageId Id)> _byRecipientOrder;
+        private readonly Dictionary<(int Recipient, int ArrivesAt, MessageId Id), MessageEnvelope> _byRecipient;
+
+        // (msgId,to) → envelope。变更留痕 (2026-XX): 原按 MessageId 去重 → 一条
+        // 消息投给 N 个收件人时第 2 个就被判重复。正确语义是 **(MessageId,
+        // RecipientId) 唯一** —— 一条消息对每个收件人各有一份副本。
+        // PERF-ROUTING-03-R1:键改为 (MessageId, int) 元组,不再手工位打包。
+        private readonly Dictionary<(MessageId Id, int Recipient), MessageEnvelope> _byCopies;
         private readonly Dictionary<ulong, List<MessageEnvelope>> _byMessage; // msgId → 全部副本
 
         // 投递台账 —— 键 = (msgId, recipient)，与 _byCopies 同键域。
         // 与管道 A 的 WorldHistory._deliveredKeys（eventId:listenerId）同构，
         // 但同样**只在内存**：投递是过程不是事实，不进 append-only 世界史。
-        private readonly HashSet<ulong> _deliveredCopies;
+        private readonly HashSet<(MessageId Id, int Recipient)> _deliveredCopies;
 
         private readonly SimWorld _world;
 
         public InFlightQueue(SimWorld world)
         {
             _world = world ?? throw new ArgumentNullException(nameof(world));
-            _byRecipient = new SortedDictionary<ulong, List<MessageEnvelope>>();
-            // 变更留痕 (2026-XX): 原按 MessageId 去重 → 一条消息投给 N 个收件人时
-            // 第 2 个就被判重复。正确语义是 **(MessageId, RecipientId) 唯一** ——
-            // 一条消息对每个收件人各有一份副本。
-            _byCopies = new Dictionary<ulong, MessageEnvelope>();
+            _byRecipientOrder = new SortedSet<(int, int, MessageId)>();
+            _byRecipient = new Dictionary<(int, int, MessageId), MessageEnvelope>();
+            _byCopies = new Dictionary<(MessageId, int), MessageEnvelope>();
             _byMessage = new Dictionary<ulong, List<MessageEnvelope>>();
-            _deliveredCopies = new HashSet<ulong>();
+            _deliveredCopies = new HashSet<(MessageId, int)>();
         }
 
         /// <summary>已投递的副本数（一条消息投给 N 人 = 最多 N 条）。</summary>
@@ -105,11 +128,12 @@ namespace ShadowEmpire.Sim
         /// <summary>这份副本是否已投递给该收件人（审计 / 复现用）。</summary>
         public bool IsCopyDelivered(MessageId id, int recipient)
         {
-            return _deliveredCopies.Contains(MakeCopyKey(id, recipient));
+            return _deliveredCopies.Contains((id, recipient));
         }
 
         /// <summary>投递台账的快照（供复现 / 对账）。</summary>
-        public HashSet<ulong> GetDeliveredCopyKeys() => new HashSet<ulong>(_deliveredCopies);
+        public HashSet<(MessageId Id, int Recipient)> GetDeliveredCopyKeys()
+            => new HashSet<(MessageId, int)>(_deliveredCopies);
 
         /// <summary>
         /// 追记一条投递 —— 幂等，重复记账不报错（同一副本可能被两个调用方各拉一次）。
@@ -123,7 +147,7 @@ namespace ShadowEmpire.Sim
         public void RecordDelivered(MessageEnvelope envelope)
         {
             if (envelope == null) throw new ArgumentNullException(nameof(envelope));
-            _deliveredCopies.Add(MakeCopyKey(envelope.Id, envelope.To));
+            _deliveredCopies.Add((envelope.Id, envelope.To));
         }
 
         /// <summary>在途副本总数(一条消息投给 N 人 = N 份)。</summary>
@@ -140,14 +164,14 @@ namespace ShadowEmpire.Sim
         {
             if (envelope == null) throw new ArgumentNullException(nameof(envelope));
 
-            // 去重键 = (MessageId, RecipientId) 的组合
-            ulong copyKey = MakeCopyKey(envelope.Id, envelope.To);
-            if (_byCopies.ContainsKey(copyKey))
+            // 去重键 = (MessageId, RecipientId) —— 元组键,无位打包、无截断碰撞。
+            // 已取消的消息仍入队（世界史上它"发出过"），但 Pull 时会被过滤。
+            // PERF-ROUTING-03-R1 R3:TryAdd 一次哈希查找同时完成"查重 + 插入"
+            // (与 Rust 侧 entry API 同构)。
+            var copyKey = (envelope.Id, envelope.To);
+            if (!_byCopies.TryAdd(copyKey, envelope))
                 throw new SimConfigurationException(
                     $"Duplicate message copy in InFlightQueue: {envelope.Id} -> agent {envelope.To}");
-
-            // 已取消的消息仍入队（世界史上它"发出过"），但 Pull 时会被过滤
-            _byCopies[copyKey] = envelope;
 
             if (!_byMessage.TryGetValue(envelope.Id.Value, out var copies))
             {
@@ -156,13 +180,11 @@ namespace ShadowEmpire.Sim
             }
             copies.Add(envelope);
 
-            var key = MakeKey(envelope.To, envelope.ArrivesAt, envelope.Id);
-            if (!_byRecipient.TryGetValue(key, out var list))
-            {
-                list = new List<MessageEnvelope>(1);
-                _byRecipient[key] = list;
-            }
-            list.Add(envelope);
+            // 主索引:键 (To, ArrivesAt, Id) 与去重键等价唯一 → Add 必为新条目
+            var key = (envelope.To, envelope.ArrivesAt, envelope.Id);
+            _byRecipient[key] = envelope;
+            var added = _byRecipientOrder.Add(key);
+            System.Diagnostics.Debug.Assert(added, "byRecipient key must be unique");
         }
 
         /// <summary>
@@ -182,32 +204,22 @@ namespace ShadowEmpire.Sim
         {
             var result = new List<MessageEnvelope>();
 
-            // key 布局 = recipient(32) | arrivesAt(16) | messageIdLow16(16)
-            // 变更留痕 (2026-XX): 原实现用 lo/hi 双界 + break,但 key 的高位是
-            // recipient —— 一旦某个 recipient 的 key 超过 hi,break 会终止
-            // **整个字典**的扫描,后面其他 recipient 的消息全部丢失。
-            // 正确做法: 逐条比较 recipient 段,只过滤出目标 recipient,
-            //           再在其内部按 arrivesAt 过滤。数据量小(每 tick 数千条),
-            //           线性扫描可接受,且语义绝对正确。
-            int target = recipient;
+            // PERF-ROUTING-03-R1:复合键 (recipient, arrivesAt, messageId) 下
+            // recipient 居首,GetViewBetween 有界区间查询天然安全 —— 只访问
+            // 指定 recipient 且 arrivesAt ≤ at 的记录,O(log N + 命中数)。
+            // (旧实现先因 break 扫描丢消息、后为修正确性退成 O(N) 全字典扫描;
+            //  更早的位打包还有 arrivesAt 截 u16 回绕的 bug,均一并消除。)
+            // 下界 = (recipient, int.MinValue, id=0),上界 = (recipient, at,
+            // id=ulong.MaxValue) —— at ≥ int.MinValue 恒成立,区间恒合法。
+            var lower = (recipient, int.MinValue, new MessageId(0UL));
+            var upper = (recipient, at, new MessageId(ulong.MaxValue));
 
-            foreach (var kvp in _byRecipient)
+            foreach (var key in _byRecipientOrder.GetViewBetween(lower, upper))
             {
-                ulong key = kvp.Key;
-                int keyRecipient = (int)(key >> 32);
-                if (keyRecipient != target) continue;      // 不是这个收件人
-
-                int keyArrives = (int)((key >> 16) & 0xFFFF);
-                if (keyArrives > at) continue;             // 还没到
-
-                var list = kvp.Value;
-                for (int i = 0; i < list.Count; i++)
-                {
-                    var env = list[i];
-                    if (_world.IsCancelled(env.Id)) continue;   // 撤回/拦截 → 不投递
-                    if (_deliveredCopies.Contains(MakeCopyKey(env.Id, env.To))) continue;   // 已投过 → 不重投
-                    result.Add(env);
-                }
+                var env = _byRecipient[key];
+                if (_world.IsCancelled(env.Id)) continue;   // 撤回/拦截 → 不投递
+                if (_deliveredCopies.Contains((env.Id, env.To))) continue;   // 已投过 → 不重投
+                result.Add(env);
             }
 
             return result;
@@ -253,29 +265,6 @@ namespace ShadowEmpire.Sim
         public IReadOnlyList<MessageEnvelope> PullFor(int recipient, int at, WorldView view)
         {
             return Pull(recipient, at);
-        }
-
-        // key = recipient(32) | arrivesAt(16) | messageIdLow16(16) —— 便于区间扫描
-        private static ulong MakeKey(int recipient, int arrivesAt, MessageId id)
-        {
-            return MakeKeyPrefix(recipient, arrivesAt) | (id.Value & 0xFFFFUL);
-        }
-
-        // 去重键 = messageId(48) | recipient(16) —— 一条消息对每个收件人各一份
-        private static ulong MakeCopyKey(MessageId id, int recipient)
-        {
-            return (id.Value & 0xFFFFFFFFFFFFUL) | ((ulong)(ushort)recipient << 48);
-        }
-
-        private static ulong MakeKeyPrefix(int recipient, int arrivesAt)
-        {
-            unchecked
-            {
-                // 变更留痕 (2026-XX): 原式漏了 <<16,arrivesAt 落在第 0-15 位,
-                // 与 messageId 低 16 位段**重叠** → 两者互相污染,
-                // Pull 的 arrivesAt 过滤完全失效。
-                return ((ulong)(uint)recipient << 32) | ((ulong)(ushort)arrivesAt << 16);
-            }
         }
     }
 }
