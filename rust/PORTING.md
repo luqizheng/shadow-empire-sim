@@ -4,19 +4,20 @@
 显式差异清单与逐位对拍机制。
 
 **目标**:Bevy 前端直接以 crate 形式消费同一套确定性模拟内核;
-C# 侧(现居 `verify/`,**2026-12-10 起 archived / unmaintained**)曾用于数据推演与数据测试;
-当前引擎语义与验收一律以 Rust 为准(见下方方向更新)。
+C# 侧(现居 `verify/`,**2026-12-12 起恢复维护**,2026-12-10 曾短暂归档)
+用于数据推演与数据测试;当前引擎语义与验收以 Rust 为准(见下方方向更新)。
 
 > ## 方向更新(2026-10-27 起):Rust 为主实现,.NET 侧转数据推演与数据测试
-> ## 再更新(2026-12-10 起):C# 侧 archived,C# 镜像停止维护
+> ## 再更新(2026-12-12 起):C# 镜像恢复维护(2026-12-10 的归档解除)
 >
 > 移植已完成的今天,主从关系翻转:**引擎以 `rust/sim` 为主实现,新引擎特性在此首发,
 > 引擎语义以 Rust 源码为基准**;C# 侧(现居 `verify/`)不再承担引擎语义基准,
 > 角色转为**数据推演与数据测试**(种子推演 / 世界线输出 / 机制测试 / 跨语言对拍)。
-> **2026-12-10 起策略再收紧:Rust 是唯一正式实现,C# 镜像 archived / unmaintained** ——
-> 不再镜像同步、不修复缺陷、不加回归测试、不重新生成 benchmark;历史代码与历史
-> 数据保留,本文件的映射表与差异表转为**历史参考**。golden 向量对拍仅复现历史
-> 数据用,不再约束新改动。
+> 本文件的映射表与差异表继续双向适用 —— 只是"移植一个新模块"的
+> 六步流程反向走:先写 Rust,再镜像 C#,golden 向量仍由 C# 侧
+> `verify/ParityDump` 采样生成(算法变更后重生成并提交)。
+> (2026-12-10 曾收紧为"C# 镜像 archived / unmaintained",2026-12-12 解除;
+>  PERF-ROUTING-03 路由索引调优为恢复后第一次两侧同步。)
 > **游戏层不再双维护**:`games/ShadowEmpire.Bevy` 独走,
 > `verify/ShadowEmpire.WarCore` 冻结,仅作气候跨语言 golden 的生成器。
 
@@ -59,7 +60,7 @@ Rust 侧由调用方实现 `StrategicScheduler` / `AiDriver` trait
 ## 构建 / 测试 / 对拍
 
 ```bash
-cargo test --manifest-path rust/Cargo.toml               # 当前唯一验收:单元测试 + doctest + 黄金向量复算
+cargo test --manifest-path rust/Cargo.toml               # Rust 侧验收:单元测试 + doctest + 黄金向量复算
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path rust/Cargo.toml                # 提交前
 ```
@@ -67,11 +68,9 @@ cargo fmt --manifest-path rust/Cargo.toml                # 提交前
 黄金向量 `rust/sim/tests/golden/rng_vectors.txt` **提交进 git**,历史上由 C# 侧
 (`verify/ParityDump`,数据测试工具,不进 sln,经反射读 private 成员)采样生成,
 Rust 只复算断言。文件缺失时对拍测试直接失败(不静默跳过,硬约束 5)。
-**2026-12-10 起 C# archived:golden 向量仅复现历史数据用,不再约束新改动** ——
-算法有意变更时以 Rust 侧语义为准更新向量与断言,**不再要求 C#/Rust 双端同步改**。
-
-历史记录(archived,不再执行):`dotnet run --project verify/ParityDump` 重新生成
-黄金向量(仓库根目录执行;移植期口径为算法变更必须 C#/Rust 同步改,见差异表 #2)。
+**2026-12-12 起 C# 镜像恢复维护(2026-12-10 的归档解除):黄金向量对拍约束恢复** ——
+引擎算法改动两侧同步改;`dotnet run --project verify/ParityDump` 重生成向量并提交
+(仓库根目录执行;语义中立改动重生成后应零变化 —— 向量变了而两侧测试不同绿 = 对拍断裂)。
 
 ## 映射规约(全模块遵守)
 
@@ -164,9 +163,9 @@ Rust 只复算断言。文件缺失时对拍测试直接失败(不静默跳过,�
 
 ## 移植一个新模块的操作顺序
 
-> **(历史口径,仅备查)** 引擎移植已全部完成(2026-10-25),且 C# 侧 2026-12-10 起
-> archived:不再从 C# 移植新模块。新引擎特性直接在 `rust/sim` 开发,验收以 Rust 侧
-> `cargo test` 全绿 + clippy 干净为准;下列步骤仅说明当时的移植方法。
+> 引擎移植已全部完成(2026-10-25)。新引擎特性**先在 `rust/sim` 开发**,验收以 Rust 侧
+> `cargo test` 全绿 + clippy 干净为准,再镜像回 C# 侧(先 Rust 后 C#,2026-10-27 口径;
+> 2026-12-10 曾随归档暂停,2026-12-12 起恢复两侧同步);下列步骤仅说明当年 C#→Rust 的移植方法。
 
 1. 通读 C# 源文件与 `docs/engine/` 对应章节、ADR;
 2. 建 `src/<mod>.rs`,按映射规约翻译;`unchecked` / 位运算逐行核对;

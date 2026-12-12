@@ -27,6 +27,13 @@
 - **正确性证据更新**:新增 MessageId 高位截断确定性回归用例(独立构造低 48 位全同的双消息,钉死旧键塌缩);随机差分域以确定性模式(每 5 条置起 bit 48)纳入高位截断 id 域 —— 但生成器低位仍逐条变化,**不构造低 48 位全同的确定性碰撞对**,该碰撞由上述独立回归用例证明(见 §6)。
 - C# 镜像自 2026-12 起 **archived / unmaintained**(见 §7);Rust 为唯一正式实现,本报告全部性能结论只基于 Rust 主实现实测。
 
+### 0.2 R3 修订记录(2026-12-12):C# 镜像恢复维护
+
+- **维护策略解档**:2026-12-10 的"C# 镜像 archived/unmaintained"(§0.1 末条所记、§7 原文)自 2026-12-12 起解除 —— C# 镜像恢复为维护中的对拍验证侧,两侧同步纪律恢复(详见 §7 与仓库 README / CLAUDE / verify-README / PORTING);
+- **C# 侧三处对齐**(恢复后第一次两侧同步):补齐 R2 高位截断回归的 C# 逐项镜像(15→16 项,与 Rust 侧逐项同名)、`MessageRouting.cs` 文件头注释"两处位宽缺陷"三类化、append 去重 `ContainsKey`+索引器 改 `TryAdd` 单哈希(对齐 Rust entry API);
+- **验证**:`dotnet test` 174/174 全绿(.NET 11 SDK,`DOTNET_ROLL_FORWARD=Major`;R2 期间 C# 测试未跑过,此为该侧首次验证);ParityDump 重生成黄金向量零漂移 —— 本调优在合法域内语义中立;
+- **性能数字未动**:§2~§6 全部数字仍为 R2 重跑的 Rust 实测结果,R3 未跑任何 Rust 基准。
+
 ## 1. 环境
 
 - CPU: AMD Ryzen 9 9950X(16 核);内存 31.1 GB;Windows 11 专业版 (10.0.26300) x64
@@ -93,25 +100,27 @@ S2b/S2c/S3b/S3c 的输入把同一 (recipient, arrivesAt) 挤进大量副本、�
 
 ## 6. 正确性证据(与性能同 PR 交付)
 
-| 项 | Rust | C# 镜像(archived,见 §7) |
+| 项 | Rust | C# 镜像(R3 恢复同步,见 §7) |
 |---|---|---|
-| 存量测试 | 76 unit + 6 integration + 1 doc 全绿 | 158 全绿(R2 未重跑,历史记录) |
-| 边界/差分测试 | `tests/routing_index.rs` 16 项 | `TestRoutingIndex.cs` 15 项(镜像不随 R2 更新) |
-| clippy | `--all-targets` 0 警告 | 编译 0 警告(TreatWarningsAsErrors,历史记录) |
+| 存量测试 | 76 unit + 6 integration + 1 doc 全绿 | 158 全绿 + 路由 16 项 = **174/174 全绿**(R3 实测,2026-12-12) |
+| 边界/差分测试 | `tests/routing_index.rs` 16 项 | `TestRoutingIndex.cs` 16 项(R3 补齐 R2 高位截断回归,两侧对齐) |
+| clippy | `--all-targets` 0 警告 | 编译 0 警告(TreatWarningsAsErrors,R3 实测) |
 
 差分与回归测试构成:
 1. **随机差分 vs 朴素参考**(2 000 步 × 追加/记账/取消/混抽 Pull):结果集合与顺序全等。ID 域覆盖:负 recipient、>u16 recipient、>u16 arrivesAt、低 16 位恒为 0x0042 的同桶 id(约 1/4 条),以及**每 5 条置起 bit 48** 的高位截断 id 域。注意:随机生成器的低位(next_id 递增段)仍逐条变化,**不会构造低 48 位全同的确定性碰撞对** —— 该碰撞对(低 48 位全同、仅高位不同的双 id)由第 3 条的独立确定性回归 `message_id_high_bits_truncation_collision_is_fixed` 构造并钉死,不归功于随机生成器;
 2. **旧实现在合法域内的集合回归**:800 条随机副本 × 全域 Pull,新旧集合逐项相等(无行为回归);
 3. **缺陷钉死用例**:旧实现在 recipient 碰撞对(1, 65537)、arrivesAt 回绕(65 536→0)、同桶插入序、**MessageId 高位截断**(`message_id_high_bits_truncation_collision_is_fixed`:`MessageId::new_id(42, 0, 7)` vs `new_id(42, 65_536, 7)` 同收件人下旧副本键/主键双双塌缩、第二条被误判重复丢弃;新实现同时保存两条、分别可见、台账区分两个独立键)四处错误行为被断言固定,防回归。
 
-## 7. C# 镜像(2026-12 起 archived / unmaintained)
+## 7. C# 镜像(2026-12-10 曾归档,2026-12-12 起恢复维护)
 
-**项目维护策略已调整(2026-12-10):Rust 是唯一正式实现;C# 镜像停止维护,不再与 Rust 同步。**
+**2026-12-10 曾收紧为"C# 镜像停止维护、不再与 Rust 同步";2026-12-12 起解除归档、恢复两侧同步。**
 
-- `verify/ShadowEmpire.Sim` 及其测试保留为**历史代码与历史数据**,不删除、不修复、不加回归测试、不重新生成 benchmark;
-- PR #5 中已有的 C# 改动(复合键索引 + 15 项测试)是归档前的最后同步,此后不再维持双端一致;
-- **C# benchmark(含 `verify/ShadowEmpire.Sim.Bench`)不属于当前 Rust 性能基线**;本报告全部性能结论仅来自 Rust 主实现实测;
-- 引擎语义与性能问题一律以 `rust/sim` 为准。
+- R3(2026-12-12)恢复后第一次两侧同步:补齐 R2 高位截断回归测试(15→16 项)、
+  文件头注释三类化、append 去重改 TryAdd 单哈希(对齐 Rust entry API);
+  `dotnet test` 174/174 实测全绿,ParityDump 重生成黄金向量零漂移(合法域内语义中立);
+- **本报告 §2~§6 的全部性能数字仍只基于 Rust 主实现实测**,C# benchmark
+  (含 `verify/ShadowEmpire.Sim.Bench`)不属于当前 Rust 性能基线;
+- 引擎语义与性能问题的最终裁决仍以 `rust/sim` 为准。
 
 ## 8. 复现
 
@@ -121,4 +130,4 @@ cargo run --release -p shadow-empire-sim --example routing_bench   # 表 3
 cargo test -p shadow-empire-sim                                     # §6
 ```
 
-C# 侧命令仅作历史参考(archived,不随本 PR 维护):`dotnet test verify/ShadowEmpire.Sim.sln`(本机仅 .NET 10/11 运行时,需 `DOTNET_ROLL_FORWARD=Major`)。
+C# 侧命令(R3 起恢复维护):`dotnet test verify/ShadowEmpire.Sim.sln`(本机仅 .NET 10/11 运行时,需 `DOTNET_ROLL_FORWARD=Major`)。

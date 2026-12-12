@@ -7,17 +7,21 @@
 ## 这是什么
 
 本仓库是一套**确定性、可重放、无渲染**的世界模拟内核仓库(2026-10 起):
-引擎为 **Rust 实现**,**Rust 是唯一正式实现**;.NET/C# 侧自 **2026-12 起
-archived / unmaintained**(历史代码与历史数据保留,不再同步、不修复、不加测试)。
+引擎为 **Rust 实现**,引擎语义与性能结论以它为基准;.NET/C# 侧是引擎的
+**C# 镜像实现** —— **2026-12-10 曾归档,2026-12-12 起恢复维护**
+(引擎算法改动恢复两侧同步,见下方维护纪律)。
 
 | 侧 | 位置 | 角色 |
 |---|---|---|
-| **Rust 引擎** | `rust/sim`(零依赖 crate) | **引擎主实现(唯一正式实现)**,新引擎特性在此**首发**,引擎语义、正确性与性能结论以它为基准;`games/ShadowEmpire.Bevy` 消费它,后继游戏特性在此独走 |
-| **.NET 数据侧** | `verify/`(C#,.NET 8) | **archived(2026-12 起)** —— 曾承担数据推演与数据测试(种子推演 / 世界线输出 / 机制测试 / 黄金向量对拍),现仅保留历史代码与历史数据 |
+| **Rust 引擎** | `rust/sim`(零依赖 crate) | **引擎主实现**,新引擎特性在此**首发**,引擎语义、正确性与性能结论以它为基准;`games/ShadowEmpire.Bevy` 消费它,后继游戏特性在此独走 |
+| **.NET 数据侧** | `verify/`(C#,.NET 8) | **引擎的 C# 镜像与快速验证环**(2026-12-12 恢复维护):机制测试 / 种子推演与对拍(`--verify` / `--climate`)/ 黄金向量对拍 —— build/test 秒级,引擎两侧改动后在这里快速确认没断 |
 
-**维护纪律**(2026-12 调整):
-- **引擎算法只改 Rust** —— `verify/ShadowEmpire.Sim`(C# 镜像)不再同步维护;
-  引擎语义与性能问题一律以 `rust/sim` 为准。C# benchmark 不属于当前 Rust 性能基线。
+**维护纪律**(2026-12-10 归档,2026-12-12 恢复):
+- **引擎算法两侧同步** —— `verify/ShadowEmpire.Sim`(C# 镜像)恢复同步维护:
+  引擎算法改动先改 Rust,再镜像 C#,两侧测试全绿;黄金向量由
+  `dotnet run --project verify/ParityDump` 重生成并提交 —— 向量变了而两侧
+  测试不同绿 = 对拍断裂。C# benchmark 仍不属于当前 Rust 性能基线
+  (性能结论只基于 Rust 实测)。
 - **游戏层 Rust 独走** —— 后继游戏特性只落 Bevy 侧;`verify/ShadowEmpire.WarCore`(界河)
   已冻结,仅作为气候跨语言 golden 的生成器存在。
 - 移植规约、映射表与显式差异见 [rust/PORTING.md](rust/PORTING.md);
@@ -26,7 +30,7 @@ archived / unmaintained**(历史代码与历史数据保留,不再同步、不�
 **引擎不是游戏**:不含 UI、渲染、存档、网络、音频,不持有任何游戏数据,也不知道任何势力名 / 人名 / 地名。
 
 **引擎也不是应用**:它没有入口类、没有可执行程序,装配由调用方完成(见 [docs/engine/README.md](docs/engine/README.md) 最小装配)。
-`verify/ShadowEmpire.Sim.sln` 只含引擎的 C# 镜像实现与其测试两个项目(archived:历史推演与测试底座,不再维护)。
+`verify/ShadowEmpire.Sim.sln` 只含引擎的 C# 镜像实现与其测试两个项目(快速验证环的底座)。
 [`ShadowEmpire.AiFramework`](ShadowEmpire.AiFramework/README.md) 是调用方侧 C# LLM 库,留在仓库根,不属验证侧。
 
 ## 七条硬约束（承重墙，改动等于改引擎语义；Rust 侧同守，映射见 rust/PORTING.md）

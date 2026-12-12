@@ -1,8 +1,8 @@
 # ShadowEmpire.Sim
 
-**确定性、可重放、无渲染的世界模拟内核** —— 引擎为 **Rust 实现**(`rust/sim`),
-**Rust 是唯一正式实现**;`verify/` 下的 .NET/C# 代码自 **2026-12 起 archived / unmaintained**
-(历史代码与历史数据保留,不再修复、不加回归测试、不再重新生成 benchmark,不作为受支持实现)。
+**确定性、可重放、无渲染的世界模拟内核** —— 引擎为 **Rust 实现**(`rust/sim`);
+**.NET/C# 侧**(`verify/`)是引擎的 C# 镜像与快速验证环 —— 2026-12-10 曾归档,
+**2026-12-12 起恢复维护**(引擎算法改动两侧同步)。
 
 引擎不是游戏:不含 UI、渲染、存档、网络、音频。
 引擎也不是应用:没有入口类、没有可执行程序。
@@ -11,26 +11,26 @@
 
 | 目录 | 角色 |
 |---|---|
-| `rust/` | **引擎主实现(唯一正式实现)** —— Rust 引擎 crate(零第三方依赖)与移植规约;新引擎特性在此首发 |
+| `rust/` | **引擎主实现** —— Rust 引擎 crate(零第三方依赖)与移植规约;新引擎特性在此首发 |
 | `games/ShadowEmpire.Bevy/` | **主游戏前端** —— 消费 `rust/sim`;后继游戏特性在此独走 |
-| `verify/` | **.NET 数据侧(archived)** —— C# 镜像与推演件停止维护(2026-12 起),历史代码与历史数据保留(见 [verify/README](verify/README.md)) |
+| `verify/` | **.NET 数据侧** —— 引擎的 C# 镜像与快速验证环:种子推演 / 世界线输出 / 机制测试 / 跨语言对拍(见 [verify/README](verify/README.md)) |
 | `ShadowEmpire.AiFramework/` | 调用方 C# LLM 库(既非引擎也非验证件,暂留根) |
 | `docs/engine/` | 引擎开发文档集 |
 | `site/` | 教学文档(VitePress):`cd site && npm install && npm run dev` |
 
-**维护策略**(2026-10 起;**2026-12 调整:C# 侧归档**):
+**维护策略**(2026-10 起;2026-12-10 曾归档 C# 侧,**2026-12-12 起恢复维护**):
 
-- **引擎以 Rust 为唯一正式实现**:`rust/sim` 是引擎主实现,引擎语义、正确性与
-  性能结论一律以它为准。`verify/ShadowEmpire.Sim`(C# 镜像)自 2026-12 起停止维护,
-  **不再要求与 Rust 同步**,不再为其加回归测试、修缺陷或重新生成 benchmark;
-  历史代码与历史测试数据保留。
-- **.NET 侧(archived)曾做数据推演与数据测试**:同种子世界推演与世界史逐条对拍、
-  天气时间线输出(`--verify` / `--climate`)、机制测试与跨语言黄金向量对拍 ——
-  这些能力自 2026-12 起不再维护;C# benchmark 不属于当前 Rust 性能基线。
+- **引擎以 Rust 为基准**:`rust/sim` 是引擎主实现,引擎语义、正确性与性能结论以它为准;
+  `verify/ShadowEmpire.Sim`(C# 镜像)恢复两侧同步维护 —— 引擎算法改动先改 Rust、
+  再镜像 C#,两侧测试全绿(C# benchmark 仍不属于当前 Rust 性能基线)。
+- **.NET 侧做数据推演与数据测试**:同种子世界推演与世界史逐条对拍、天气时间线输出
+  (`--verify` / `--climate`)、机制测试与跨语言黄金向量对拍
+  (向量由 `verify/ParityDump` 采样生成,算法变更后两侧同步改再重生成)。
+  选 .NET 做这件事是因为它**快**:build/test 秒级,推演与对拍环跑得快。
 - **游戏层 Rust 独走**:后继游戏特性只落 `games/ShadowEmpire.Bevy`;
   `verify/ShadowEmpire.WarCore`(界河)冻结,仅作气候跨语言 golden 的生成器。
 
-## 硬约束(不得破;Rust 侧同守,C# 镜像已 archived、约束描述保留为历史)
+## 硬约束(不得破,Rust 与 C# 两侧同守)
 
 1. **零反向依赖**:引擎不得引用任何外部项目,不得出现具体势力名 / 人名 / 地名,不得硬编码数据路径。
 2. **唯一随机源**:随机只能走 `SimRNG`/`SimRng`;源码中禁止出现 `new Random(`。
@@ -45,11 +45,11 @@
 ## 构建
 
 ```bash
-# Rust 主实现(唯一正式实现)
+# Rust 主实现
 cargo test --manifest-path rust/Cargo.toml        # 引擎测试 + C# 黄金向量逐位对拍
 cargo test --manifest-path games/ShadowEmpire.Bevy/Cargo.toml   # 游戏层(含跨语言气候 golden)
 
-# .NET 数据侧(archived —— 历史命令,不再维护)
+# .NET 数据侧(C# 镜像与快速验证环,2026-12-12 恢复维护)
 dotnet build verify/ShadowEmpire.Sim.sln
 dotnet test  verify/ShadowEmpire.Sim.sln
 dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --verify    # 界河双跑推演对拍
