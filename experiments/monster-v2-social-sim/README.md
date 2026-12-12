@@ -34,6 +34,7 @@ experiments/monster-v2-social-sim/
 │   └── config/village-flood-scenario.json   # 全部可调参数（清河村洪水剧本）
 ├── MonsterV2.SocialSim.Tests/         # xunit 单元测试（32 个，含任务书 §12 全部 10 项）
 ├── docs/
+│   ├── TEST-REPORT.md                 # 测试报告（环境/逐用例结果/§12 映射/复核证据）
 │   ├── DESIGN-MAPPING.md              # 设计规则 ↔ 程序实现对照表（含测试映射）
 │   ├── ANALYSIS.md                    # 一次完整模拟的结果分析 + 尚未解决的问题
 │   └── sample-run-30d.md              # 完整洪水模拟控制台输出摘录（连续过程）
