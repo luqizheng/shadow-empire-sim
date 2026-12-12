@@ -51,6 +51,8 @@ public class CaFormationTests
         origins[1].Frustration = 2.0;
         origins[0].GranaryKnown = true;
 
+        // 隔离场景自带的初始组织者，确保本测试只验证下面两名指定候选。
+        state.Organizers.Clear();
         var foodOrganizer = NewOrganizer("O-T1", origins[0].CohortId, origins[0].Stratum, granaryKnown: true);
         var taxOrganizer = NewOrganizer("O-T2", origins[1].CohortId, origins[1].Stratum, granaryKnown: false);
         state.Organizers.Add(foodOrganizer);
@@ -62,7 +64,8 @@ public class CaFormationTests
         var foodCa = Assert.Single(state.Cas, ca => ca.Objective == CaObjectiveType.FoodRelief);
         var taxCa = Assert.Single(state.Cas, ca => ca.Objective == CaObjectiveType.TaxReduction);
         Assert.NotEqual(foodCa.CaId, taxCa.CaId);
-        Assert.NotEqual(foodCa.OrganizerId, taxCa.OrganizerId);
+        Assert.Equal(foodOrganizer.OrganizerId, foodCa.OrganizerId);
+        Assert.Equal(taxOrganizer.OrganizerId, taxCa.OrganizerId);
         Assert.Equal(40, foodCa.ParticipantCount);
         Assert.Equal(40, taxCa.ParticipantCount);
         Assert.Contains(origins[0].CohortId, foodCa.ParticipantsByOriginCohort.Keys);
