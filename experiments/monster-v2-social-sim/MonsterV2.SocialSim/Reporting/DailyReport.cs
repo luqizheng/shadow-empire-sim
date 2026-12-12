@@ -28,6 +28,13 @@ public sealed class DailyReport
     public int TotalPopulation { get; set; }
     public int DepartedTotal { get; set; }
 
+    // 子组明细（V0.2：每个子组的状态与信息，按人数降序取前 N 个普通子组）
+    public List<CohortReportRow> Cohorts { get; set; } = new();
+    public int NormalCohortCount { get; set; }
+
+    // 组织者（V0.2）
+    public List<OrganizerReportRow> Organizers { get; set; } = new();
+
     // CA
     public List<CaReportRow> Cas { get; set; } = new();
 
@@ -53,6 +60,36 @@ public sealed class StratumReportRow
     public double ResourcesPerCapita { get; set; }
     public Dictionary<string, int> Actions { get; set; } = new();
     public int ActionPeople { get; set; }
+    public int CohortCount { get; set; }
+}
+
+/// <summary>子组明细行（V0.2）。</summary>
+public sealed class CohortReportRow
+{
+    public string CohortId { get; set; } = "";
+    public string Stratum { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public int Population { get; set; }
+    public double Pressure { get; set; }
+    public double Load { get; set; }
+    public double ResourcesPerCapita { get; set; }
+    public string Info { get; set; } = "";
+    public string Memory { get; set; } = "";
+    public string Actions { get; set; } = "";
+    public bool IsCaParticipant { get; set; }
+}
+
+public sealed class OrganizerReportRow
+{
+    public string OrganizerId { get; set; } = "";
+    public string Stratum { get; set; } = "";
+    public string OriginTag { get; set; } = "";
+    public double Capability { get; set; }
+    public int Connections { get; set; }
+    public double Motivation { get; set; }
+    public bool Available { get; set; }
+    public string? LeadingCaId { get; set; }
+    public string LastAction { get; set; } = "";
 }
 
 public sealed class CaReportRow

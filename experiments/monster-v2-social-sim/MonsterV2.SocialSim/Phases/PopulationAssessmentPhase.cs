@@ -4,57 +4,73 @@ using MonsterV2.SocialSim.Model;
 namespace MonsterV2.SocialSim.Phases;
 
 /// <summary>
-/// 阶段 3：Population Assessment —— 根据客观世界状态推导各人口组主观状态。
-/// 压力变化记入效果账本（State Settlement 统一入账）。
-/// 领土/救济等客观条件的改善只会通过这条推导路径降低压力，
-/// 领主的"决定"本身在这里没有效果（决定 ≠ 执行）。
+/// 阶段 3：Population Assessment —— 根据客观世界状态推导各子组主观状态。
+/// V0.2 双信号（§九.6）：当日实际短缺（急性，今天饿不饿）与储备安全垫（慢性，
+/// 明天撑不撑得住）独立进压力模型；跨 Tick 记忆（挫败感）按子组更新（§九.2）。
+/// 所有压力变化记入效果账本，State Settlement 统一入账。
 /// </summary>
 public static class PopulationAssessmentPhase
 {
     public static void Run(SimState state)
     {
         var cfg = state.Config;
-        double deficit = state.World.LastDeficitRatio; // 上一 Tick 结算出的缺口比例
+        double shortfall = state.World.DailyShortfall;   // 急性：当日实际短缺 [0,1]
+        double cushion = state.World.ReserveCushion;     // 慢性：储备安全垫（天）
 
-        foreach (var g in state.Groups)
+        foreach (var c in state.Cohorts)
         {
-            if (g.PopulationCount <= 0) continue;
+            if (c.PopulationCount <= 0) continue;
 
-            // 缺粮压力：缺口越大、阶层事件敏感度越高（贫农家底薄，同一缺口更痛）
-            if (deficit > 0.005)
+            // 急性：当日吃不上饭的部分（0 = 当天有饭，1 = 当天绝粮）
+            if (shortfall > 0.01)
             {
-                double scarcity = cfg.Pressure.ScarcityPressurePerFullDeficit * deficit * g.EventSensitivity;
+                double acute = cfg.Pressure.ShortfallPressurePerFullShortfall * shortfall * c.EventSensitivity;
                 state.Effects.Record(state.Tick, EffectSource.Event, EffectKind.PressureDelta,
-                    g.PopulationId, scarcity, $"缺粮(缺口 {deficit:P0})压力上升");
+                    c.CohortId, acute, $"当日短缺 {shortfall:P0} 急性压力");
             }
-            else if (deficit < 0.005 && state.World.FoodReserve >= g.PopulationCount * cfg.Village.DailyFoodNeedPerCapita)
+
+            // 慢性：安全垫不足 3 天即开始焦虑，零垫时满额（与急性独立采样）
+            double cushionGap = Math.Clamp(1 - cushion / Math.Max(0.01, cfg.Pressure.CushionAnxietyThresholdDays), 0, 1);
+            if (cushionGap > 0.01)
             {
-                // 口粮充足时压力自然消退；超载越高回落越快（恐慌随条件正常化消退）
-                double overload = Math.Max(0, g.Load - 1.0);
+                double chronic = cfg.Pressure.CushionPressureAtZeroCushion * cushionGap * c.EventSensitivity;
+                state.Effects.Record(state.Tick, EffectSource.Event, EffectKind.PressureDelta,
+                    c.CohortId, chronic, $"储备安全垫 {cushion:F1} 天 慢性焦虑");
+            }
+
+            // 债务烙印：每 Tick 基线压力注入（有债务者的日常重负；整组常数，分裂后各承全额）
+            if (c.DebtPressure > 0)
+            {
+                state.Effects.Record(state.Tick, EffectSource.Event, EffectKind.PressureDelta,
+                    c.CohortId, c.DebtPressure, "债务常年压力", perCapita: false);
+            }
+
+            // 缓解：口粮无虞（当天吃得饱 + 安全垫充足）时压力回落；超载回落更快
+            if (shortfall <= 0.01 && cushion >= cfg.Pressure.CushionAnxietyThresholdDays)
+            {
+                double overload = Math.Max(0, c.Load - 1.0);
                 double decay = cfg.Pressure.DecayPerTickWhenFed * (1 + overload * 1.0);
                 state.Effects.Record(state.Tick, EffectSource.Event, EffectKind.PressureDelta,
-                    g.PopulationId, -decay, "口粮充足压力回落");
+                    c.CohortId, -decay, "口粮充足压力回落");
             }
         }
 
-        // —— 挫败感更新：上 Tick 求助/请愿而领主无实质回应 → 挫败感累积（集体行动动员因子之一）。
-        //    挫败感必须有现实诉求基础：缺口消失后求助无门不再累积挫败，反而逐步消退。 ——
-        foreach (var (stratum, streak) in state.SeekHelpStreak)
+        // —— 挫败感（子组级，§九.2）：本子组连续求助而领主无实质回应 → 累积；
+        //    本子组最近实际受援 → 归零；村中已无短缺而求助 → 衰减（诉求失去现实基础） ——
+        foreach (var c in state.Cohorts)
         {
-            var responded = state.PoliticalResponses.Any(r =>
-                r.Tick == state.World.Tick - 1 && (r.Delivered > 0 || r.Decision is LordDecisionType.Accept or LordDecisionType.PartialAccept));
-            if (responded)
+            bool personallyRelieved = c.LastReliefTick is int t && t >= state.Tick - 2;
+            if (personallyRelieved)
             {
-                state.Frustration[stratum] = 0;
+                c.Frustration = 0; // 受援即归零（记忆更新不需要单独的结构事件记录）
             }
-            else if (streak > 0 && state.World.LastDeficitRatio > 0.05)
+            else if (c.SeekHelpStreak > 0 && shortfall > 0.05)
             {
-                state.Frustration[stratum] = Math.Min(3.0,
-                    state.Frustration[stratum] + cfg.Actions.CollectiveAction.FrustrationFromFailedSeekHelp);
+                c.Frustration = Math.Min(3.0, c.Frustration + cfg.Actions.CollectiveAction.FrustrationFromFailedSeekHelp);
             }
-            else if (state.World.LastDeficitRatio <= 0.05)
+            else if (shortfall <= 0.05)
             {
-                state.Frustration[stratum] = Math.Max(0, state.Frustration[stratum] - 0.5);
+                c.Frustration = Math.Max(0, c.Frustration - 0.5);
             }
         }
     }

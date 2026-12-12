@@ -1,5 +1,5 @@
 using MonsterV2.SocialSim.Config;
-using MonsterV2.SocialSim.Model;
+using MonsterV2.SocialSim.Engine;
 using MonsterV2.SocialSim.Tests;
 
 namespace MonsterV2.SocialSim.Tests;
@@ -8,21 +8,19 @@ namespace MonsterV2.SocialSim.Tests;
 public class ConfigTests
 {
     [Fact]
-    public void Shipped_Config_Loads_And_Preserves_Stratum_Distinctions()
+    public void Shipped_Config_Loads_And_Keeps_Strata_Cohort_Distinctions()
     {
         var cfg = TestEnv.LoadShippedConfig();
-
-        Assert.Equal("清河村严重洪水", cfg.Scenario.Name);
-        Assert.Equal(1000,
-            cfg.Village.InitialPopulation.Values.Sum());
+        Assert.Equal(1000, cfg.Village.InitialPopulation.Values.Sum());
         Assert.Equal(3, cfg.Strata.Count);
         // 三阶层关键参数两两不同（不可合并成分数）
-        var caps = cfg.Strata.Values.Select(s => s.BasePressureCapacity).ToHashSet();
-        var sens = cfg.Strata.Values.Select(s => s.FloodSensitivity).ToHashSet();
-        var res = cfg.Strata.Values.Select(s => s.InitialResourcesPerCapita).ToHashSet();
-        Assert.Equal(3, caps.Count);
-        Assert.Equal(3, sens.Count);
-        Assert.Equal(3, res.Count);
+        Assert.Equal(3, cfg.Strata.Values.Select(s => s.BasePressureCapacity).ToHashSet().Count);
+        Assert.Equal(3, cfg.Strata.Values.Select(s => s.FloodSensitivity).ToHashSet().Count);
+        Assert.Equal(3, cfg.Strata.Values.Select(s => s.InitialResourcesPerCapita).ToHashSet().Count);
+        // 每个有人的阶层都有初始子组方案
+        foreach (var (key, n) in cfg.Village.InitialPopulation)
+            if (n > 0)
+                Assert.True(cfg.CohortInit.Plans.GetValueOrDefault(key, []).Count > 0);
     }
 
     [Fact]
@@ -38,24 +36,27 @@ public class ConfigTests
     }
 
     [Fact]
-    public void Zero_Population_Throws()
+    public void Stratum_Without_Cohort_Plan_Throws()
     {
-        var json = """
-        {
-          "scenario": { "name": "空村", "regionId": 1, "defaultDays": 5, "defaultSeed": 1 },
-          "village": { "initialPopulation": { "RichFarmer": 0, "CommonFarmer": 0, "PoorFarmer": 0 },
-                       "initialFoodReserve": 100, "initialFieldHealth": 1.0,
-                       "dailyFoodNeedPerCapita": 1.0, "baseProductionPerCapita": 1.0,
-                       "fieldRepairPerHundredWorkers": 0.02, "workIncomePerCapita": 0.2 },
-          "strata": {
-            "RichFarmer": { "displayName": "富", "basePressureCapacity": 80, "initialResourcesPerCapita": 20, "floodSensitivity": 0.5, "migrationCostPerCapita": 3, "canCoordinate": true, "aidShareCapPerTick": 0.1 },
-            "CommonFarmer": { "displayName": "普", "basePressureCapacity": 65, "initialResourcesPerCapita": 6, "floodSensitivity": 1.0, "migrationCostPerCapita": 3, "canCoordinate": true, "aidShareCapPerTick": 0.1 },
-            "PoorFarmer": { "displayName": "贫", "basePressureCapacity": 50, "initialResourcesPerCapita": 2, "floodSensitivity": 1.5, "migrationCostPerCapita": 3, "canCoordinate": false, "aidShareCapPerTick": 0.1 }
-          }
-        }
-        """;
-        var ex = Assert.Throws<ConfigException>(() => ConfigLoader.LoadFromJson(json, "zero-pop"));
-        Assert.Contains("初始总人口", ex.Message);
+        var cfg = TestEnv.Clone(TestEnv.LoadShippedConfig());
+        cfg.CohortInit.Plans.Remove("PoorFarmer");
+        var json = System.Text.Json.JsonSerializer.Serialize(cfg);
+        var ex = Assert.Throws<ConfigException>(() => ConfigLoader.LoadFromJson(json, "no-plan"));
+        Assert.Contains("cohortInit", ex.Message);
+    }
+
+    [Fact]
+    public void Cohort_Plan_Over_100_Percent_Throws()
+    {
+        var cfg = TestEnv.Clone(TestEnv.LoadShippedConfig());
+        cfg.CohortInit.Plans["PoorFarmer"] =
+        [
+            new InitialCohortConfig { Share = 0.8, Tag = "Plain" },
+            new InitialCohortConfig { Share = 0.8, Tag = "Kin" },
+        ];
+        var json = System.Text.Json.JsonSerializer.Serialize(cfg);
+        var ex = Assert.Throws<ConfigException>(() => ConfigLoader.LoadFromJson(json, "over-share"));
+        Assert.Contains("份额合计", ex.Message);
     }
 
     [Fact]
@@ -64,7 +65,7 @@ public class ConfigTests
         var runner = TestEnv.MakeRunner(TestEnv.LoadShippedConfig(), seed: 42);
         TestEnv.RunWithConservation(runner, 5);
         Assert.Equal(5, runner.State.World.Tick);
-        Assert.True(runner.Reports.Count == 5);
-        Assert.All(runner.Reports, r => Assert.True(r.ConservationTotal == 1000));
+        Assert.Equal(5, runner.Reports.Count);
+        Assert.All(runner.Reports, r => Assert.Equal(1000, r.ConservationTotal));
     }
 }

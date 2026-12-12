@@ -12,10 +12,15 @@ public sealed class PopulationLedger
     public int InitialTotal { get; }
     public List<MigrationRecord> Migrations { get; } = new();
 
+    /// <summary>累计决定迁徙的人数（成功 + 失败，迁徙率分母）。</summary>
+    public int MigrationAttemptedPeople { get; private set; }
+
     /// <summary>本 Tick 各阶层分离进 CA 的人数（报告用，每 Tick 重置）。</summary>
     public Dictionary<string, int> LastTickCaTransfers { get; } = new();
 
     public int DepartedTotal => Migrations.Where(m => m.Success).Sum(m => m.Count);
+
+    public void RecordAttempt(int count) => MigrationAttemptedPeople += Math.Max(0, count);
 
     public PopulationLedger(int initialTotal) => InitialTotal = initialTotal;
 

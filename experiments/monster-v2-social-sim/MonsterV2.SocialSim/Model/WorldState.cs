@@ -1,8 +1,11 @@
 namespace MonsterV2.SocialSim.Model;
 
 /// <summary>
-/// 客观世界状态（村庄尺度）。事件只改这里；人口压力等主观状态由 Assessment 阶段
-/// 根据世界状态推导，二者不混写。
+/// 客观世界状态（村庄尺度）。事件只改这里；人口主观状态由 Assessment 阶段
+/// 根据世界状态推导。V0.2 起粮食信号拆分为两个独立量（§九.6 修正）：
+///   * DailyShortfall —— 当日实际短缺：当日可供（产出+送达）对当日消耗的缺口比例；
+///   * ReserveCushion —— 储备安全垫：储备可支撑的日数（>1 即有缓冲，0 = 手停口停）。
+/// 两者不可互相替代：前者决定"今天饿不饿"，后者决定"明天还撑不撑得住"。
 /// </summary>
 public sealed class WorldState
 {
@@ -18,31 +21,40 @@ public sealed class WorldState
     /// <summary>道路是否可通行（决定救济运输与迁徙成功率）。</summary>
     public bool RoadPassable { get; set; } = true;
 
-    /// <summary>道路中断剩余天数（洪水造成，递减至 0 后道路恢复）。</summary>
+    /// <summary>道路中断剩余天数。</summary>
     public int RoadBlockedRemainingDays { get; set; }
 
-    /// <summary>本 Tick 粮食产量（结算时写入，供报告）。</summary>
+    /// <summary>本 Tick 粮食产量。</summary>
     public double LastFoodProduction { get; set; }
 
-    /// <summary>本 Tick 口粮消耗（结算时写入，供报告）。</summary>
+    /// <summary>本 Tick 口粮消耗。</summary>
     public double LastFoodConsumption { get; set; }
 
-    /// <summary>本 Tick 缺口比例 [0,1]（供 Assessment 使用）。</summary>
-    public double LastDeficitRatio { get; set; }
+    /// <summary>本 Tick 实际送达的救济粮（含零散求助）。</summary>
+    public double LastReliefDelivered { get; set; }
 
-    /// <summary>村庄整体状态。</summary>
-    public VillageStatus Status => FoodPerCapitaRatio switch
-    {
-        >= 1.0 => VillageStatus.Normal,
-        >= 0.5 => VillageStatus.Strained,
-        _ => VillageStatus.Crisis,
-    };
+    /// <summary>
+    /// 当日实际短缺 [0,1]：max(0, 1 − (产出+送达+期初可动用) / 消耗)。
+    /// =0 表示当天吃得上饭；=1 表示当天绝粮。决定"急性生存压力"。
+    /// </summary>
+    public double DailyShortfall { get; set; }
 
-    /// <summary>储备可支撑天数（按总人口日需），供报告。</summary>
+    /// <summary>
+    /// 储备安全垫（天）：结算后储备 / 日消耗。&lt;1 表示撑不到一天，=0 表示无隔夜粮。
+    /// 决定"慢性焦虑压力"，与 DailyShortfall 独立采样进压力模型。
+    /// </summary>
+    public double ReserveCushion { get; set; }
+
+    /// <summary>储备可支撑天数（= ReserveCushion，供报告直接读）。</summary>
     public double ReserveDays(int population, double needPerCapita)
         => population * needPerCapita <= 0 ? 0 : FoodReserve / (population * needPerCapita);
 
-    public double FoodPerCapitaRatio => LastFoodConsumption > 0 ? FoodReserve / LastFoodConsumption : 1.0;
+    public VillageStatus Status => (DailyShortfall, ReserveCushion) switch
+    {
+        ( <= 0.02, >= 1.0) => VillageStatus.Normal,
+        ( <= 0.30, >= 0.5) => VillageStatus.Strained,
+        _ => VillageStatus.Crisis,
+    };
 }
 
 public enum VillageStatus
@@ -52,18 +64,16 @@ public enum VillageStatus
     Crisis,
 }
 
-/// <summary>可获得的信息板。行动选择的"可获得的信息"输入。</summary>
+/// <summary>
+/// 公共信息板：全村可见的事实（官府布告、道路状态）。
+/// 私有信息（领主粮仓、邻村收留）不再放在这里 —— V0.2 起按 Cohort 的
+/// InformationState 逐子组传播（存在认知差异，可造成子组分裂）。
+/// </summary>
 public sealed class InfoBoard
 {
-    /// <summary>村民是否知道领主粮仓规模（洪水后第 N 天才知晓）。</summary>
-    public bool LordGranaryKnown { get; set; }
-
-    /// <summary>村民是否知道邻村愿意接收移民。</summary>
-    public bool NeighborVillageKnown { get; set; }
-
-    /// <summary>领主是否已宣布带征（影响税负怨气与目标可行性）。</summary>
+    /// <summary>领主是否已宣布带征（公共布告）。</summary>
     public bool LevyAnnounced { get; set; }
 
-    /// <summary>最近一次道路状态为可通行的时间（信息滞后一 Tick）。</summary>
+    /// <summary>道路状态（公共可见，滞后一 Tick）。</summary>
     public bool RoadPassableKnown { get; set; } = true;
 }
