@@ -1,0 +1,22 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonsterV2.SocialSim", "MonsterV2.SocialSim\MonsterV2.SocialSim.csproj", "{6A1B3E20-52C4-4B7E-9A7C-101B0A11C001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonsterV2.SocialSim.Tests", "MonsterV2.SocialSim.Tests\MonsterV2.SocialSim.Tests.csproj", "{6A1B3E20-52C4-4B7E-9A7C-101B0A11C002}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A1B3E20-52C4-4B7E-9A7C-101B0A11C002}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

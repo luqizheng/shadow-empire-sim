@@ -1,0 +1,138 @@
+{
+  "$comment": "MONSTER V2 第一阶段模拟场景：清河村严重洪水。所有可调参数集中于此，禁止散落在代码中。数值口径：粮食单位=人日（1 人 1 天口粮），资源为抽象行动资源（可理解为钱/物资）。",
+  "scenario": {
+    "name": "清河村严重洪水",
+    "regionId": 1,
+    "defaultDays": 30,
+    "defaultSeed": 42
+  },
+
+  "village": {
+    "initialPopulation": {
+      "RichFarmer": 100,
+      "CommonFarmer": 600,
+      "PoorFarmer": 300
+    },
+    "initialFoodReserve": 1600,
+    "initialFieldHealth": 1.0,
+    "dailyFoodNeedPerCapita": 1.0,
+    "baseProductionPerCapita": 1.25,
+    "fieldRepairPerHundredWorkers": 0.025,
+    "workIncomePerCapita": 0.25
+  },
+
+  "pressure": {
+    "maxPressure": 100.0,
+    "decayPerTickWhenFed": 1.2,
+    "scarcityPressurePerFullDeficit": 14.0,
+    "resourceLossSensitivity": 3.0,
+    "reliefPressureReliefPerFood": 9.0,
+    "aidPressureReliefPerTick": 2.5,
+    "levyPressureRich": 4.0,
+    "levyPressureCommon": 3.0,
+    "levyPressurePoor": 1.0
+  },
+
+  "flood": {
+    "day": 1,
+    "name": "严重洪水",
+    "severity": 1.0,
+    "pressureShockBase": 34.0,
+    "fieldDamageRatio": 0.55,
+    "reserveLossRatio": 0.40,
+    "poorResourceLossRatio": 0.50,
+    "roadBlockedDays": 5,
+    "lordGranaryInfoRevealDay": 3,
+    "neighborVillageInfoRevealDay": 6
+  },
+
+  "levy": {
+    "dueDay": 12,
+    "name": "秋赋带征",
+    "perCapita": { "RichFarmer": 2.0, "CommonFarmer": 1.0, "PoorFarmer": 0.5 },
+    "collectionRate": 0.9
+  },
+
+  "strata": {
+    "RichFarmer": {
+      "displayName": "富农",
+      "basePressureCapacity": 80.0,
+      "initialResourcesPerCapita": 20.0,
+      "floodSensitivity": 0.55,
+      "migrationCostPerCapita": 3.0,
+      "migrationAttachment": 0.25,
+      "canCoordinate": true,
+      "aidShareCapPerTick": 0.12
+    },
+    "CommonFarmer": {
+      "displayName": "普通农民",
+      "basePressureCapacity": 65.0,
+      "initialResourcesPerCapita": 6.0,
+      "floodSensitivity": 1.0,
+      "migrationCostPerCapita": 3.0,
+      "migrationAttachment": 0.6,
+      "canCoordinate": true,
+      "aidShareCapPerTick": 0.10
+    },
+    "PoorFarmer": {
+      "displayName": "贫农",
+      "basePressureCapacity": 50.0,
+      "initialResourcesPerCapita": 2.0,
+      "floodSensitivity": 1.55,
+      "migrationCostPerCapita": 3.0,
+      "migrationAttachment": 1.0,
+      "canCoordinate": false,
+      "aidShareCapPerTick": 0.08
+    }
+  },
+
+  "actions": {
+    "stay":         { "base": 30.0, "loadFactor": 1.2 },
+    "work":         { "base": 10.0, "loadFactor": 0.5, "repairNeedFactor": 1.0 },
+    "seekHelp":     { "base": 10.0, "aidExpectationFactor": 1.0 },
+    "petition":     { "base": 12.0, "gateSeekHelpTicks": 2 },
+    "migrate":      { "base": 16.0, "roadBlockedPenalty": 0.25, "successProbRoadPassable": 0.85, "successProbRoadBlocked": 0.15, "resourceLossOnFailurePerCapita": 0.4 },
+    "mutualAid":    { "base": 10.0, "surplusThresholdPerCapita": 1.5 },
+    "observe":      { "base": 6.0, "revealAccelerationTicks": 1 },
+    "collectiveAction": { "base": 14.0, "frustrationFromFailedSeekHelp": 0.5 }
+  },
+
+  "ca": {
+    "minParticipants": 30,
+    "dissolveFloor": 15,
+    "coordinationThreshold": 1.5,
+    "strengthGainPerTickWithQuorum": 0.75,
+    "organizerBonus": 0.75,
+    "halfWeightObjectiveTypes": ["FoodRelief"],
+    "abandonAfterTicksWithoutAction": 8,
+    "leaveProbOnRejection": 0.35,
+    "leaveProbOnDefer": 0.15,
+    "leaveProbPerTickCalm": 0.10,
+    "completePressureLoadThreshold": 0.9,
+    "completeDeficitThreshold": 0.25
+  },
+
+  "lord": {
+    "name": "河间领主",
+    "granaryFood": 1200,
+    "granaryReserveFloor": 200,
+    "resources": 400,
+    "relationToVillagers": 60.0,
+    "authority": "Full",
+    "transportCapacityPerDay": 120,
+    "deferTicks": 2,
+    "acceptRelationThreshold": 45.0,
+    "levyConcedeParticipationThreshold": 0.10,
+    "partialReliefRatioWhenStressed": 0.5,
+    "relationGainPer100FoodDelivered": 2.0,
+    "relationLossPerRejection": 6.0,
+    "relationLossPerCollectiveAction": 4.0,
+    "relationLossPerRefusedLevy": 3.0,
+    "seekHelpSmallReliefPerRequest": 0.2,
+    "seekHelpReliefCapacityPerTick": 60
+  },
+
+  "migration": {
+    "neighborVillageCapacity": 400
+  }
+}

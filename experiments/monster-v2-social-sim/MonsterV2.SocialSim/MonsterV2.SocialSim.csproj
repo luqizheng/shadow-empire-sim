@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      MONSTER V2 人口社会行为模拟器 V0.1（独立领域验证工具）。
+
+      * 本项目是 experiments/ 下的独立验证件：验证人口行为响应与 CA 形成机制。
+      * 不是引擎实现（引擎唯一正式实现在 rust/sim），不是游戏前端（games/）。
+      * 不引用任何仓库内其他项目，不引入游戏引擎 / 数据库 / LLM。
+      * 参数全部集中在 config/village-flood-scenario.json，不在代码中散落数值。
+      * 固定随机种子保证可复现。
+    -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>MonsterV2.SocialSim</RootNamespace>
+    <AssemblyName>MonsterV2.SocialSim</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="config\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MonsterV2.SocialSim.Tests" />
+  </ItemGroup>
+
+</Project>
