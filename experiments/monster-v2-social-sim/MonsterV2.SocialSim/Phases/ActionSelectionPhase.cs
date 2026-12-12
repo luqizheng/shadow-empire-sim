@@ -4,11 +4,10 @@ using MonsterV2.SocialSim.Model;
 namespace MonsterV2.SocialSim.Phases;
 
 /// <summary>
-/// 阶段 4：Action Selection —— 按阶层组计算八类行动的倾向权重，二项抽样分配置人数。
-/// 权重同时考虑：当前压力、承压能力、阶层、可用资源、当前利益（缺粮/带征/修复需求）、
-/// 可获得的信息（信息板）、行动风险（道路/迁徙成本）、可行替代选择（救济预期/互助）。
-/// 同一阶层内部可以分化出不同行动；决策在此产生，成败在 Action Resolution 才结算。
-/// CA 参与组不重新选择：他们随 CA 行动（报告中记为 CollectiveAction）。
+/// 阶段 4：Action Selection —— 以子组自身状态（压力/承压/资源/迁徙可负担性/信息/记忆/
+/// 起源烙印）计算八类行动权重，二项抽样分配人数。同阶层不同子组因处境不同而行动不同；
+/// 权重由状态与可行选项计算，不做任何"指定分化"。决策在此产生，成败在阶段 7 才结算。
+/// CA 参与子组不重新选择：随 CA 行动（报告中记为 CollectiveAction）。
 /// </summary>
 public static class ActionSelectionPhase
 {
@@ -25,112 +24,118 @@ public static class ActionSelectionPhase
         PopulationActionType.CollectiveAction,
     };
 
+    /// <summary>行动选择的环境输入（村尺度，每 Tick 计算一次）。</summary>
+    public sealed class EnvironmentInputs
+    {
+        public double RepairNeed;         // 修田需求
+        public double RoadFactor;         // 道路风险
+        public double CrowdDamp;          // CA 已占人口比例的社会摩擦
+        public double ObserveShare;       // 观望占比（信息传播加速用）
+        public double LevyGrievance;      // 带征怨气
+    }
+
     public static void Run(SimState state)
     {
         var intents = new TickIntents();
         state.Intents = intents;
-        var cfg = state.Config;
+        var env = BuildEnvironment(state);
 
-        double relation = state.Lord.RelationToVillagers;
-        // 救济预期（可行的替代选择）：只有实际送达过救济才形成强预期；
-        // 仅知道粮仓存在时预期有限 —— 决定与承诺本身不算数。
-        double aidExpectation = state.ReliefEverDelivered
-            ? Math.Clamp(0.6 + relation / 100.0 * 0.4, 0, 1)
-            : state.Info.LordGranaryKnown ? 0.35 : 0;
-        double infoLevel = InfoLevel(state);
-        double desperation = Math.Clamp(1 - aidExpectation, 0.15, 1);
-        double repairNeed = 1 - state.World.FieldHealth;
-        double roadFactor = !state.Info.RoadPassableKnown
-            ? cfg.Actions.Migrate.RoadBlockedPenalty
-            : 1.0;
-
-        foreach (var g in state.Groups)
+        foreach (var c in state.Cohorts)
         {
-            if (g.PopulationCount <= 0) continue;
+            if (c.PopulationCount <= 0) continue;
 
-            if (g.IsCaParticipant)
+            if (c.IsCaParticipant)
             {
-                g.CurrentActions.Clear();
-                g.CurrentActions[PopulationActionType.CollectiveAction] = g.PopulationCount;
+                c.CurrentActions.Clear();
+                c.CurrentActions[PopulationActionType.CollectiveAction] = c.PopulationCount;
                 continue;
             }
 
-            double load = g.Load;
-            double urgency = Math.Min(load, 1.2); // 压力贡献饱和，防止负载 >1 时权重失控
-            double resPer = g.ResourcesPerCapita;
-            var st = g.Stratum;
-            var ac = cfg.Actions;
-            double othersLoad = OthersAverageLoad(state, g);
-
-            // CA 已占全村人口比例越高，加入集体行动的社会摩擦越大（防一窝蜂）
-            double caShare = state.Cas.Where(c => c.Status is CaStatus.Forming or CaStatus.Active or CaStatus.Paused)
-                .Sum(c => c.ParticipantCount) / (double)Math.Max(1, state.Groups.Sum(g => g.PopulationCount));
-            double crowdDamp = Math.Clamp(1 - 0.5 * caShare, 0.5, 1.0);
-
-            double wStay = ac.Stay.Base * Math.Max(0.25, ac.Stay.LoadFactor - load);
-            double wObserve = ac.Observe.Base * (1 - infoLevel);
-            double wWork = ac.Work.Base * (0.5 + load * ac.Work.LoadFactor) * (0.3 + 0.7 * repairNeed);
-            double wSeekHelp = state.Info.LordGranaryKnown
-                ? ac.SeekHelp.Base * urgency * (0.5 + 0.5 * aidExpectation * ac.SeekHelp.AidExpectationFactor)
-                : 0;
-
-            // —— 请愿：需要求助积累（或带征怨气这类现实利益诱因），不是压力的直接函数 ——
-            var petitionObjective = PetitionObjective(state, st);
-            double wPetition = 0;
-            if (petitionObjective is not null && PetitionGateOpen(state, st, petitionObjective.Value))
-            {
-                wPetition = ac.Petition.Base * urgency
-                            * Math.Clamp(0.6 + 0.4 * Math.Min(state.Frustration[st], 2.0), 0.6, 1.4)
-                            * ObjectiveGate(state, petitionObjective.Value)
-                            * crowdDamp
-                            * (st == SocialStratum.RichFarmer && !state.Info.LevyAnnounced ? 0.3 : 1.0);
-            }
-
-            // —— 迁徙：资源门槛（按可负担比例）、安土重迁（阶层）、道路风险、替代选择（救济预期） ——
-            //    压力不大时迁徙只是边缘念头（×0.1）：离乡是重决定，不由低负载人群持续外流。
-            double afford = resPer > 0 ? Math.Clamp(resPer / cfg.Strata[SimState.StratumKey(st)].MigrationCostPerCapita, 0, 1) : 0;
-            double attachment = cfg.Strata[SimState.StratumKey(st)].MigrationAttachment;
-            double wMigrate = ac.Migrate.Base * urgency * desperation * roadFactor * afford * attachment
-                              * (state.Info.NeighborVillageKnown || load > 1 ? 1.0 : 0.3)
-                              * (load > 0.6 ? 1.0 : 0.1);
-
-            // —— 互助：有余力者优先施援，他人越苦动机越强 ——
-            bool surplus = resPer >= ac.MutualAid.SurplusThresholdPerCapita;
-            double wMutualAid = ac.MutualAid.Base * (surplus ? 1.0 : 0.3) * Math.Clamp(othersLoad, 0, 1.5);
-
-            // —— 集体行动：需要共同目标可行 + 现实动员诱因（挫败或带征怨气），压力高本身永远不生成 CA ——
-            var collectiveObjective = CollectiveObjective(state, st);
-            double wCollective = 0;
-            if (collectiveObjective is not null && CollectiveGateOpen(state, st, collectiveObjective.Value))
-            {
-                wCollective = ac.CollectiveAction.Base * urgency
-                              * Math.Clamp(0.6 + 0.3 * state.Frustration[st], 0.6, 1.6)
-                              * crowdDamp;
-            }
-
-            var weights = new Dictionary<PopulationActionType, double>
-            {
-                [PopulationActionType.Stay] = wStay,
-                [PopulationActionType.Work] = wWork,
-                [PopulationActionType.SeekHelp] = wSeekHelp,
-                [PopulationActionType.Petition] = wPetition,
-                [PopulationActionType.Migrate] = wMigrate,
-                [PopulationActionType.MutualAid] = wMutualAid,
-                [PopulationActionType.Observe] = wObserve,
-                [PopulationActionType.CollectiveAction] = wCollective,
-            };
-
-            Allocate(state, g, weights);
+            var weights = ComputeWeights(state, c, env, out var petitionObjective, out var collectiveObjective);
+            Allocate(state, c, weights);
         }
 
-        CollectIntents(state, intents);
+        CollectIntents(state, intents, env);
+    }
+
+    /// <summary>
+    /// 权重计算（internal 供测试直测：同阶层不同状态的子组权重必须可区分）。
+    /// 全部因子可见：压力、承压、资源、迁徙可负担性、信息、记忆、起源烙印、风险、替代选择。
+    /// </summary>
+    internal static Dictionary<PopulationActionType, double> ComputeWeights(
+        SimState state, Cohort c, EnvironmentInputs env,
+        out CaObjectiveType? petitionObjective, out CaObjectiveType? collectiveObjective)
+    {
+        var cfg = state.Config;
+        var ac = cfg.Actions;
+        var sc = cfg.Strata[SimState.StratumKey(c.Stratum)];
+        double load = c.Load;
+        double urgency = Math.Min(load, 1.2); // 压力贡献饱和
+        double desperation = Math.Clamp(1 - AidExpectationOf(state, c), 0.15, 1)
+                             * (c.OriginTag.StartsWith("Kin") ? ac.Migrate.KinshipDesperationMult : 1.0);
+        double othersLoad = OthersAverageLoad(state, c);
+
+        double wStay = ac.Stay.Base * Math.Max(0.25, ac.Stay.LoadFactor - load);
+        double wObserve = ac.Observe.Base * (1 - InfoLevel(c));
+        double workBonus = c.WorkIncomeMult > 1.0 ? ac.Work.ExtraIncomeWorkBonus : 1.0;
+        double wWork = ac.Work.Base * (0.5 + load * ac.Work.LoadFactor) * (0.3 + 0.7 * env.RepairNeed) * workBonus;
+
+        // 求助：需要本子组已知粮仓信息（信息差异 → 行动差异）
+        double wSeekHelp = c.GranaryKnown
+            ? ac.SeekHelp.Base * urgency
+              * (0.5 + 0.5 * AidExpectationOf(state, c) * ac.SeekHelp.AidExpectationFactor)
+            : 0;
+
+        // 请愿：求助积累（子组自己的记忆）或带征怨气；目标按子组利益与信息决定
+        petitionObjective = PetitionObjective(state, c);
+        double wPetition = 0;
+        if (petitionObjective is not null && PetitionGateOpen(state, c, petitionObjective.Value))
+        {
+            wPetition = ac.Petition.Base * urgency
+                        * Math.Clamp(0.6 + 0.4 * Math.Min(c.Frustration, 2.0), 0.6, 1.4)
+                        * ObjectiveGate(state, c, petitionObjective.Value)
+                        * env.CrowdDamp
+                        * (c.Stratum == SocialStratum.RichFarmer && !state.Info.LevyAnnounced ? 0.3 : 1.0);
+        }
+
+        // 迁徙：可负担性（子组独立状态字段）、亲属退路、道路风险、救济预期
+        double wMigrate = ac.Migrate.Base * urgency * desperation * env.RoadFactor
+                          * c.MigrationAffordability
+                          * (c.NeighborKnown || load > 1 ? 1.0 : 0.3)
+                          * (load > 0.6 ? 1.0 : 0.1);
+
+        // 互助：有余力者施援，他人越苦动机越强
+        bool surplus = c.ResourcesPerCapita >= ac.MutualAid.SurplusThresholdPerCapita;
+        double wMutualAid = ac.MutualAid.Base * (surplus ? 1.0 : 0.3) * Math.Clamp(othersLoad, 0, 1.5);
+
+        // 集体行动：需要共同目标可行 + 本子组的真实动员动因（挫败或带征怨气）
+        collectiveObjective = CollectiveObjective(state, c);
+        double wCollective = 0;
+        if (collectiveObjective is not null && CollectiveGateOpen(state, c, collectiveObjective.Value))
+        {
+            wCollective = ac.CollectiveAction.Base * urgency
+                          * Math.Clamp(0.6 + 0.3 * c.Frustration, 0.6, 1.6)
+                          * env.CrowdDamp;
+        }
+
+        return new Dictionary<PopulationActionType, double>
+        {
+            [PopulationActionType.Stay] = wStay,
+            [PopulationActionType.Work] = wWork,
+            [PopulationActionType.SeekHelp] = wSeekHelp,
+            [PopulationActionType.Petition] = wPetition,
+            [PopulationActionType.Migrate] = wMigrate,
+            [PopulationActionType.MutualAid] = wMutualAid,
+            [PopulationActionType.Observe] = wObserve,
+            [PopulationActionType.CollectiveAction] = wCollective,
+        };
     }
 
     /// <summary>二项顺序抽样：把 n 人按归一化权重分配到各行动（聚合模拟，不逐人）。</summary>
-    private static void Allocate(SimState state, PopulationGroup g, Dictionary<PopulationActionType, double> weights)
+    private static void Allocate(SimState state, Cohort c, Dictionary<PopulationActionType, double> weights)
     {
-        g.CurrentActions.Clear();
-        int remaining = g.PopulationCount;
+        c.CurrentActions.Clear();
+        int remaining = c.PopulationCount;
         double remainingWeight = weights.Values.Sum();
 
         foreach (var action in Order)
@@ -142,131 +147,151 @@ public static class ActionSelectionPhase
             int n = state.Rng.Binomial(remaining, p);
             if (n > 0)
             {
-                g.CurrentActions[action] = n;
+                c.CurrentActions[action] = n;
                 remaining -= n;
             }
             remainingWeight -= w;
         }
         if (remaining > 0)
-            g.CurrentActions[PopulationActionType.Stay] = g.CurrentActions.GetValueOrDefault(PopulationActionType.Stay) + remaining;
+            c.CurrentActions[PopulationActionType.Stay] = c.CurrentActions.GetValueOrDefault(PopulationActionType.Stay) + remaining;
     }
 
-    private static void CollectIntents(SimState state, TickIntents intents)
+    private static void CollectIntents(SimState state, TickIntents intents, EnvironmentInputs env)
     {
-        foreach (var g in state.Groups)
+        foreach (var c in state.Cohorts)
         {
-            if (g.PopulationCount <= 0 || g.IsCaParticipant) continue;
-            var st = g.Stratum;
+            if (c.PopulationCount <= 0 || c.IsCaParticipant) continue;
 
-            if (g.CurrentActions.TryGetValue(PopulationActionType.Petition, out var petition))
+            if (c.CurrentActions.TryGetValue(PopulationActionType.Petition, out var petition))
             {
-                var obj = PetitionObjective(state, st) ?? CaObjectiveType.FoodRelief;
-                intents.AddParticipant(intents.PetitionChoosers, obj, st, petition);
+                var obj = PetitionObjective(state, c) ?? CaObjectiveType.FoodRelief;
+                intents.AddCohortChoosers(intents.PetitionChoosers, obj, c.CohortId, petition);
             }
-            if (g.CurrentActions.TryGetValue(PopulationActionType.CollectiveAction, out var collective))
+            if (c.CurrentActions.TryGetValue(PopulationActionType.CollectiveAction, out var collective))
             {
-                var obj = CollectiveObjective(state, st) ?? CaObjectiveType.FoodRelief;
-                intents.AddParticipant(intents.CollectiveChoosers, obj, st, collective);
+                var obj = CollectiveObjective(state, c) ?? CaObjectiveType.FoodRelief;
+                intents.AddCohortChoosers(intents.CollectiveChoosers, obj, c.CohortId, collective);
             }
-            if (g.CurrentActions.TryGetValue(PopulationActionType.SeekHelp, out var help))
-                intents.SeekHelpChoosers[st] = intents.SeekHelpChoosers.GetValueOrDefault(st) + help;
-            if (g.CurrentActions.TryGetValue(PopulationActionType.Work, out var work))
-                intents.WorkChoosers[st] = intents.WorkChoosers.GetValueOrDefault(st) + work;
-            if (g.CurrentActions.TryGetValue(PopulationActionType.MutualAid, out var aid))
-                intents.MutualAidChoosers[st] = intents.MutualAidChoosers.GetValueOrDefault(st) + aid;
-            if (g.CurrentActions.TryGetValue(PopulationActionType.Migrate, out var mig))
-                intents.MigrateChoosers[st] = intents.MigrateChoosers.GetValueOrDefault(st) + mig;
-            if (g.CurrentActions.TryGetValue(PopulationActionType.Observe, out var obs))
+            if (c.CurrentActions.TryGetValue(PopulationActionType.SeekHelp, out var help))
+                intents.SeekHelpChoosers[c.CohortId] = intents.SeekHelpChoosers.GetValueOrDefault(c.CohortId) + help;
+            if (c.CurrentActions.TryGetValue(PopulationActionType.Work, out var work))
+                intents.WorkChoosers[c.CohortId] = intents.WorkChoosers.GetValueOrDefault(c.CohortId) + work;
+            if (c.CurrentActions.TryGetValue(PopulationActionType.MutualAid, out var aid))
+                intents.MutualAidChoosers[c.CohortId] = intents.MutualAidChoosers.GetValueOrDefault(c.CohortId) + aid;
+            if (c.CurrentActions.TryGetValue(PopulationActionType.Migrate, out var mig))
+                intents.MigrateChoosers[c.CohortId] = intents.MigrateChoosers.GetValueOrDefault(c.CohortId) + mig;
+            if (c.CurrentActions.TryGetValue(PopulationActionType.Observe, out var obs))
                 intents.ObserveTotal += obs;
         }
 
-        // 求助连击（请愿/集体行动的前置条件）与观望信号
-        foreach (var (stratum, _) in state.SeekHelpStreak)
+        // 求助连击（请愿/集体行动的前置）按子组记忆更新
+        foreach (var c in state.Cohorts)
         {
-            int help = intents.SeekHelpChoosers.GetValueOrDefault(stratum);
-            state.SeekHelpStreak[stratum] = help > 0 ? state.SeekHelpStreak[stratum] + 1 : 0;
+            if (c.PopulationCount <= 0 || c.IsCaParticipant) continue;
+            int help = intents.SeekHelpChoosers.GetValueOrDefault(c.CohortId);
+            c.SeekHelpStreak = help > 0 ? c.SeekHelpStreak + 1 : 0;
         }
-        int totalPop = state.Groups.Sum(g => g.PopulationCount);
-        state.ObserveLastTick = totalPop > 0 && (double)intents.ObserveTotal / totalPop > 0.10;
+
+        int totalPop = state.Cohorts.Sum(c => c.PopulationCount);
+        env.ObserveShare = totalPop > 0 ? (double)intents.ObserveTotal / totalPop : 0;
+        state.ObserveLastTick = env.ObserveShare > 0.10;
         state.PendingHelpRequests = intents.SeekHelpChoosers.Values.Sum();
     }
 
-    // —— 目标可行性（可获得的信息 / 当前利益） ——
-
-    /// <summary>
-    /// 请愿门槛：求助积累达标（有组织化前史），或带征怨气这类现实利益诱因已经存在。
-    /// 压力本身永远不构成门槛的充分条件。
-    /// </summary>
-    private static bool PetitionGateOpen(SimState state, SocialStratum st, CaObjectiveType objective)
-        => state.SeekHelpStreak[st] >= state.Config.Actions.Petition.GateSeekHelpTicks
-           || state.Cas.Any(ca => ca.Objective == objective && ca.Status is CaStatus.Active or CaStatus.Forming or CaStatus.Paused)
-           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
-
-    /// <summary>
-    /// 集体行动门槛：挫败 + 求助积累（诉求曾求助无门），或带征怨气（现实利益受损）。
-    /// </summary>
-    private static bool CollectiveGateOpen(SimState state, SocialStratum st, CaObjectiveType objective)
-        => (state.Frustration[st] >= 1 && state.SeekHelpStreak[st] >= state.Config.Actions.Petition.GateSeekHelpTicks)
-           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
-
-    /// <summary>动员诱因：集体行动/CA 形成的现实动因检查（挫败感或带征怨气）。</summary>
-    internal static bool HasMobilizationGrievance(SimState state, SocialStratum st, CaObjectiveType objective)
-        => state.Frustration[st] >= 1.0
-           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
-
-    /// <summary>
-    /// 目标是否当前可行：FoodRelief 需已知领主粮仓且灾情缺口仍存在（缺口消失则诉求失效，
-    /// 不会产生"僵尸 CA"）；TaxReduction 需带征怨气已生；CollectiveMigration 需知邻村收留。
-    /// </summary>
-    public static double ObjectiveGate(SimState state, CaObjectiveType objective) => objective switch
+    /// <summary>村尺度环境输入（每 Tick 一次，与子组状态区分开）。</summary>
+    internal static EnvironmentInputs BuildEnvironment(SimState state)
     {
-        // 缺口存在 + 已知粮仓 + 救济诉求近期未被满足过（满足后冷却 5 天）
+        var cfg = state.Config;
+        double repairNeed = 1 - state.World.FieldHealth;
+        double roadFactor = !state.Info.RoadPassableKnown
+            ? cfg.Actions.Migrate.RoadBlockedPenalty
+            : 1.0;
+        double caShare = state.Cas.Where(x => x.Status is CaStatus.Forming or CaStatus.Active or CaStatus.Paused)
+            .Sum(x => x.ParticipantCount) / (double)Math.Max(1, state.Cohorts.Sum(c => c.PopulationCount));
+        double crowdDamp = Math.Clamp(1 - 0.5 * caShare, 0.5, 1.0);
+
+        return new EnvironmentInputs
+        {
+            RepairNeed = repairNeed,
+            RoadFactor = roadFactor,
+            CrowdDamp = crowdDamp,
+            LevyGrievance = state.LevyGrievance,
+        };
+    }
+
+    /// <summary>
+    /// 救济预期（可行替代选择）——按子组自身信息与受援史：
+    /// 实际送达过救济 → 强预期；仅听说粮仓 → 有限预期；一无所知 → 近乎为零。
+    /// 决定与承诺本身不算数。
+    /// </summary>
+    internal static double AidExpectationOf(SimState state, Cohort c)
+    {
+        if (!c.GranaryKnown) return 0.05;
+        double relation = state.Lord.RelationToVillagers;
+        return state.ReliefEverDelivered
+            ? Math.Clamp(0.6 + relation / 100.0 * 0.4, 0, 1)
+            : 0.35;
+    }
+
+    // —— 目标可行性（子组自己的信息与利益） ——
+
+    /// <summary>子组信息水平 [0,1]：私有信息 + 公共信息。</summary>
+    public static double InfoLevel(Cohort c) =>
+        ((c.GranaryKnown ? 1 : 0) + (c.NeighborKnown ? 1 : 0)
+         + (1) /*道路公共已知*/ + (0)) / 4.0;
+
+    /// <summary>目标对子组是否可行：信息在子组手里，不在村手里。</summary>
+    public static double ObjectiveGate(SimState state, Cohort c, CaObjectiveType objective) => objective switch
+    {
         CaObjectiveType.FoodRelief =>
-            state.Info.LordGranaryKnown
-            && state.World.LastDeficitRatio > 0.05
+            c.GranaryKnown && state.World.DailyShortfall > 0.05
             && (state.LastReliefCompletedTick is null || state.Tick > state.LastReliefCompletedTick + 5)
                 ? 1.0 : 0.0,
         CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy => state.LevyGrievance > 0 ? 1.0 : 0.0,
-        CaObjectiveType.CollectiveMigration => state.Info.NeighborVillageKnown ? 1.0 : 0.0,
+        CaObjectiveType.CollectiveMigration => c.NeighborKnown ? 1.0 : 0.0,
         _ => 0.0,
     };
 
-    /// <summary>请愿目标按阶层当前利益决定：带征怨气起 → 税；否则 → 粮食救济。</summary>
-    public static CaObjectiveType? PetitionObjective(SimState state, SocialStratum st)
+    /// <summary>请愿目标按子组利益：带征怨气起 → 税；否则 → 粮食救济。</summary>
+    public static CaObjectiveType? PetitionObjective(SimState state, Cohort c)
     {
-        if (state.LevyGrievance > 0 && st is SocialStratum.RichFarmer or SocialStratum.CommonFarmer)
+        if (state.LevyGrievance > 0 && c.Stratum is SocialStratum.RichFarmer or SocialStratum.CommonFarmer)
             return CaObjectiveType.TaxReduction;
         return CaObjectiveType.FoodRelief;
     }
 
-    /// <summary>集体行动目标按阶层当前利益与信息决定。</summary>
-    public static CaObjectiveType? CollectiveObjective(SimState state, SocialStratum st)
+    /// <summary>集体行动目标按子组利益与信息。</summary>
+    public static CaObjectiveType? CollectiveObjective(SimState state, Cohort c)
     {
-        if (state.LevyGrievance > 0 && st is SocialStratum.RichFarmer or SocialStratum.CommonFarmer)
+        if (state.LevyGrievance > 0 && c.Stratum is SocialStratum.RichFarmer or SocialStratum.CommonFarmer)
             return CaObjectiveType.TaxReduction;
-        if (st == SocialStratum.PoorFarmer &&
-            state.Info.NeighborVillageKnown &&
-            state.World.LastDeficitRatio > 0.2 &&
+        if (c.Stratum == SocialStratum.PoorFarmer &&
+            c.NeighborKnown &&
+            state.World.DailyShortfall > 0.2 &&
             state.Lord.RelationToVillagers < 40)
             return CaObjectiveType.CollectiveMigration;
         return CaObjectiveType.FoodRelief;
     }
 
-    private static double InfoLevel(SimState state)
-    {
-        var known = new[]
-        {
-            state.Info.LordGranaryKnown,
-            state.Info.NeighborVillageKnown,
-            state.Info.LevyAnnounced,
-            state.Info.RoadPassableKnown,
-        };
-        return known.Count(b => b) / (double)known.Length;
-    }
+    /// <summary>请愿门槛：本子组求助积累达标 / 同类 CA 存在 / 带征怨气（现实利益诱因）。</summary>
+    private static bool PetitionGateOpen(SimState state, Cohort c, CaObjectiveType objective)
+        => c.SeekHelpStreak >= state.Config.Actions.Petition.GateSeekHelpTicks
+           || state.Cas.Any(ca => ca.Objective == objective && ca.Status is CaStatus.Active or CaStatus.Forming or CaStatus.Paused)
+           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
 
-    private static double OthersAverageLoad(SimState state, PopulationGroup self)
+    /// <summary>集体行动门槛：本子组挫败 + 求助积累，或带征怨气。</summary>
+    private static bool CollectiveGateOpen(SimState state, Cohort c, CaObjectiveType objective)
+        => (c.Frustration >= 1 && c.SeekHelpStreak >= state.Config.Actions.Petition.GateSeekHelpTicks)
+           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
+
+    /// <summary>动员诱因：挫败感（子组自己的）或带征怨气。</summary>
+    internal static bool HasMobilizationGrievance(SimState state, Cohort c, CaObjectiveType objective)
+        => c.Frustration >= 1.0
+           || (objective is CaObjectiveType.TaxReduction or CaObjectiveType.RefuseLevy && state.LevyGrievance > 0);
+
+    private static double OthersAverageLoad(SimState state, Cohort self)
     {
-        var others = state.Groups
+        var others = state.Cohorts
             .Where(o => !o.IsCaParticipant && o.PopulationCount > 0 && o.Stratum != self.Stratum)
             .ToList();
         if (others.Count == 0) return 0;

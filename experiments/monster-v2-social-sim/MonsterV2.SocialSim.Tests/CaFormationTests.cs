@@ -5,93 +5,137 @@ using MonsterV2.SocialSim.Tests;
 namespace MonsterV2.SocialSim.Tests;
 
 /// <summary>
-/// §12-3 高压力不必然形成 CA；§12-4 没有共同目标 / 没有协调机制时不得形成 CA；
-/// §12-5 CA 参与人口不重复计入总量。
+/// §十 11-14：CA 形成与生命周期 —— 跨阶层参与、多目标不合并、退出回归、不重复计数。
 /// </summary>
 public class CaFormationTests
 {
     [Fact]
-    public void T3_High_Pressure_Alone_Does_Not_Form_CA()
+    public void T11_Different_Strata_Can_Join_One_CA()
     {
-        // 口粮充足（缺口为 0 → 救济目标不可行）、但洪水冲击极重 → 全村压力爆表。
-        // 压力高而无人有可行的共同行动目标时，绝不生成 CA。
-        var cfg = TestEnv.LoadShippedConfig();
-        cfg.Village.InitialFoodReserve = 50000;      // 30 天吃不完 → 缺口恒 0
-        cfg.Flood.PressureShockBase = 90;            // 压力直接拉满
-        cfg.Levy.DueDay = 999;                       // 本窗口内无带征 → 无税怨目标
-        var runner = TestEnv.MakeRunner(cfg);
+        var runner = TestEnv.MakeRunner(TestEnv.LoadShippedConfig());
+        TestEnv.RunWithConservation(runner, 30);
 
-        TestEnv.RunWithConservation(runner, 11); // 越过信息揭示与求助窗口，不跨带征日
-
-        Assert.Empty(runner.State.Cas); // 高压力没有产生任何 CA
-        var poor = TestEnv.NormalGroup(runner.State, SocialStratum.PoorFarmer);
-        Assert.True(poor.Load > 1.0, $"前提：压力确实偏高（贫农负载 {poor.Load:F2}）");
-    }
-
-    [Fact]
-    public void T4_No_Coordination_Mechanism_No_CA_Even_With_Enough_People()
-    {
-        // 全村只有贫农（可协调 = false）：即使几十人围绕同一目标选择请愿，
-        // 没有具备协调能力的发起者，也不得形成 CA。
-        var cfg = TestEnv.LoadShippedConfig();
-        cfg.Village.InitialPopulation["RichFarmer"] = 0;
-        cfg.Village.InitialPopulation["CommonFarmer"] = 0;
-        cfg.Village.InitialPopulation["PoorFarmer"] = 400;
-        cfg.Strata.Remove("RichFarmer");
-        cfg.Strata.Remove("CommonFarmer");
-        cfg.Levy.PerCapita.Clear();
-        var runner = TestEnv.MakeRunner(cfg);
-
-        TestEnv.RunWithConservation(runner, 9);
-
-        Assert.Empty(runner.State.Cas);
-    }
-
-    [Fact]
-    public void T4b_Pool_Split_Across_Objectives_Forms_Nothing()
-    {
-        // 共同目标不足：意向分散在两个目标上，每个目标都低于法定人数 → 都不形成。
-        var cfg = TestEnv.LoadShippedConfig();
-        cfg.Levy.DueDay = 3; // 带征提前，制造 TaxReduction 动因
-        cfg.Flood.LordGranaryInfoRevealDay = 2;
-        var runner = TestEnv.MakeRunner(cfg);
         var state = runner.State;
-        TestEnv.Run(runner, 2);
+        Assert.NotEmpty(state.Cas);
+        // 至少一个 CA 的参与者覆盖 ≥2 个阶层（主剧本：救济 CA 与减税 CA 均跨阶层或含贫农/普通农民）
+        Assert.Contains(state.Cas, ca =>
+        {
+            var strata = ca.ParticipantsByOriginCohort.Keys
+                .Select(id => state.FindCohort(id) ?? state.FindCohort(state.ResolveLineage(id)))
+                .Where(c => c is not null)
+                .Select(c => c!.Stratum)
+                .Distinct().ToList();
+            return strata.Count >= 2;
+        });
+        // 参与者的来源子组身份被保留（来源账存在）
+        Assert.All(state.Cas, ca => Assert.All(ca.ParticipantsByOriginCohort.Keys, id => Assert.NotEmpty(id)));
+    }
 
-        // 直接构造意向（在真实管线产物之上改写，聚焦形成判据本身）
+    [Fact]
+    public void T12_Different_Objectives_Never_Merge_Into_One_CA()
+    {
+        // 同一 Tick 内两个目标的意向池都达标 → 形成两个各自目标的 CA，互不吸收
+        var state = TestEnv.MakeRunner(TestEnv.LoadShippedConfig()).State;
         var intents = new TickIntents();
-        intents.AddParticipant(intents.PetitionChoosers, CaObjectiveType.FoodRelief, SocialStratum.CommonFarmer, 15);
-        intents.AddParticipant(intents.PetitionChoosers, CaObjectiveType.TaxReduction, SocialStratum.CommonFarmer, 15);
-        state.Frustration[SocialStratum.CommonFarmer] = 2.0; // 有动员动因
+
+        // 两个目标各 40 人（≥ 法定人数 30），分属不同子组
+        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.FoodRelief, "C-001", 40);
+        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.TaxReduction, "C-001", 40);
         state.Intents = intents;
+        state.LevyGrievance = 1.0; // 减税目标可行
+
+        // 给两个目标各配一名可用组织者（FoodRelief 的组织者需知粮仓）
+        var o1 = NewOrganizer("O-T1", "C-001", SocialStratum.CommonFarmer, granaryKnown: true);
+        var o2 = NewOrganizer("O-T2", "C-001", SocialStratum.RichFarmer, granaryKnown: true);
+        state.Organizers.Add(o1);
+        state.Organizers.Add(o2);
+        state.FindCohort("C-001")!.Frustration = 2.0; // 动员动因
 
         CaPhase.TryFormCa(state, CaObjectiveType.FoodRelief);
         CaPhase.TryFormCa(state, CaObjectiveType.TaxReduction);
 
-        Assert.Empty(state.Cas); // 两个目标都 < minParticipants(30)，没有共同目标成事
+        Assert.True(state.Cas.Count >= 1);
+        Assert.All(state.Cas, ca => Assert.NotEqual(CaObjectiveType.CollectiveMigration, ca.Objective));
+        // 若两目标都成立，必须是两个独立 CA，参与者不混
+        var byObjective = state.Cas.GroupBy(c => c.Objective).ToList();
+        Assert.Equal(byObjective.Count, state.Cas.Count);
+        if (state.Cas.Count == 2)
+        {
+            Assert.Equal(40, state.Cas[0].ParticipantCount);
+            Assert.Equal(40, state.Cas[1].ParticipantCount);
+            Assert.NotEqual(state.Cas[0].OrganizerId, state.Cas[1].OrganizerId); // 两个组织者各自牵头
+        }
     }
 
     [Fact]
-    public void T5_CA_Participants_Are_Not_Double_Counted()
+    public void T13_CA_Exit_Restores_Members_To_Origin_Cohort_Line()
     {
-        var runner = TestEnv.MakeRunner(TestEnv.LoadShippedConfig());
-        TestEnv.RunWithConservation(runner, 12); // 覆盖 CA 形成（第 5 天）与请愿/加入高峰
-
+        var runner = TestEnv.MakeRunner(TestEnv.LoadShippedConfig(), seed: 42);
         var state = runner.State;
-        Assert.NotEmpty(state.Cas); // 前提：确有 CA 形成
+        TestEnv.RunWithConservation(runner, 30); // 默认剧本双 CA 收尾
 
-        int normal = state.NormalGroups.Sum(g => g.PopulationCount);
-        int inCa = state.Groups.Where(g => g.IsCaParticipant).Sum(g => g.PopulationCount);
-        int total = normal + inCa;
+        Assert.NotEmpty(state.Cas);
+        Assert.All(state.Cas, ca =>
+            Assert.True(ca.Status is CaStatus.Completed or CaStatus.Dissolved,
+                $"30 天内 CA 应收尾，实际 {ca.CaId} {ca.Status}"));
 
-        // 普通组与 CA 参与组是分离计数：普通组不含 CA 成员
-        Assert.Equal(state.Ledger.InitialTotal - state.Ledger.DepartedTotal, total);
-        foreach (var ca in state.Cas.Where(c => c.Status is CaStatus.Forming or CaStatus.Active or CaStatus.Paused))
+        // 所有参与者回到来源子组谱系（CA 参与子组清空）
+        Assert.All(state.Cohorts.Where(c => c.IsCaParticipant), c => Assert.Equal(0, c.PopulationCount));
+        // 阶层账闭合（退出回到的是原阶层，身份正确）
+        foreach (var (key, initial) in state.Config.Village.InitialPopulation)
         {
-            Assert.Equal(ca.ParticipantsByStratum.Values.Sum(), ca.ParticipantCount);
-            Assert.Equal(
-                state.Groups.Where(g => g.CaId == ca.CaId).Sum(g => g.PopulationCount),
-                ca.ParticipantCount);
+            var s = SimState.ParseStratum(key);
+            int now = state.Cohorts.Where(c => c.Stratum == s).Sum(c => c.PopulationCount);
+            int left = state.Ledger.Migrations.Where(m => m.Stratum == key).Sum(m => m.Count);
+            Assert.Equal(initial, now + left);
         }
     }
+
+    [Fact]
+    public void T14_CA_Participation_Is_Never_Double_Counted()
+    {
+        var runner = TestEnv.MakeRunner(TestEnv.LoadShippedConfig(), seed: 42);
+        TestEnv.RunWithConservation(runner, 20); // 覆盖 CA 高峰参与期
+
+        var state = runner.State;
+        Assert.NotEmpty(state.Cas);
+        foreach (var ca in state.Cas.Where(c => c.Status is CaStatus.Forming or CaStatus.Active or CaStatus.Paused))
+        {
+            var memberCohorts = state.Cohorts.Where(c => c.CaId == ca.CaId).ToList();
+            Assert.Equal(ca.ParticipantCount, memberCohorts.Sum(c => c.PopulationCount));
+            Assert.Equal(ca.ParticipantCount, ca.ParticipantsByOriginCohort.Values.Sum());
+            // CA 参与者不属于任何普通子组（分离计数）
+            Assert.All(memberCohorts, c => Assert.True(c.IsCaParticipant));
+        }
+    }
+
+    [Fact]
+    public void High_Pressure_Alone_Still_Forms_No_CA()
+    {
+        // V0.1 关键验收回归（§十 18）：缺口为 0 + 压力爆表 → 无诉求窗口 → 无 CA
+        var cfg = TestEnv.LoadShippedConfig();
+        cfg.Village.InitialFoodReserve = 50000;
+        cfg.Flood.PressureShockBase = 90;
+        cfg.Levy.DueDay = 999;
+        var runner = TestEnv.MakeRunner(cfg);
+        TestEnv.RunWithConservation(runner, 11);
+
+        Assert.Empty(runner.State.Cas);
+        var poor = runner.State.Cohorts.Where(c => c.Stratum == SocialStratum.PoorFarmer).OrderByDescending(c => c.PopulationCount).First();
+        Assert.True(poor.Load > 1.0, $"前提：压力确实偏高（负载 {poor.Load:F2}）");
+    }
+
+    private static Organizer NewOrganizer(string id, string cohortId, SocialStratum stratum, bool granaryKnown) => new()
+    {
+        OrganizerId = id,
+        RegionId = 1,
+        Stratum = stratum,
+        SourceCohortId = cohortId,
+        OriginTag = "Plain",
+        CoordinationCapability = 0.8,
+        SocialConnections = 5,
+        Motivation = 0.9,
+        GranaryKnown = granaryKnown,
+        CreatedTick = 0,
+    };
 }

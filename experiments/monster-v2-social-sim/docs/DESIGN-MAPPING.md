@@ -1,100 +1,95 @@
-# 设计规则 ↔ 程序实现对照表
+# 设计规则 ↔ 程序实现对照表 — V0.2
 
-任务书《MONSTER V2 — C# 人口社会行为模拟器 V0.1》逐条规则与实现的对应关系。
-"实现"列为关键代码位置（相对 `MonsterV2.SocialSim/`）。
+任务书《MONSTER V2 Social Simulation V0.2》逐条规则与实现的对应。
+"实现"列为相对 `MonsterV2.SocialSim/` 的关键代码；V0.1 沿用的部分标注【承 V0.1】。
 
-## 一、总则（任务书 §1、§2 设计原则）
+## 一、人口内部异质性（§三）
 
-| # | 设计规则 | 实现 | 备注 |
-|---|---|---|---|
-| 1 | 1 Tick = 1 天 | `SimRunner.RunTick` | 每 Tick 依序过 10 阶段 |
-| 2 | 普通人口聚合模拟，不逐个 NPC | `Model/PopulationGroup.cs`；`Engine/Rng.Binomial`（二项分配人数） | 组内无个体身份 |
-| 3 | 重要 NPC 独立模拟 | `Model/LordState.cs`；`Phases/PoliticalResponsePhase.cs` | 领主为本阶段唯一独立主体，逐 Tick 决策 |
-| 4 | 人口总量守恒，变化必须有记录 | `Engine/PopulationLedger.cs`；`Phases/ValidationPhase.cs`；`Engine/Validators.cs` | 初始 = 村内(普通组+CA组) + 迁出，每 Tick 强制校验，破坏抛 `SimValidationException` |
-| 5 | 阶层 / 承压能力 / 当前压力 / 事件敏感度是不同概念 | `Model/PopulationGroup.cs`（四个独立字段）；测试 `PressureTests.Strata_Property_Set_Is_Not_Collapsed` | 永不合并成分数 |
-| 6 | 五类基础行为属性不直接决定行动 | `Phases/ActionSelectionPhase.cs`（权重 → 归一化 → 二项分配） | 行动只出自选择管线 |
-| 7 | 事件效果与主体自主行动分开 | 阶段 2（`EventEffectsPhase`）只改世界+按敏感度加压；阶段 4 独立做行动决策 | 洪水不指定任何行动 |
-| 8 | 同一 Tick 统一结算 | `Engine/EffectLedger.cs`（登记→阶段 8 `StateSettlementPhase.Apply` 一次入账）；测试 `T8` | 未发生的效果不入账 |
-| 9 | CA 不能由压力阈值生成 | `Phases/CaPhase.cs`（三条件缺一不可）；测试 `T3/T4/T4b` | 压力不在形成判据中 |
-| 10 | LLM 不参与计算/决策 | 全库无外部调用；决策为显式规则 + 确定性 RNG | — |
+| 规则 | 实现 | 测试 |
+|---|---|---|
+| §3.1 同阶层 ≠ 同状态；聚合模拟不逐人 | `Model/Cohort.cs`（子组 = 状态相似的聚合批） | `T01` |
+| §3.2 子组字段：CohortId/Region/Stratum/Count/Pressure/Capacity/Sensitivity/Resources/**MigrationAffordability**/**InformationState**/CurrentActions | Cohort 全字段一一对应；六概念保持独立不合并成分数 | `T01`、`ConfigTests.Shipped_Config_…` |
+| §3.3 分裂须有因果：初始化 / 事件差异化损失 / 资源变化 / 迁徙成败 / 救济送达 / 信息传播 | 初始化 `cohortInit`；洪水暴露档分裂（`EventEffectsPhase`）；迁徙折返分裂（`ActionResolutionPhase`）；信息传播波分裂（`WorldUpdatePhase`）；救济按子组分账 | `T04`、`T07` |
+| §3.4 合并须状态接近；同阶层不自动合并 | `StateSettlementPhase.MergeCohorts` + `MergeConfig`（烙印相容 + 信息一致 + 压力/资源/记忆容限） | `T05` |
+| §3.5 一切移动不复制；四级守恒 | `CohortOps.MoveMembers`；`Validators`（总人口/阶层/子组/谱系/CA 来源账） | `T04`/`T05`/`T07`/`T14` + 每 Tick 全程校验 |
+| （额外）分裂对统一结算的影响（§九.4） | `EffectLedger.RetargetSplit`：按人头效果按占比拆分、整组常数（债务）各承全额 | `T06` |
 
-## 二、第一阶段场景（§3）
+## 二、行动选择用子组状态（§四）
 
-| 规则 | 实现 |
-|---|---|
-| 村庄 1000 人：富农 100 / 普通农民 600 / 贫农 300 | `config/village-flood-scenario.json` → `village.initialPopulation` |
-| 第 1 天严重洪水：农田损毁、产量下降、储备损失、生存压力上升 | `FloodConfig` + `EventEffectsPhase`（田 −55%、储备 −40%、道路中断 5 天、压力冲击 = severity×shock×敏感度） |
-| 洪水只改客观世界，不指定逃亡/请愿/起义 | `EventEffectsPhase` 无任何行动写入；行动全部出自阶段 4 |
+| 规则 | 实现 | 测试 |
+|---|---|---|
+| 权重沿用但以子组状态计算 | `ActionSelectionPhase.ComputeWeights`（internal 直测） | `T02`（资源→迁徙权重）、`T03`（信息→求助权重，不知情者恒 0） |
+| 跨 Tick 状态归子组（§九.2） | SeekHelpStreak/Frustration/LastReliefTick 是 Cohort 字段；受援子组挫败归零、无短缺时挫败衰减 | `T06`（继承）、Assessment 实现 |
+| 分裂继承 / 合并加权 | `CohortOps.Split`（整组继承）、`MoveMembers`（按人数加权） | `T06` |
+| 不指定分化结果 | 权重全部由状态计算 + 二项抽样 | `Action_Allocation…`（`TestEnv.AssertActionSumsMatch`） |
 
-## 三、人口模型（§4）
+## 三、组织者（§五、§九.1）
 
-| 规则 | 实现 |
-|---|---|
-| 聚合组字段：PopulationId / RegionId / SocialStratum / PopulationCount / CurrentPressure / PressureCapacity / EventSensitivity / AvailableResources / CurrentActions | `Model/PopulationGroup.cs` 一一对应 |
-| 三阶层拥有不同：基础承压能力、资源储备、洪水敏感度、行动条件 | `config` → `strata.*`（capacity 80/65/50；资源 20/6/2；敏感度 0.55/1.0/1.55；迁徙安土系数 0.25/0.6/1.0；可协调 true/true/false） |
-| 参数集中配置 | 全部数值在 `config/village-flood-scenario.json`；`ConfigLoader` 校验，缺字段/非法值抛 `ConfigException`（不静默降级） |
+| 规则 | 实现 | 测试 |
+|---|---|---|
+| 删除阶层级 canCoordinate | 字段从 StratumConfig/JSON/代码全部移除 | `Organizer_Capability_Is_Stratum_Independent` |
+| 组织者字段（Id/Region/Stratum/CohortId 来源/Capability/Connections/KnownInfo/Motivation/Availability） | `Model/Organizer.cs` 一一对应 | — |
+| 产生有明确来源与因果；不随机造能人；贫农可以；富农不独占 | 初始配置（村中威望者）+ 涌现（子组挫败 ≥ 阈值；能力抽样与阶层无关；每阶层活跃上限与冷却） | `T08`（全贫农村贫农组织者牵头 CA）、`T09`（≥2 阶层来源） |
+| 组织者可退出 | Motivation 闲置衰减 ≤ floor 即退出（记录原因） | `MaintainOrganizers` |
 
-## 四、人口行动选择（§5）
+## 四、共同目标与 CA 形成（§六）
 
-| 规则 | 实现 |
-|---|---|
-| 八类行动：Stay/Migrate/SeekHelp/Work/MutualAid/Petition/Observe/CollectiveAction | `Model/Enums.cs`；`ActionSelectionPhase.Order` 固定枚举顺序 |
-| 不只根据压力：压力、承压能力、阶层、资源、当前利益、信息、风险、替代选择 | 权重公式逐项可见（`ActionSelectionPhase.Run` 内注释）：urgency=min(load,1.2)、资源门槛 afford、安土系数 attachment、信息板 Info、道路风险 roadFactor、救济预期 aidExpectation（仅"实际送达过"才形成强预期） |
-| 同一阶层可分化行动 | 权重归一化后二项抽样，多行动并存；测试 `T2`（普通农民 ≥3 种行动） |
-| 决定 ≠ 成功 | 阶段 4 决定人数；阶段 7 `ActionResolutionPhase` 才按道路状态抽成败；失败损盘缠留村（报告含"决定不等于抵达"） |
+| 规则 | 实现 | 测试 |
+|---|---|---|
+| 七步形成过程 | `CaPhase.TryFormCa` + `ContactAndJoin` + 协调强度累积（×组织者能力） | 全链路剧本 + `T10` |
+| 负面清单：压力/同阶层/同村/同时请愿/同时洪水 ≠ 形成理由 | 法定人数按"知情 + 真实动因"过滤池判定；压力/阶层/地区不在判据 | `High_Pressure_Alone_Still_Forms_No_CA`、`T10` |
+| 跨阶层共同参与；保留原阶层与来源 Cohort | 参与子组带 OriginCohortId；峰值阶层构成快照 | `T11` |
+| 生命周期五态 + 加入/退出/改变诉求/回归/迁出 | `ProcessExistingCa` + 谱系回归 `ReturnMembers`；集体迁徙结算 | `T13` |
+| 解散不导致参与者消失 | Complete/Dissolve 前全员回归；校验器断言终态 CA 子组为 0 | `T13` + Validators |
 
-## 五、CA 形成机制（§6）
+## 五、多目标与意向分化（§七）
 
-| 规则 | 实现 |
-|---|---|
-| CA 至少记录 CaId/Name/RegionId/Objective/ParticipantCount/Coordinator/Status/CreatedTick/CurrentAction/ActionHistory | `Model/CollectiveActor.cs` 全部具备（ActionHistory append-only） |
-| 形成 = 共同目标 + 实际参与 + 协调 | `CaPhase.TryFormCa`：同一 Tick 同一目标的请愿/集体行动者 ≥ minParticipants(30)；存在可协调发起者（富农/普通农民）；动员动因（挫败感或带征怨气）。任一不满足 → 仅记录备注 |
-| 参与者从原组分离，不重复计数 | `Engine/GroupOps.MoveMembers`（人数/资源/压力随人移动，移动非复制）；`Validators.CheckCaConsistency` 校验记录数 == 参与组合计；测试 `T5` |
-| CA 生命周期 Forming/Active/Paused/Completed/Dissolved | `CaPhase.ProcessExistingCa`：协调强度达标 → Active；领主延期 → Paused（到期再陈情）；目标达成 → Completed（全员归组）；跌破下限/长期无行动 → Dissolved |
-| 加入/退出/回归 | 每 Tick 二项抽样退出（按最近领主决定调概率）、请愿/集体行动者并入；完成/解散全员按原阶层回归；测试 `T6` |
+| 规则 | 实现 | 测试 |
+|---|---|---|
+| 子组各自意向；分目标统计 | `TickIntents` 按 objective × cohortId 分桶 | `T12` |
+| 不同目标不得并成同一 CA | 每个 objective 独立 TryFormCa/CA；组织者一次牵头一个 CA | `T12`（同日两目标 → 两 CA、组织者各自牵头） |
 
-## 六、领主与政治响应（§7）
+## 六、实验能力（§八）
 
 | 规则 | 实现 |
 |---|---|
-| 领主有粮食/资源/权柄/关系 | `Model/LordState.cs` |
-| 五种决定：接受/部分接受/拒绝/延迟/无法执行 | `PoliticalResponsePhase.DecideFoodRelief` / `DecideLevyDemand` 的显式裁决阶梯；测试覆盖 CannotExecute、Reject、Defer、PartialAccept（Accept 为其 full 分支） |
-| 决定 ≠ 执行成功 | 决定只产生 `Promised`；`ContinueScheduledDeliveries` 逐日按运输能力起运，道路中断 → 送达 0；粮仓见底 → 承诺修订为实送数（历史留痕）；测试 `T7`（承诺期间粮仓分毫不减、储备无跳增） |
-| 只有送达才改变村民生存条件 | `Deliver()` 仅在此登记 WorldFoodDelta/PressureDelta；压力变化再经阶段 3 推导 |
-| 不把决定换算成压力下降 | 压力效果只出现在"实际送达"路径；测试 `T7` 断言决定日压力无变化路径 |
+| 多种子批量 / 参数分布 / 组织者条件 / 协调能力 / 参与门槛 | `Program.cs --seeds/--set/--sweep`（白名单覆写）+ `Reporting/Metrics.cs`（14 类指标 CSV） |
+| 指标覆盖 §八全部观察项 | 子组数量、行动比例（全期份额）、迁徙人数与成功率、CA 形成时间/参与/构成/组织者来源/完成解散、村庄与阶层终态人口 |
+| 参数效应 vs 种子差异 | 同参数 5 种子给基线带，参数均值差须超带才算真效应——见 SENSITIVITY.md |
 
-## 七、Tick 结算（§8）
+## 七、必须修复的 V0.1 问题（§九）
 
-10 阶段与任务书 §8 建议阶段一一对应（`SimRunner.RunTick` 注释即阶段表）。
-关键纪律：
+| # | 问题 | 修复 |
+|---|---|---|
+| 1 | 阶层级 canCoordinate | 已删除（配置+代码+测试三处验证） |
+| 2 | 求助连击/挫败感按阶层 | 移入 Cohort 字段 |
+| 3 | CA 退出恢复原子组状态 | 谱系回归 `ReturnMembers`（状态随人移动）+ `T13` |
+| 4 | 分裂/合并影响结算目标 | `RetargetSplit` 按人头拆分/常数各承全额 + `T06` |
+| 5 | 892/890 不一致 | v0.1 分支 worktree 双跑确认 **890**；ANALYSIS.md 已改；V0.2 文档以可复现运行为准 |
+| 6 | 单一缺口混两语义 | `World.DailyShortfall`（当日实际短缺）与 `World.ReserveCushion`（储备安全垫）双信号，压力/完成判据分开使用 | `T18b` |
+| 7 | 重要状态变化留原因 | 效果流水（934+ 条带 Note）、结构事件（分裂/合并/涌现/联络/退出全带 Detail）、CA 行动史、政治响应原因、每 Tick 备注 |
 
-- 选择（阶段 4）只读**上一 Tick 结算后**的状态 —— 未发生的行动效果不提前计算。
-- 同 Tick 事件+行动+领主效果统一在阶段 8 一次入账（登记顺序稳定，与处理顺序无关）。
-- 阶段 9 每 Tick 强制守恒与 CA 一致性校验，失败即终止（不静默降级）。
-
-## 八、控制台输出与实验要求（§9、§10）
-
-| 规则 | 实现 |
-|---|---|
-| 每日输出世界/人口（分层压力、承压、行动人数与比例）/CA/政治响应 | `Reporting/DailyReport.cs` + `ConsoleFormatter.FormatDaily`（CJK 对齐表格） |
-| 指定天数/种子、重复运行、每日日志、最终统计、守恒检查、JSON 导出 | `Program.cs` CLI：`--days/--seed/--log/--json/--quiet`；`JsonExporter`（含 config、效果流水、CA 史、政治史、守恒对账） |
-| 可复现 | `Engine/Rng`（SplitMix64 唯一随机源）；固定迭代顺序；测试 `T9` 双跑比对字节级一致 |
-
-## 九、§12 十项必须测试 ↔ 测试代码
+## 八、§十 十八项测试 ↔ 测试代码
 
 | # | 必须验证 | 测试（`MonsterV2.SocialSim.Tests/`） |
 |---|---|---|
-| 1 | 洪水后三阶层压力变化不同 | `PressureTests.T1_Flood_Produces_Different_Pressure_Changes_By_Stratum`（差值==敏感度差×冲击） |
-| 2 | 同阶层内部分化行动 | `ActionSelectionTests.T2_Same_Stratum_Splits_Into_Multiple_Actions` |
-| 3 | 高压力不必然形成 CA | `CaFormationTests.T3_High_Pressure_Alone_Does_Not_Form_CA`（缺口 0、压力爆表 → 无 CA） |
-| 4 | 无共同目标/协调机制不得形成 CA | `CaFormationTests.T4_No_Coordination_Mechanism_No_CA…`（全贫农村）、`T4b_Pool_Split_Across_Objectives_Forms_Nothing` |
-| 5 | CA 参与不重复计数 | `CaFormationTests.T5_CA_Participants_Are_Not_Double_Counted` |
-| 6 | 退出后正确回归 | `CaLifecycleTests.T6_Completed_CA_Participants_Return_To_Their_Stratum_Groups`、`Membership_Moves_Are_Transfers_Not_Copies` |
-| 7 | 同意未送达 → 无救济效果 | `PoliticalTests.T7_Acceptance_Without_Delivery_Changes_Nothing_For_Villagers` |
-| 8 | 同 Tick 多效果统一结算 | `SettlementTests.T8_World_Food_Reserve_Equals_Sum_Of_All_Recorded_Food_Effects`（含钳制折叠）等 4 例 |
-| 9 | 同种子同结果 | `DeterminismTests.T9_Same_Seed_Produces_Byte_Identical_Daily_Reports`、`Different_Seed_Changes_The_Path` |
-| 10 | 每天守恒 | `ConservationTests.T10_Conservation_Holds_On_Every_Tick_Of_Full_Run`（30 天逐 Tick）等 |
+| 1 | 同阶层多子组不同状态 | `CohortTests.T01` |
+| 2 | 资源差异 → 迁徙倾向差异 | `T02` |
+| 3 | 信息差异 → 求助/请愿差异 | `T03` |
+| 4 | 分裂后总量守恒 | `T04` |
+| 5 | 合并后总量守恒 | `T05` |
+| 6 | 分裂后历史不丢 | `T06` |
+| 7 | 迁徙台账正确 | `T07` |
+| 8 | 贫农可成组织者 | `OrganizerTests.T08` |
+| 9 | 富农非唯一来源 | `T09` |
+| 10 | 无组织者不成 CA | `T10` |
+| 11 | 跨阶层参与 | `CaFormationTests.T11` |
+| 12 | 不同目标不并 CA | `T12` |
+| 13 | 退出后正确恢复 | `T13` |
+| 14 | 不重复计数 | `T14` |
+| 15 | 同种子一致 | `RegressionTests.T15` |
+| 16 | 异种子合理差异 | `T16` |
+| 17 | 统一结算恰好一次 | `T17` |
+| 18 | V0.1 验收延续 | `T18`（决定≠送达）、`T18b`（双信号）、`T18c`（30 天逐 Tick 守恒） |
 
-其余测试：`ConfigTests`（配置集中与严格校验）、`PressureTests`（压力界/属性不合并）、
-`SettlementTests.Effects_Are_Fully_Settled…` / `Flood_Damage_Is_Recorded_Exactly_Once` /
-`Undecided_Actions_Produce_No_Effects`。合计 32 个，全部通过。
+其余：`ConfigTests`（配置严格校验 6 项）。合计 **28 个测试**。

@@ -25,50 +25,62 @@ public static class TestEnv
 
     public static SimConfig LoadShippedConfig() => ConfigLoader.LoadFromFile(ShippedConfigPath());
 
-    /// <summary>构造模拟器（默认种子 42，可用 mutate 调整配置）。</summary>
-    public static SimRunner MakeRunner(SimConfig config, int seed = 42) =>
-        new(new SimState(config, seed));
+    /// <summary>深拷贝配置（测试就地改参数）。</summary>
+    public static SimConfig Clone(SimConfig c) =>
+        JsonSerializer.Deserialize<SimConfig>(JsonSerializer.Serialize(c),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
-    /// <summary>快速推进 n 个 Tick。</summary>
+    public static SimRunner MakeRunner(SimConfig config, int seed = 42) => new(new SimState(config, seed));
+
     public static void Run(SimRunner runner, int ticks)
     {
         for (int i = 0; i < ticks; i++) runner.RunTick();
     }
 
-    public static PopulationGroup NormalGroup(SimState state, SocialStratum s) =>
-        state.FindGroup(SimState.NormalGroupId(s))!;
-
-    /// <summary>任何 Tick 结束后：村内 + 迁出 == 初始人口，且无负数计数。</summary>
-    public static void AssertConservation(SimState state)
+    /// <summary>快速配置：全贫农村（测组织者跨阶层涌现）。</summary>
+    public static SimConfig PoorOnlyVillage(SimConfig baseCfg)
     {
-        int inVillage = state.Groups.Sum(g => g.PopulationCount);
-        Assert.True(state.Groups.All(g => g.PopulationCount >= 0), "出现负数人口组");
+        var cfg = Clone(baseCfg);
+        cfg.Village.InitialPopulation["RichFarmer"] = 0;
+        cfg.Village.InitialPopulation["CommonFarmer"] = 0;
+        cfg.Village.InitialPopulation["PoorFarmer"] = 400;
+        cfg.Organizer.InitialOrganizers.Clear();
+        return cfg;
+    }
+
+    public static Cohort? Find(SimState state, string cohortId) => state.FindCohort(cohortId);
+
+    /// <summary>任何 Tick 结束后：总人口 / 阶层 / 子组 / CA 四级账目全部闭合。</summary>
+    public static void AssertFullConservation(SimState state)
+    {
+        Assert.True(state.Cohorts.All(c => c.PopulationCount >= 0), "出现负数子组");
+        int inVillage = state.Cohorts.Sum(c => c.PopulationCount);
         Assert.Equal(state.Ledger.InitialTotal, inVillage + state.Ledger.DepartedTotal);
         Validators.CheckPopulationConservation(state);
         Validators.CheckCaConsistency(state);
+        Validators.CheckOrganizerConsistency(state);
     }
 
-    /// <summary>每一 Tick 都执行守恒校验地推进。</summary>
+    /// <summary>每一 Tick 都执行四级守恒校验地推进。</summary>
     public static void RunWithConservation(SimRunner runner, int ticks)
     {
         for (int i = 0; i < ticks; i++)
         {
             runner.RunTick();
-            AssertConservation(runner.State);
+            AssertFullConservation(runner.State);
         }
     }
 
-    /// <summary>行动分布人数合计 == 组人口。</summary>
+    /// <summary>行动分布人数合计 == 子组人口。</summary>
     public static void AssertActionSumsMatch(SimState state)
     {
-        foreach (var g in state.Groups)
+        foreach (var c in state.Cohorts)
         {
-            int sum = g.CurrentActions.Values.Sum();
-            Assert.True(sum == g.PopulationCount,
-                $"{g.PopulationId} 行动人数合计 {sum} != 人口 {g.PopulationCount}（第 {state.Tick} 天）");
+            int sum = c.CurrentActions.Values.Sum();
+            Assert.True(sum == c.PopulationCount,
+                $"{c.CohortId} 行动人数合计 {sum} != 人口 {c.PopulationCount}（第 {state.Tick} 天）");
         }
     }
 
-    public static string ReportsAsJson(SimRunner runner) =>
-        JsonSerializer.Serialize(runner.Reports);
+    public static string ReportsAsJson(SimRunner runner) => JsonSerializer.Serialize(runner.Reports);
 }

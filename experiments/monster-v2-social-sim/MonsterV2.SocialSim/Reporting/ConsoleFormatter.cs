@@ -94,25 +94,48 @@ public static class ConsoleFormatter
         sb.AppendLine($"├{line}┤");
 
         // —— 世界状态 ——
-        AddLine(sb, $"【世界】粮食储备 {r.FoodReserve,6:F0}（昨日产 {r.FoodProduction,5:F0} / 耗 {r.FoodConsumption,5:F0}，缺口 {r.DeficitRatio,3:P0}）", "");
-        AddLine(sb, $"       农田健康 {r.FieldHealth,3:P0} · 道路 {(r.RoadPassable ? "通行" : "中断")} · 储备可支 {r.ReserveDays,4:F1} 天 · 村庄状态【{r.VillageStatus}】", "");
+        AddLine(sb, $"【世界】粮食储备 {r.FoodReserve,6:F0}（昨日产 {r.FoodProduction,5:F0} / 耗 {r.FoodConsumption,5:F0}）", "");
+        AddLine(sb, $"       当日实际短缺 {r.DeficitRatio,3:P0} · 储备安全垫 {r.ReserveDays,4:F1} 天 · 农田健康 {r.FieldHealth,3:P0} · 道路 {(r.RoadPassable ? "通行" : "中断")} · 村庄状态【{r.VillageStatus}】", "");
         AddLine(sb, $"【领主】粮仓 {r.LordGranary,6:F0} · 资财 {r.LordResources,5:F0} · 与村民关系 {r.LordRelation,5:F1}/100", "");
         foreach (var n in r.Notes)
             AddLine(sb, n, "  ● ");
 
-        // —— 人口状态 ——
+        // —— 人口状态（阶层汇总） ——
         sb.AppendLine($"├{line}┤");
         AddLine(sb, $"【人口】村内 {r.TotalPopulation} 人 + 已迁出 {r.DepartedTotal} 人 = {r.ConservationTotal} 人（守恒 ✓）", "");
-        AddLine(sb, "  阶层       人数  压力/容量   负载  资源/人  本日行动（驻=驻留 谋=谋生 求=求助 愿=请愿 迁=迁徙 扶=互助 观=观望 集=集体行动）", "");
+        AddLine(sb, "  阶层       人数  子组数  压力/容量   负载  资源/人  本日行动（驻驻留 谋谋生 求求助 愿请愿 迁迁徙 扶互助 观观望 集集体行动）", "");
         foreach (var s in r.Strata)
         {
             string actions = s.Actions.Count == 0
                 ? "—"
                 : string.Join(" ", s.Actions.Select(kv => $"{ActionAbbr(ParseAbbr(kv.Key))}{kv.Value}"));
-            string row = $"  {Pad(s.Stratum, 8)} {PadLeft(s.Population.ToString(), 5)}  " +
+            string row = $"  {Pad(s.Stratum, 8)} {PadLeft(s.Population.ToString(), 5)}  {PadLeft(s.CohortCount.ToString(), 3)}   " +
                          $"{PadLeft($"{s.AvgPressure:F0}", 3)}/{PadLeft($"{s.PressureCapacity:F0}", 3)}    " +
                          $"{PadLeft($"{s.Load,3:P0}", 5)}  {PadLeft($"{s.ResourcesPerCapita:F1}", 5)}  {actions}";
             AddLine(sb, row, "");
+        }
+
+        // —— 子组明细（V0.2） ——
+        if (r.Cohorts.Count > 0)
+        {
+            AddLine(sb, $"【子组】共 {r.NormalCohortCount} 个普通子组（列 {Math.Min(r.Cohorts.Count(c => !c.IsCaParticipant), 12)} 个；粮✓/邻✓=已知粮仓/邻村消息）：", "");
+            foreach (var c in r.Cohorts)
+            {
+                string row = $"  {Pad(c.CohortId, 6)} {Pad(c.Stratum, 8)} {Pad(c.Tag, 12)} {PadLeft(c.Population.ToString(), 4)}人  " +
+                             $"压力{PadLeft($"{c.Pressure:F0}", 3)}({PadLeft($"{c.Load,3:P0}", 5)}) 资{PadLeft($"{c.ResourcesPerCapita:F1}", 5)} {Pad(c.Info, 8)} {Pad(c.Memory, 12)} {c.Actions}";
+                AddLine(sb, row, "  ");
+            }
+        }
+
+        // —— 组织者（V0.2） ——
+        if (r.Organizers.Count > 0)
+        {
+            AddLine(sb, "【组织者】", "");
+            foreach (var o in r.Organizers)
+            {
+                string lead = o.LeadingCaId is not null ? $" 牵头{o.LeadingCaId}" : (o.Available ? "" : " 已退出");
+                AddLine(sb, $"  {o.OrganizerId}（{o.Stratum}·{o.OriginTag}）能力 {o.Capability:F2} · 联系 {o.Connections} · 动机 {o.Motivation:F2}{lead}", "  ");
+            }
         }
 
         // —— CA 状态 ——
