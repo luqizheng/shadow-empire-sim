@@ -332,6 +332,60 @@ namespace ShadowEmpire.Sim.Tests
                 Projection(queue.Pull(6, 0)));
         }
 
+        /// <summary>(R2 P1 逐项镜像)MessageId 高位截断碰撞:同 seed 同 seq、
+        /// tick 相差 65536 —— 完整 id 不同但低 48 位全同,旧副本键(48 位掩码)把
+        /// 第二条误判"重复入队"直接丢失,旧主键(id 仅低 16 位)同桶塌缩。
+        /// 新复合键必须两条并存、独立投递、台账不串号。</summary>
+        [Fact]
+        public void Message_Id_High_Bits_Truncation_Collision_Is_Fixed()
+        {
+            // 同 seed 同 seq,tick 相差 65_536 → 完整 id 不同,但低 48 位全同
+            var first = MessageId.NewId(42, 0, 7);
+            var second = MessageId.NewId(42, 65_536, 7);
+            Assert.NotEqual(first, second); // 完整 MessageId 必须可区分两条消息
+            // 构造前提:两条 id 的低 48 位(旧副本键的键域)完全相同
+            Assert.Equal(first.Value & 0xFFFF_FFFF_FFFFUL, second.Value & 0xFFFF_FFFF_FFFFUL);
+            Assert.Equal(first.Value & 0xFFFFUL, second.Value & 0xFFFFUL); // 低 16 位(旧主键的 id 段)也相同
+
+            // 旧算法证明:副本键与主键双双碰撞
+            const int recipient = 9;
+            Assert.Equal(LegacyPackedQueue.MakeCopyKey(first, recipient),
+                LegacyPackedQueue.MakeCopyKey(second, recipient)); // 旧副本键(48 位掩码)应在此暴露高位截断碰撞
+            Assert.Equal(LegacyPackedQueue.MakeKey(recipient, 10, first),
+                LegacyPackedQueue.MakeKey(recipient, 10, second)); // 旧主键(低 16 位 id 段)应在此暴露同桶塌缩
+            // 旧实现后果:第二条副本被判"重复入队"直接拒收 —— 消息丢失
+            var legacy = new LegacyPackedQueue();
+            legacy.Append(MakeEnv(first.Value, recipient, 10));
+            Assert.Throws<SimConfigurationException>(
+                () => legacy.Append(MakeEnv(second.Value, recipient, 10)));
+            Assert.Equal(1, legacy.Count); // 旧实现只存下了第一条消息
+
+            // 新实现:两条消息同时保存、分别可见、按 (arrivesAt, messageId) 稳定排序
+            var (_, queue) = MakeQueue();
+            queue.Append(MakeEnv(first.Value, recipient, 10));
+            queue.Append(MakeEnv(second.Value, recipient, 65_546));
+            Assert.Equal(2, queue.Count); // 新实现必须同时保存两条消息
+            Assert.Equal(2, queue.DistinctMessageCount);
+            Assert.Single(queue.Pull(recipient, 65_545)); // 未到期的不应可见
+            Assert.Equal(
+                new List<(ulong, int)> { (first.Value, recipient), (second.Value, recipient) },
+                Projection(queue.Pull(recipient, 65_546))); // 新实现必须把两条消息各自投出
+
+            // 投递台账不串号:记一条不影响另一条,快照里是两个独立键
+            queue.RecordDelivered(MakeEnv(first.Value, recipient, 10));
+            Assert.True(queue.IsCopyDelivered(first, recipient));
+            Assert.False(queue.IsCopyDelivered(second, recipient),
+                "台账不得把两条消息误判为同一副本");
+            Assert.Equal(new List<(ulong, int)> { (second.Value, recipient) },
+                Projection(queue.Pull(recipient, 65_546))); // 已投递的第一条被过滤,第二条仍可投
+            queue.RecordDelivered(MakeEnv(second.Value, recipient, 65_546));
+            var keys = queue.GetDeliveredCopyKeys();
+            Assert.Equal(2, keys.Count); // 台账必须区分两条消息
+            Assert.Contains((first, recipient), keys);
+            Assert.Contains((second, recipient), keys);
+            Assert.Empty(queue.Pull(recipient, 65_546));
+        }
+
         // ====================================================================
         // 差分测试
         // ====================================================================
@@ -527,10 +581,12 @@ namespace ShadowEmpire.Sim.Tests
             new Dictionary<ulong, MessageEnvelope>();
         private readonly HashSet<ulong> _deliveredCopies = new HashSet<ulong>();
 
-        private static ulong MakeCopyKey(MessageId id, int recipient)
+        // internal:高位截断回归测试直接断言旧键碰撞
+        // (镜像 Rust 测试直接调 make_copy_key / make_key 的写法)
+        internal static ulong MakeCopyKey(MessageId id, int recipient)
             => (id.Value & 0xFFFFFFFFFFFFUL) | ((ulong)(ushort)recipient << 48);
 
-        private static ulong MakeKey(int recipient, int arrivesAt, MessageId id)
+        internal static ulong MakeKey(int recipient, int arrivesAt, MessageId id)
         {
             unchecked
             {

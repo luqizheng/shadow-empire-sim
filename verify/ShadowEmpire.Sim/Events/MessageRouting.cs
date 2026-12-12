@@ -20,13 +20,16 @@
 //   6. 稳定排序：(recipientId asc, arrivesAt asc, messageId asc)，不依赖 Dictionary 顺序。
 //
 // PERF-ROUTING-03-R1：主索引与副本键弃用手工位打包（ulong），改为复合键
-// (recipient, arrivesAt, MessageId) / (MessageId, RecipientId)。旧打包有两处
+// (recipient, arrivesAt, MessageId) / (MessageId, RecipientId)。旧打包有三类
 // 位宽缺陷：
 //   * 副本键 recipient 截到 u16 —— -1 与 65535、1 与 65537 互相碰撞，副本
 //     唯一性与投递台账在越界 recipient 下失效；
-//   * 主键 arrivesAt 截到 u16 —— ≥65536 回绕（65536→0），Pull 的到期过滤
-//     跨 65536 tick 失效；且 messageId 只进低 16 位，同桶排序退化为插入序，
-//     违反不变量 6（messageId asc）。
+//   * 主键 arrivesAt 截到 u16 —— 存储位宽不足，≥65536 回绕（65536→0），
+//     Pull 的到期过滤跨 65536 tick 失效（未到先达）；
+//   * MessageId 只保留低位 —— 副本键截低 48 位、主键仅低 16 位：高位不同的
+//     两条 id 可能互相碰撞（同 seed、同 seq、同 recipient、tick 相差 65536 的
+//     NewId 低 48 位全同，第二条副本被误判"重复入队"直接丢失）；主键还因
+//     messageId 位段过窄令同桶排序退化为插入序，违反不变量 6（messageId asc）。
 // 复合键下 Pull 走 SortedSet.GetViewBetween 有界区间查询，只访问
 // (recipient, arrivesAt ≤ at) 的记录，消除旧实现的全字典扫描（与 Rust
 // BTreeMap::range 同构）。
@@ -161,14 +164,14 @@ namespace ShadowEmpire.Sim
         {
             if (envelope == null) throw new ArgumentNullException(nameof(envelope));
 
-            // 去重键 = (MessageId, RecipientId) —— 元组键,无位打包、无截断碰撞
+            // 去重键 = (MessageId, RecipientId) —— 元组键,无位打包、无截断碰撞。
+            // 已取消的消息仍入队（世界史上它"发出过"），但 Pull 时会被过滤。
+            // PERF-ROUTING-03-R1 R3:TryAdd 一次哈希查找同时完成"查重 + 插入"
+            // (与 Rust 侧 entry API 同构)。
             var copyKey = (envelope.Id, envelope.To);
-            if (_byCopies.ContainsKey(copyKey))
+            if (!_byCopies.TryAdd(copyKey, envelope))
                 throw new SimConfigurationException(
                     $"Duplicate message copy in InFlightQueue: {envelope.Id} -> agent {envelope.To}");
-
-            // 已取消的消息仍入队（世界史上它"发出过"），但 Pull 时会被过滤
-            _byCopies[copyKey] = envelope;
 
             if (!_byMessage.TryGetValue(envelope.Id.Value, out var copies))
             {
