@@ -62,7 +62,12 @@ public class OrganizerTests
         Assert.Empty(state.Organizers);
         Assert.Empty(state.Cas); // 有共同意向、无组织者 → 不成 CA
         // 且确实存在过请愿/集体行动意向（前提成立）
-        Assert.True(state.Intents.ObjectivePool(state.Intents.PetitionChoosers, CaObjectiveType.FoodRelief) >= 0);
+        int actualFoodPetitioners = state.Intents.ObjectivePool(
+            state.Intents.PetitionChoosers, CaObjectiveType.FoodRelief);
+        int actualFoodCollectiveIntents = state.Intents.ObjectivePool(
+            state.Intents.CollectiveChoosers, CaObjectiveType.FoodRelief);
+        Assert.True(actualFoodPetitioners + actualFoodCollectiveIntents > 0,
+            "测试前提必须成立：模拟结束时确实存在粮食救济目标的请愿或集体行动意向");
         Assert.Contains(state.Cohorts, c => c.SeekHelpStreak > 0 || c.Frustration > 0);
     }
 
