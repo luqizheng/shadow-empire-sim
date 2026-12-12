@@ -34,37 +34,41 @@ public class CaFormationTests
     [Fact]
     public void T12_Different_Objectives_Never_Merge_Into_One_CA()
     {
-        // 同一 Tick 内两个目标的意向池都达标 → 形成两个各自目标的 CA，互不吸收
+        // 两个目标各由不同来源子组表达；验证目标不会因同一模拟 Tick 而混成一个 CA。
         var state = TestEnv.MakeRunner(TestEnv.LoadShippedConfig()).State;
+        var origins = state.Cohorts
+            .Where(c => !c.IsCaParticipant && c.PopulationCount >= 40)
+            .Take(2)
+            .ToList();
+        Assert.Equal(2, origins.Count);
+
         var intents = new TickIntents();
-
-        // 两个目标各 40 人（≥ 法定人数 30），分属不同子组
-        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.FoodRelief, "C-001", 40);
-        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.TaxReduction, "C-001", 40);
+        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.FoodRelief, origins[0].CohortId, 40);
+        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.TaxReduction, origins[1].CohortId, 40);
         state.Intents = intents;
-        state.LevyGrievance = 1.0; // 减税目标可行
+        state.LevyGrievance = 1.0;
+        origins[0].Frustration = 2.0;
+        origins[1].Frustration = 2.0;
+        origins[0].GranaryKnown = true;
 
-        // 给两个目标各配一名可用组织者（FoodRelief 的组织者需知粮仓）
-        var o1 = NewOrganizer("O-T1", "C-001", SocialStratum.CommonFarmer, granaryKnown: true);
-        var o2 = NewOrganizer("O-T2", "C-001", SocialStratum.RichFarmer, granaryKnown: true);
-        state.Organizers.Add(o1);
-        state.Organizers.Add(o2);
-        state.FindCohort("C-001")!.Frustration = 2.0; // 动员动因
+        var foodOrganizer = NewOrganizer("O-T1", origins[0].CohortId, origins[0].Stratum, granaryKnown: true);
+        var taxOrganizer = NewOrganizer("O-T2", origins[1].CohortId, origins[1].Stratum, granaryKnown: false);
+        state.Organizers.Add(foodOrganizer);
+        state.Organizers.Add(taxOrganizer);
 
         CaPhase.TryFormCa(state, CaObjectiveType.FoodRelief);
         CaPhase.TryFormCa(state, CaObjectiveType.TaxReduction);
 
-        Assert.True(state.Cas.Count >= 1);
-        Assert.All(state.Cas, ca => Assert.NotEqual(CaObjectiveType.CollectiveMigration, ca.Objective));
-        // 若两目标都成立，必须是两个独立 CA，参与者不混
-        var byObjective = state.Cas.GroupBy(c => c.Objective).ToList();
-        Assert.Equal(byObjective.Count, state.Cas.Count);
-        if (state.Cas.Count == 2)
-        {
-            Assert.Equal(40, state.Cas[0].ParticipantCount);
-            Assert.Equal(40, state.Cas[1].ParticipantCount);
-            Assert.NotEqual(state.Cas[0].OrganizerId, state.Cas[1].OrganizerId); // 两个组织者各自牵头
-        }
+        var foodCa = Assert.Single(state.Cas, ca => ca.Objective == CaObjectiveType.FoodRelief);
+        var taxCa = Assert.Single(state.Cas, ca => ca.Objective == CaObjectiveType.TaxReduction);
+        Assert.NotEqual(foodCa.CaId, taxCa.CaId);
+        Assert.NotEqual(foodCa.OrganizerId, taxCa.OrganizerId);
+        Assert.Equal(40, foodCa.ParticipantCount);
+        Assert.Equal(40, taxCa.ParticipantCount);
+        Assert.Contains(origins[0].CohortId, foodCa.ParticipantsByOriginCohort.Keys);
+        Assert.Contains(origins[1].CohortId, taxCa.ParticipantsByOriginCohort.Keys);
+        Assert.DoesNotContain(origins[1].CohortId, foodCa.ParticipantsByOriginCohort.Keys);
+        Assert.DoesNotContain(origins[0].CohortId, taxCa.ParticipantsByOriginCohort.Keys);
     }
 
     [Fact]
