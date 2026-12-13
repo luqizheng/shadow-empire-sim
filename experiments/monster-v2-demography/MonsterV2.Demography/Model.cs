@@ -161,6 +161,13 @@ namespace MonsterV2.Demography
         public double[] Population => (double[])_population.Clone();
         public double TotalPopulation => _population.Sum();
 
+        /// <summary>
+        /// Annualized death risk per single year of age (index 95 = open 95+ bucket),
+        /// derived from the selected West curve. Exposed read-only so tests and the
+        /// validation report can audit the mortality table without touching model state.
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<double> AnnualDeathRisk => _annualDeathRisk;
+
         private void BuildMortalityCurve()
         {
             // nqx by closed age interval, transcribed from the MONSTER calibration report.
