@@ -10,13 +10,14 @@ internal static class Program
     {
         try
         {
-            var config = new DemographyConfig();
+            DemographyConfig config = new DemographyConfig();
             string? output = null;
             for (int i = 0; i < args.Length; i++)
             {
                 string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException("Missing value for " + args[i]);
                 switch (args[i])
                 {
+                    case "--config": config = JsonConfigLoader.Load(Value()); break;
                     case "--years": config.Years = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--curve": config.WestLevel = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--event-rate": config.EventMortalityRate = double.Parse(Value(), CultureInfo.InvariantCulture); break;
@@ -24,7 +25,8 @@ internal static class Program
                     case "--mode": config.Mode = Enum.Parse<SimulationMode>(Value(), true); break;
                     case "--output": output = Value(); break;
                     case "--help":
-                        Console.WriteLine("Usage: --years N --curve 5|6|7 --event-rate 0.006 --mode Deterministic|Stochastic --seed N --output path.csv");
+                        Console.WriteLine("Usage: [--config path.json] --years N --curve 5|6|7 --event-rate 0.006 --mode Deterministic|Stochastic --seed N --output path.csv");
+                        Console.WriteLine("--config loads a complete JSON configuration (schemaVersion 1); flags given after it override individual fields.");
                         return 0;
                     default: throw new ArgumentException("Unknown argument: " + args[i]);
                 }

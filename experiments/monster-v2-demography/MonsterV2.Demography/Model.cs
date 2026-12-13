@@ -9,37 +9,116 @@ namespace MonsterV2.Demography
 {
     public enum SimulationMode { Deterministic, Stochastic }
 
+    /// <summary>
+    /// One initial age bucket: [MinAge, MaxAgeInclusive] receives InitialShare of
+    /// InitialPopulation, spread uniformly per year of age. The open 95+ terminal
+    /// bucket cannot be initialized through a bucket (0 &lt;= ages &lt;= 94).
+    /// </summary>
+    public sealed class AgeBucket
+    {
+        public string Name { get; set; } = "";
+        public int MinAge { get; set; }
+        public int MaxAgeInclusive { get; set; }
+        public double InitialShare { get; set; }
+    }
+
+    /// <summary>One birth contribution coefficient applied per capita per year to [MinAge, MaxAgeInclusive].</summary>
+    public sealed class BirthCoefficientRange
+    {
+        public int MinAge { get; set; }
+        public int MaxAgeInclusive { get; set; }
+        public double Coefficient { get; set; }
+    }
+
     public sealed class DemographyConfig
     {
+        public const int SchemaVersion = 1;
         public double InitialPopulation { get; set; } = 50000000;
         public int Years { get; set; } = 30;
         public int WestLevel { get; set; } = 7;
         public double EventMortalityRate { get; set; } = 0;
         public SimulationMode Mode { get; set; } = SimulationMode.Deterministic;
         public int Seed { get; set; } = 1000;
-        public double[] BirthCoefficients { get; set; } = new double[]
+        public List<AgeBucket> AgeBuckets { get; set; } = DefaultAgeBuckets();
+        public List<BirthCoefficientRange> BirthCoefficientRanges { get; set; } = DefaultBirthCoefficientRanges();
+
+        /// <summary>Baseline Day-0 structure; the 65+ share is provisionally spread uniformly over 65-84 (ASSUMPTION).</summary>
+        public static List<AgeBucket> DefaultAgeBuckets() => new List<AgeBucket>
         {
-            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-            0.0107,0.0107,0.0107,0.0107,0.0107,
-            0.0837,0.0837,0.0837,0.0837,0.0837,
-            0.1477,0.1477,0.1477,0.1477,0.1477,
-            0.1271,0.1271,0.1271,0.1271,0.1271,
-            0.1109,0.1109,0.1109,0.1109,0.1109,
-            0.0513,0.0513,0.0513,0.0513,0.0513
+            new AgeBucket { Name = "0-14", MinAge = 0, MaxAgeInclusive = 14, InitialShare = 0.36 },
+            new AgeBucket { Name = "15-24", MinAge = 15, MaxAgeInclusive = 24, InitialShare = 0.18 },
+            new AgeBucket { Name = "25-44", MinAge = 25, MaxAgeInclusive = 44, InitialShare = 0.27 },
+            new AgeBucket { Name = "45-64", MinAge = 45, MaxAgeInclusive = 64, InitialShare = 0.15 },
+            new AgeBucket { Name = "65-84", MinAge = 65, MaxAgeInclusive = 84, InitialShare = 0.04 }
+        };
+
+        /// <summary>Baseline birth contribution coefficients (PROPOSED calibration values).</summary>
+        public static List<BirthCoefficientRange> DefaultBirthCoefficientRanges() => new List<BirthCoefficientRange>
+        {
+            new BirthCoefficientRange { MinAge = 15, MaxAgeInclusive = 19, Coefficient = 0.0107 },
+            new BirthCoefficientRange { MinAge = 20, MaxAgeInclusive = 24, Coefficient = 0.0837 },
+            new BirthCoefficientRange { MinAge = 25, MaxAgeInclusive = 29, Coefficient = 0.1477 },
+            new BirthCoefficientRange { MinAge = 30, MaxAgeInclusive = 34, Coefficient = 0.1271 },
+            new BirthCoefficientRange { MinAge = 35, MaxAgeInclusive = 39, Coefficient = 0.1109 },
+            new BirthCoefficientRange { MinAge = 40, MaxAgeInclusive = 44, Coefficient = 0.0513 }
         };
 
         public void Validate()
         {
             if (InitialPopulation <= 0 || double.IsNaN(InitialPopulation) || double.IsInfinity(InitialPopulation))
-                throw new ArgumentOutOfRangeException(nameof(InitialPopulation));
-            if (Years < 1 || Years > 500) throw new ArgumentOutOfRangeException(nameof(Years));
-            if (WestLevel < 5 || WestLevel > 7) throw new ArgumentOutOfRangeException(nameof(WestLevel));
+                throw new ArgumentOutOfRangeException(nameof(InitialPopulation),
+                    "InitialPopulation must be a finite value greater than 0.");
+            if (Years < 1 || Years > 500) throw new ArgumentOutOfRangeException(nameof(Years), "Years must be within [1, 500].");
+            if (WestLevel < 5 || WestLevel > 7) throw new ArgumentOutOfRangeException(nameof(WestLevel), "WestLevel must be 5, 6, or 7.");
             if (EventMortalityRate < 0 || EventMortalityRate >= 1 ||
                 double.IsNaN(EventMortalityRate) || double.IsInfinity(EventMortalityRate))
-                throw new ArgumentOutOfRangeException(nameof(EventMortalityRate));
-            if (BirthCoefficients == null || BirthCoefficients.Length != 45 ||
-                BirthCoefficients.Any(x => x < 0 || double.IsNaN(x) || double.IsInfinity(x)))
-                throw new ArgumentException("BirthCoefficients must contain 45 non-negative annual coefficients.");
+                throw new ArgumentOutOfRangeException(nameof(EventMortalityRate),
+                    "EventMortalityRate must be finite and within [0, 1).");
+
+            if (AgeBuckets == null || AgeBuckets.Count == 0)
+                throw new ArgumentException("AgeBuckets must define at least one bucket.");
+            double shareSum = 0;
+            foreach (var bucket in AgeBuckets)
+            {
+                if (bucket == null) throw new ArgumentException("AgeBuckets must not contain null entries.");
+                if (bucket.MinAge < 0 || bucket.MaxAgeInclusive > 94 || bucket.MinAge > bucket.MaxAgeInclusive)
+                    throw new ArgumentException(
+                        $"AgeBucket '{bucket.Name}' must satisfy 0 <= minAge <= maxAgeInclusive <= 94 (got [{bucket.MinAge},{bucket.MaxAgeInclusive}]).");
+                if (double.IsNaN(bucket.InitialShare) || double.IsInfinity(bucket.InitialShare) || bucket.InitialShare < 0)
+                    throw new ArgumentException($"AgeBucket '{bucket.Name}' initialShare must be a finite value >= 0.");
+                shareSum += bucket.InitialShare;
+            }
+            var orderedBuckets = AgeBuckets.OrderBy(b => b.MinAge).ToList();
+            for (int i = 1; i < orderedBuckets.Count; i++)
+            {
+                if (orderedBuckets[i].MinAge <= orderedBuckets[i - 1].MaxAgeInclusive)
+                    throw new ArgumentException(
+                        $"AgeBuckets overlap: '{orderedBuckets[i - 1].Name}' and '{orderedBuckets[i].Name}'.");
+            }
+            if (Math.Abs(shareSum - 1.0) > 1e-9)
+                throw new ArgumentException(
+                    $"AgeBucket initialShare values must sum to 1 within 1e-9 (got {shareSum.ToString("R", CultureInfo.InvariantCulture)}).");
+
+            if (BirthCoefficientRanges == null)
+                throw new ArgumentException("BirthCoefficientRanges must not be null.");
+            var orderedRanges = BirthCoefficientRanges.OrderBy(r => r.MinAge).ToList();
+            foreach (var range in orderedRanges)
+            {
+                if (range == null) throw new ArgumentException("BirthCoefficientRanges must not contain null entries.");
+                if (range.MinAge < 0 || range.MaxAgeInclusive > 94 || range.MinAge > range.MaxAgeInclusive)
+                    throw new ArgumentException(
+                        $"BirthCoefficientRange [{range.MinAge},{range.MaxAgeInclusive}] must satisfy 0 <= minAge <= maxAgeInclusive <= 94.");
+                if (double.IsNaN(range.Coefficient) || double.IsInfinity(range.Coefficient) ||
+                    range.Coefficient < 0 || range.Coefficient > 1)
+                    throw new ArgumentException(
+                        $"BirthCoefficientRange [{range.MinAge},{range.MaxAgeInclusive}] coefficient must be finite and within [0, 1].");
+            }
+            for (int i = 1; i < orderedRanges.Count; i++)
+            {
+                if (orderedRanges[i].MinAge <= orderedRanges[i - 1].MaxAgeInclusive)
+                    throw new ArgumentException(
+                        $"BirthCoefficientRanges overlap: [{orderedRanges[i - 1].MinAge},{orderedRanges[i - 1].MaxAgeInclusive}] and [{orderedRanges[i].MinAge},{orderedRanges[i].MaxAgeInclusive}].");
+            }
         }
     }
 
@@ -71,7 +150,9 @@ namespace MonsterV2.Demography
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _config.Validate();
             _birthCoefficients = new double[96];
-            Array.Copy(_config.BirthCoefficients, _birthCoefficients, _config.BirthCoefficients.Length);
+            foreach (var range in _config.BirthCoefficientRanges)
+                for (int age = range.MinAge; age <= range.MaxAgeInclusive; age++)
+                    _birthCoefficients[age] = range.Coefficient;
             _rng = new Rng(_config.Seed);
             BuildMortalityCurve();
             InitializePopulation();
@@ -119,12 +200,10 @@ namespace MonsterV2.Demography
 
         private void InitializePopulation()
         {
-            // Day-0 structure; the 65+ share is provisionally spread uniformly over 65–84.
-            AddUniform(0, 15, _config.InitialPopulation * .36);
-            AddUniform(15, 25, _config.InitialPopulation * .18);
-            AddUniform(25, 45, _config.InitialPopulation * .27);
-            AddUniform(45, 65, _config.InitialPopulation * .15);
-            AddUniform(65, 85, _config.InitialPopulation * .04);
+            // Day-0 structure comes from the configured age buckets; the baseline
+            // spreads 65+ uniformly over 65-84 (ASSUMPTION), leaving 85+ empty.
+            foreach (var bucket in _config.AgeBuckets)
+                AddUniform(bucket.MinAge, bucket.MaxAgeInclusive + 1, _config.InitialPopulation * bucket.InitialShare);
             double difference = _config.InitialPopulation - _population.Sum();
             _population[0] += difference;
         }

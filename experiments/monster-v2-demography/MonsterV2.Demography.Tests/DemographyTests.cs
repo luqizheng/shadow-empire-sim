@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using MonsterV2.Demography;
 using Xunit;
@@ -98,8 +99,18 @@ namespace MonsterV2.Demography.Tests
             Assert.Throws<ArgumentException>(() =>
                 new DemographyModel(new DemographyConfig
                 {
-                    BirthCoefficients = new[] { double.PositiveInfinity }
-                        .Concat(Enumerable.Repeat(0.0, 44)).ToArray()
+                    BirthCoefficientRanges = new List<BirthCoefficientRange>
+                    {
+                        new BirthCoefficientRange { MinAge = 15, MaxAgeInclusive = 19, Coefficient = double.PositiveInfinity }
+                    }
+                }));
+            Assert.Throws<ArgumentException>(() =>
+                new DemographyModel(new DemographyConfig
+                {
+                    AgeBuckets = new List<AgeBucket>
+                    {
+                        new AgeBucket { Name = "all", MinAge = 0, MaxAgeInclusive = 84, InitialShare = 0.5 }
+                    }
                 }));
         }
     }

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "initialPopulation": 50000000,
+  "ageBuckets": [
+    { "name": "0-14", "minAge": 0, "maxAgeInclusive": 14, "initialShare": 0.36 },
+    { "name": "15-24", "minAge": 15, "maxAgeInclusive": 24, "initialShare": 0.18 },
+    { "name": "25-44", "minAge": 25, "maxAgeInclusive": 44, "initialShare": 0.27 },
+    { "name": "45-64", "minAge": 45, "maxAgeInclusive": 64, "initialShare": 0.15 },
+    { "name": "65-84", "minAge": 65, "maxAgeInclusive": 84, "initialShare": 0.04 }
+  ],
+  "birthCoefficients": [
+    { "minAge": 15, "maxAgeInclusive": 19, "coefficient": 0.0107 },
+    { "minAge": 20, "maxAgeInclusive": 24, "coefficient": 0.0837 },
+    { "minAge": 25, "maxAgeInclusive": 29, "coefficient": 0.1477 },
+    { "minAge": 30, "maxAgeInclusive": 34, "coefficient": 0.1271 },
+    { "minAge": 35, "maxAgeInclusive": 39, "coefficient": 0.1109 },
+    { "minAge": 40, "maxAgeInclusive": 44, "coefficient": 0.0513 }
+  ],
+  "westLevel": 7,
+  "eventMortalityRate": 0.0,
+  "years": 30,
+  "mode": "Deterministic",
+  "seed": 1000,
+  "parameterStatus": {
+    "initialPopulation": "CONFIRMED",
+    "ageBuckets.0-14": "CONFIRMED",
+    "ageBuckets.15-24": "CONFIRMED",
+    "ageBuckets.25-44": "CONFIRMED",
+    "ageBuckets.45-64": "CONFIRMED",
+    "ageBuckets.65-84": "ASSUMPTION",
+    "birthCoefficients": "PROPOSED",
+    "westLevel": "PROPOSED",
+    "eventMortalityRate": "PRESSURE-TEST-INPUT"
+  }
+}
