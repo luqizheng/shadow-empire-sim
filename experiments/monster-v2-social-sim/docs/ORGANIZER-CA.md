@@ -15,10 +15,12 @@ V0.1 的 `StratumConfig.CanCoordinate` 已**删除**（配置、代码、测试�
 |---|---|
 | OrganizerId / RegionId / SocialStratum / SourceCohortId / OriginTag | 出处（组织者始终带着来源子组，不代表整个阶层） |
 | CoordinationCapability | 协调能力，产生时在配置区间 [capabilityMin, capabilityMax] 确定性抽样——**与阶层无关** |
-| SocialConnections | 社会联系 = 基数 + 挫败感加成（决定每 Tick 可联络子组数） |
-| KnownInformation | Granary/NeighborKnown（随传播更新） |
+| SocialConnections | 联络容量 = 基数 + 挫败感加成（限制每 Tick 可联络子组数）；**不是已建立的社会关系网络** |
+| KnownInformation | Granary/NeighborKnown（随传播更新）；组织者自身信息与参与子组信息分开，不能自动继承参与者知识 |
 | Motivation | 动机 [0,1]：由真实动因点燃（挫败感加成），闲置衰减，低于下限退出 |
 | Availability | 同一时刻只牵头一个 CA |
+
+> **模型边界（本次审查补充）**：当前实现没有 Organizer↔Cohort 的具体关系边（亲属、信任、声望、互惠或既往合作）。`SocialConnections` 只表示联络容量；联络候选仍按目标意向人数排序。因此这里的“联络”是受容量约束的组织步骤，不应解释为已经模拟了真实社会关系网络。粮仓救济目标还要求组织者本人 `GranaryKnown`；参与子组知情不会自动让组织者知情。组织者通过参与者获知消息的显式传播机制仍待后续设计。
 
 ## 3. 组织者产生（§5.2：明确来源与因果，不随机造能人）
 
@@ -60,7 +62,7 @@ V0.1 的 `StratumConfig.CanCoordinate` 已**删除**（配置、代码、测试�
 
 同一阶层的不同子组按自身状态选择不同目标（贫农：救济/迁徙折返/谋生/观望各有其人）；
 不同目标的人数分别入池（`TickIntents` 按 objective 分桶）；**只有共同目标与协调关系
-真实成立才并成同一个 CA**——测试 `T12`（两目标同日成立两 CA，组织者各自牵头、参与者不混）。
+真实成立才并成同一个 CA**——测试 `T12`（两个目标由不同来源子组表达，两目标分别成立独立 CA，组织者各自牵头、参与者不混）。
 
 跨阶层共同参与（§6.1）：参与子组保留原阶层与来源 CohortId；主剧本减税 CA
 构成"普通农民 54 + 富农 13"（峰值快照见 `CollectiveActor.PeakStrata`）。

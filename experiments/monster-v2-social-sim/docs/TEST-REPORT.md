@@ -1,15 +1,39 @@
 # MONSTER V2 人口社会行为模拟器 — 测试报告（V0.2）
 
-- **分支 / 提交**: `monster/population-ca-sim-v0.2`（自 v0.1 @ `9ea4011` 演进）
+- **历史基线分支 / 提交**: `monster/population-ca-sim-v0.2`（原始 V0.2 基线，自 v0.1 @ `9ea4011` 演进）
 - **测试对象**: `MonsterV2.SocialSim.Tests`（xunit 2.9.2 / net10.0）
-- **运行日期**: 2026-12-12
+- **历史基线运行日期**: 2026-12-12
 - **环境**: Windows 10.0.26300 x64 · .NET SDK 11.0.100 · Microsoft.NET.Test.Sdk 17.11.1
 - **运行命令**:
   ```
   cd experiments/monster-v2-social-sim
   dotnet test MonsterV2.SocialSim.sln --logger "console;verbosity=normal"
   ```
-- **结果**: **28 个测试全部通过，0 个失败**（净耗时 1.26s）
+- **历史基线结果**: **28 个测试全部通过，0 个失败**（净耗时 1.26s）
+
+## 审查修订分支验证（2026-12-13）
+
+本节记录 PR #8 审查修订分支的独立验证结果，与上方 V0.2 原始基线分开保存。
+
+- **仓库**：`luqizheng/shadow-empire-sim`
+- **分支**：`review/v0.2-organizer-information-tests`
+- **被验证代码提交（HEAD）**：`00fcc20d0016473f697b1fab7c289484864e3e16`
+- **提交说明**：`test(monster): make T10 no-organizer CA test deterministic`
+- **目标框架**：`net10.0`
+- **完整测试命令**：`dotnet test MonsterV2.SocialSim.sln`
+- **完整测试结果**：**28 通过，0 失败，0 跳过；共 28 个测试，501 ms。**
+- **T10 独立复跑**：`dotnet test MonsterV2.SocialSim.sln --filter FullyQualifiedName~T10`，**1 通过，0 失败，63 ms**。
+- **验证执行者报告的工作区状态**：干净；未修改代码，未提交、未推送、未合并。
+
+### 修订验证范围
+
+- T10 现在直接构造达到 `MinParticipants` 的有效共同意向池，明确验证参与子组的信息门槛与动员动因，再直接调用 `CaPhase.TryFormCa`；在无组织者时断言不形成 CA，并检查 TickNotes 与守恒。
+- T12 清空场景初始组织者，并断言两个目标分别由测试指定的组织者牵头。
+- 粮仓救济目标要求组织者自身掌握粮仓信息；参与子组知情不会自动转移给组织者。
+
+**解释边界**：28/28 证明当前修订代码通过现有自动化测试，不代表参数已经获得历史/经验验证，也不代表真实社会关系网络或组织者信息传播已实现。PR #8 仍为 Draft，V0.2 仍是独立实验，不因此自动成为 MONSTER V2 的 CONFIRMED 规则。
+
+> **历史基线说明**：下方逐用例耗时、30 天行为复核及原始结果记录来自 V0.2 原始提交 `a89441e`，用于保留原始实验记录；不能将其误认为审查修订分支的逐项新测量值。审查修订分支的最新验证结果见下方“审查修订分支验证（2026-12-13）”。
 
 ## 一、结果总览
 
