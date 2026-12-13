@@ -24,3 +24,6 @@ target/
 
 # 本机 LLM 运行配置。backend / avx 随硬件与驱动而变，不是不重要，是不可移植。
 bk.json
+
+# 人口学实验批量产物(300 个 CSV/JSON,不入库;报告内含汇总表)
+artifacts/
