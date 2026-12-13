@@ -82,9 +82,19 @@ public class CaFormationTests
         TestEnv.RunWithConservation(runner, 30); // 默认剧本双 CA 收尾
 
         Assert.NotEmpty(state.Cas);
+        // V0.3 起组织者联络受累计覆盖上限约束：税类 CA 的参与率不再必然达到领主让步线
+        // （参与率 10%），被驳回后随成员流失解散，收尾晚于 V0.2（默认剧本约第 33~55 天）。
+        // 本测试核心目的是验证 CA 收尾后成员按来源谱系回归与账目闭合，故推进至全部 CA 收尾。
+        int guard = 0;
+        while (state.Cas.Any(c => c.Status is CaStatus.Forming or CaStatus.Active or CaStatus.Paused) && guard < 120)
+        {
+            runner.RunTick();
+            TestEnv.AssertFullConservation(state);
+            guard++;
+        }
         Assert.All(state.Cas, ca =>
             Assert.True(ca.Status is CaStatus.Completed or CaStatus.Dissolved,
-                $"30 天内 CA 应收尾，实际 {ca.CaId} {ca.Status}"));
+                $"延长窗口内 CA 应收尾，实际 {ca.CaId} {ca.Status}"));
 
         // 所有参与者回到来源子组谱系（CA 参与子组清空）
         Assert.All(state.Cohorts.Where(c => c.IsCaParticipant), c => Assert.Equal(0, c.PopulationCount));
@@ -135,6 +145,8 @@ public class CaFormationTests
     private static Organizer NewOrganizer(string id, string cohortId, SocialStratum stratum, bool granaryKnown) => new()
     {
         OrganizerId = id,
+        GroupType = SocialGroupType.RuralHousehold,
+        SocialCoverageRate = 0.15,
         RegionId = 1,
         Stratum = stratum,
         SourceCohortId = cohortId,

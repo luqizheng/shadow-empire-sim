@@ -8,6 +8,11 @@ namespace MonsterV2.SocialSim.Model;
 public sealed class Organizer
 {
     public required string OrganizerId { get; init; }
+    public required SocialGroupType GroupType { get; init; }
+    public double SocialCoverageRate { get; init; }
+
+    /// <summary>首次建立有效联络前的可联络 Cohort 基数；首次有效联络时固定，之后不随 CA 成员转移而变化。</summary>
+    public int? SocialCoverageBaseCohortCount { get; set; }
     public required int RegionId { get; init; }
 
     /// <summary>来源阶层与来源子组（组织者始终带着出处，不代表整个阶层）。</summary>
@@ -20,6 +25,13 @@ public sealed class Organizer
 
     /// <summary>社会联系（可触达的子组数量上限的来源之一）。</summary>
     public int SocialConnections { get; set; }
+
+    /// <summary>
+    /// 整个模拟期间累计联络过的实际子组（按谱系解析后的存活子组记录）。
+    /// 覆盖率换算的累计上限按组织者记账、跨其先后牵头的所有 CA 累计；
+    /// 集合语义保证重复联络同一子组不重复计入，无效联络尝试不计入。
+    /// </summary>
+    public HashSet<string> CumulativeContactedCohortIds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>动机 [0,1]：由挫败感/负载点燃，闲置衰减；低于阈值则失去发起能力。</summary>
     public double Motivation { get; set; }
