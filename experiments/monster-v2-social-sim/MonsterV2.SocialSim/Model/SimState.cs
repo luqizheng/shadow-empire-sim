@@ -12,6 +12,13 @@ public sealed class SimState
 {
     public SimConfig Config { get; }
     public Rng Rng { get; }
+
+    /// <summary>
+    /// 覆盖率专用随机流：与主 Rng 隔离。覆盖率抽样不得消耗主随机流，
+    /// 否则 V0.2 已确认的全部随机轨迹（行动分配、退出概率等）都会漂移，既有验收回归随之翻转。
+    /// 派生种子 = 主种子 XOR SplitMix 黄金比率常数；相同种子 + 相同消耗顺序 ⇒ 覆盖率仍完全可复现。
+    /// </summary>
+    public Rng CoverageRng { get; }
     public WorldState World { get; } = new();
     public LordState Lord { get; }
     public InfoBoard Info { get; } = new();
@@ -67,6 +74,7 @@ public sealed class SimState
     {
         Config = config;
         Rng = new Rng((ulong)seed);
+        CoverageRng = new Rng((ulong)seed ^ 0x9E3779B97F4A7C15UL);
         Limits = new PressureLimits(0, config.Pressure.MaxPressure);
         Effects = new EffectLedger(Limits);
 
@@ -146,7 +154,7 @@ public sealed class SimState
             {
                 OrganizerId = NewOrganizerId(),
                 GroupType = SocialGroupType.RuralHousehold,
-                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, Rng),
+                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, CoverageRng),
                 RegionId = config.Scenario.RegionId,
                 Stratum = SimState.ParseStratum(seed.Stratum),
                 SourceCohortId = host.CohortId,
