@@ -97,11 +97,18 @@ public class SocialCoverageBehaviorTests
     public void Cumulative_Cap_Contacts_Grow_Then_Stop_At_Coverage_Limit()
     {
         var (state, organizer, cfg) = MakeScene(rate: RuralRate, connections: 99, perTick: 3);
+        int eligibleBeforeFormation = state.Cohorts.Count(c =>
+            !c.IsCaParticipant && c.RegionId == cfg.Scenario.RegionId && c.PopulationCount > 0);
 
         SeedIntentsForAll(state);
         CaPhase.Run(state); // 第 0 Tick：形成 CA-1 并完成首批联络
         var ca = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
         Assert.Equal("O-T0", ca.OrganizerId);
+        Assert.Equal(eligibleBeforeFormation, organizer.SocialCoverageBaseCohortCount);
+        Assert.True(state.Cohorts.Count(c =>
+                !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0)
+            < organizer.SocialCoverageBaseCohortCount,
+            "首批成员转入 CA 后，当前可联络集合应缩小，但覆盖基数必须保持首次联络前的值");
 
         int generousLimit = CoverageLimit(organizer);
         Assert.True(generousLimit >= 2, $"场景前提：覆盖上限应大于单 Tick 预算才有累计过程（{generousLimit}）");
