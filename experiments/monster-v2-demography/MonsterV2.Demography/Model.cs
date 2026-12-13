@@ -30,14 +30,15 @@ namespace MonsterV2.Demography
 
         public void Validate()
         {
-            if (InitialPopulation <= 0 || double.IsNaN(InitialPopulation))
+            if (InitialPopulation <= 0 || double.IsNaN(InitialPopulation) || double.IsInfinity(InitialPopulation))
                 throw new ArgumentOutOfRangeException(nameof(InitialPopulation));
             if (Years < 1 || Years > 500) throw new ArgumentOutOfRangeException(nameof(Years));
             if (WestLevel < 5 || WestLevel > 7) throw new ArgumentOutOfRangeException(nameof(WestLevel));
-            if (EventMortalityRate < 0 || EventMortalityRate >= 1)
+            if (EventMortalityRate < 0 || EventMortalityRate >= 1 ||
+                double.IsNaN(EventMortalityRate) || double.IsInfinity(EventMortalityRate))
                 throw new ArgumentOutOfRangeException(nameof(EventMortalityRate));
             if (BirthCoefficients == null || BirthCoefficients.Length != 45 ||
-                BirthCoefficients.Any(x => x < 0 || double.IsNaN(x)))
+                BirthCoefficients.Any(x => x < 0 || double.IsNaN(x) || double.IsInfinity(x)))
                 throw new ArgumentException("BirthCoefficients must contain 45 non-negative annual coefficients.");
         }
     }
