@@ -323,6 +323,38 @@ public class SocialCoverageBehaviorTests
     }
 
     [Fact]
+    public void Invalid_Only_Initial_Contact_Sources_Do_Not_Form_Idle_CA()
+    {
+        var (state, organizer, _) = MakeScene(rate: RuralRate, perTick: 3);
+        // 第一段：正常形成 CA-1 并完成首批联络（预算>0 的常规形成路径）
+        SeedIntentsForAll(state);
+        CaPhase.Run(state);
+        var ca1 = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
+        int contacted = organizer.CumulativeContactedCohortIds.Count;
+        Assert.True(contacted > 0);
+
+        // CA-1 收尾，组织者释放；覆盖余量仍 > 0（区别于额度耗尽场景，预算非零是本测试前提）
+        ca1.Status = CaStatus.Dissolved;
+        organizer.LeadingCaId = null;
+        int remaining = SocialCoverageModel.ReachCount(EligibleNow(state, ca1), RuralRate) - contacted;
+        Assert.True(remaining > 0, $"场景前提：覆盖余量应仍有剩余（实际 {remaining}）");
+
+        // 第二段：意愿池只含「成员已整块进入 CA-1 的来源子组」（已登记但人口为 0）与不存在的 id
+        // 预算非零、但不存在任何有效首批联络对象 → 不得创建空转 CA
+        var intents = new TickIntents();
+        foreach (var originId in ca1.ParticipantsByOriginCohort.Keys)
+            intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.FoodRelief, originId, 12);
+        intents.AddCohortChoosers(intents.PetitionChoosers, CaObjectiveType.FoodRelief, "C-999", 12);
+        state.Intents = intents;
+        AdvanceCaTick(state);
+
+        Assert.Single(state.Cas); // 未形成第二个 CA
+        Assert.Equal(CaStatus.Dissolved, ca1.Status);
+        Assert.Null(organizer.LeadingCaId);
+        Assert.Equal(contacted, organizer.CumulativeContactedCohortIds.Count); // 无效对象不记账
+    }
+
+    [Fact]
     public void Zero_Initial_Contact_Capacity_Does_Not_Form_CA()
     {
         var (state, organizer, _) = MakeScene(rate: RuralRate, connections: 0, perTick: 3);
