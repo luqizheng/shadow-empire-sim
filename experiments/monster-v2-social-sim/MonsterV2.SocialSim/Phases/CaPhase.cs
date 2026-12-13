@@ -224,7 +224,8 @@ public static class CaPhase
         {
             // 覆盖上限按组织者整个模拟期间累计记账（跨其先后牵头的所有 CA），不是每 Tick 重置的配额
             int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
-            int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, organizer.SocialCoverageRate);
+            int coverageBase = organizer.SocialCoverageBaseCohortCount ?? eligibleCount;
+            int reachLimit = SocialCoverageModel.ReachCount(coverageBase, organizer.SocialCoverageRate);
             int remainingReach = Math.Max(0, reachLimit - organizer.CumulativeContactedCohortIds.Count);
             budget = organizer.Available
                 ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, remainingReach))
@@ -375,7 +376,8 @@ public static class CaPhase
     {
         int eligibleCount = state.Cohorts.Count(c =>
             !c.IsCaParticipant && c.RegionId == leader.RegionId && c.PopulationCount > 0);
-        int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, leader.SocialCoverageRate);
+        int coverageBase = leader.SocialCoverageBaseCohortCount ?? eligibleCount;
+        int reachLimit = SocialCoverageModel.ReachCount(coverageBase, leader.SocialCoverageRate);
         int remainingReach = Math.Max(0, reachLimit - leader.CumulativeContactedCohortIds.Count);
         int budget = Math.Min(
             state.Config.Organizer.ContactCohortsPerTick,
@@ -446,9 +448,11 @@ public static class CaPhase
             leader.SourceCohortId);
 
         // ⑤ 首批联络：意向最大的子组先建立联系并入伙（参与者整块分离；按意向人数降序）
-        // 覆盖上限按组织者累计记账（跨其先后牵头的所有 CA）；无效联络对象不记账、不消耗名额
+        // 在首次有效联络前固定覆盖基数，避免 Cohort 转入 CA 后分母随联络行为本身缩小。
+        // 后续 CA 复用同一基数；覆盖上限按组织者累计记账，跨其先后牵头的所有 CA。
         int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == leader.RegionId && c.PopulationCount > 0);
-        int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, leader.SocialCoverageRate);
+        leader.SocialCoverageBaseCohortCount ??= eligibleCount;
+        int reachLimit = SocialCoverageModel.ReachCount(leader.SocialCoverageBaseCohortCount.Value, leader.SocialCoverageRate);
         int remainingReach = Math.Max(0, reachLimit - leader.CumulativeContactedCohortIds.Count);
         int budget = Math.Min(cfg.Organizer.ContactCohortsPerTick, Math.Min(leader.SocialConnections, remainingReach));
         foreach (var (originId, willingCount) in withGrievance
