@@ -214,9 +214,10 @@ public static class CaPhase
         var cfg = state.Config.Organizer;
         int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
         int reachLimit = organizer is null ? cfg.ContactCohortsPerTick : SocialCoverageModel.ReachCount(eligibleCount, organizer.SocialCoverageRate);
+        int remainingReach = Math.Max(0, reachLimit - ca.ContactedCohortIds.Count);
         int budget = organizer?.Available == true
-            ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, reachLimit))
-            : Math.Min(cfg.ContactCohortsPerTick, reachLimit); // 组织者退出后仅保留已建立的社会联系上限
+            ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, remainingReach))
+            : Math.Min(cfg.ContactCohortsPerTick, remainingReach); // 覆盖是该群体可触达的累计范围，不是每 Tick 重置的配额
 
         var willing = WillingCohorts(state, intents, ca.Objective)
             .Where(kv => !ca.ContactedCohortIds.Contains(kv.Key, StringComparer.Ordinal))
