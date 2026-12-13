@@ -1,66 +1,71 @@
 # ShadowEmpire.Sim
 
-**确定性、可重放、无渲染的世界模拟内核** —— 引擎为 **Rust 实现**(`rust/sim`);
-**.NET/C# 侧**(`verify/`)是引擎的 C# 镜像与快速验证环 —— 2026-12-10 曾归档,
-**2026-12-12 起恢复维护**(引擎算法改动两侧同步)。
+**确定性、可重放、无渲染的世界模拟内核**。仓库同时保留 C# 与 Rust 实现；**当前 C# sim 已重新启用，是快速开发、测试与迭代的实际执行路径**。
 
-引擎不是游戏:不含 UI、渲染、存档、网络、音频。
-引擎也不是应用:没有入口类、没有可执行程序。
+恢复 C# 的原因很直接：Rust 编译耗时无法满足当前高频测试迭代的速度要求。日常开发和验证不应被 Rust 编译阻塞，也不要求每次 C# 改动都等待 Rust 构建或对拍。Rust 实现继续保留，但其后续维护、同步与性能基准应按具体工作单独决定。
 
-## 目录(按主从角色)
+引擎不是游戏：不含 UI、渲染、存档、网络、音频。
+引擎也不是应用：没有统一入口类或面向玩家的可执行程序；仓库中的 Demo 是开发和推演工具。
+
+## 目录
 
 | 目录 | 角色 |
 |---|---|
-| `rust/` | **引擎主实现** —— Rust 引擎 crate(零第三方依赖)与移植规约;新引擎特性在此首发 |
-| `games/ShadowEmpire.Bevy/` | **主游戏前端** —— 消费 `rust/sim`;后继游戏特性在此独走 |
-| `verify/` | **.NET 数据侧** —— 引擎的 C# 镜像与快速验证环:种子推演 / 世界线输出 / 机制测试 / 跨语言对拍(见 [verify/README](verify/README.md)) |
-| `ShadowEmpire.AiFramework/` | 调用方 C# LLM 库(既非引擎也非验证件,暂留根) |
+| `verify/` | **当前活跃的 C# sim 路径**：引擎实现、机制测试、快速推演与验证工具 |
+| `rust/` | Rust 版本的引擎实现及相关移植资料；保留独立维护，不作为当前 C# 快速测试的前置条件 |
+| `games/ShadowEmpire.Bevy/` | Rust/Bevy 游戏实验与调用方；游戏层逻辑不属于通用模拟内核 |
+| `ShadowEmpire.AiFramework/` | 调用方 C# LLM 库（既非引擎也非验证件，暂留根目录） |
 | `docs/engine/` | 引擎开发文档集 |
-| `site/` | 教学文档(VitePress):`cd site && npm install && npm run dev` |
+| `site/` | 教学文档（VitePress）：`cd site && npm install && npm run dev` |
 
-**维护策略**(2026-10 起;2026-12-10 曾归档 C# 侧,**2026-12-12 起恢复维护**):
+## 当前开发与维护约定
 
-- **引擎以 Rust 为基准**:`rust/sim` 是引擎主实现,引擎语义、正确性与性能结论以它为准;
-  `verify/ShadowEmpire.Sim`(C# 镜像)恢复两侧同步维护 —— 引擎算法改动先改 Rust、
-  再镜像 C#,两侧测试全绿(C# benchmark 仍不属于当前 Rust 性能基线)。
-- **.NET 侧做数据推演与数据测试**:同种子世界推演与世界史逐条对拍、天气时间线输出
-  (`--verify` / `--climate`)、机制测试与跨语言黄金向量对拍
-  (向量由 `verify/ParityDump` 采样生成,算法变更后两侧同步改再重生成)。
-  选 .NET 做这件事是因为它**快**:build/test 秒级,推演与对拍环跑得快。
-- **游戏层 Rust 独走**:后继游戏特性只落 `games/ShadowEmpire.Bevy`;
-  `verify/ShadowEmpire.WarCore`(界河)冻结,仅作气候跨语言 golden 的生成器。
+- **C# 优先满足快速迭代**：引擎机制开发、日常构建、测试、种子推演和问题定位，以 `verify/` 下的 C# sim 为当前执行路径。
+- **不让 Rust 编译阻塞测试循环**：C# 改动可以独立构建和测试；除非某项工作明确涉及跨语言一致性，否则不要求同步修改 Rust，也不要求运行 Rust 构建。
+- **Rust 保留但不设为门禁**：`rust/` 仍在仓库中。是否同步某项机制、运行跨语言对拍或采纳 Rust 性能数据，由对应任务明确决定；不能把 Rust 构建成功作为 C# 日常开发的前置条件。
+- **游戏规则属于调用方**：通用引擎不内置 MONSTER 或其他具体游戏的势力、人物、地名、社会规则和决策逻辑。调用方负责注入影响解析、路径规划、AI 驱动和行动翻译等策略。
+- **C# 语言约束**：当前 C# 项目保持 C# 9（`LangVersion=9`、`Nullable=disable`、`TreatWarningsAsErrors=true`）；Rust 代码继续遵守其自身约束。
 
-## 硬约束(不得破,Rust 与 C# 两侧同守)
+## 引擎硬约束
 
-1. **零反向依赖**:引擎不得引用任何外部项目,不得出现具体势力名 / 人名 / 地名,不得硬编码数据路径。
-2. **唯一随机源**:随机只能走 `SimRNG`/`SimRng`;源码中禁止出现 `new Random(`。
-3. **append-only 世界史**:发生过的事实只增不改;在途消息是世界史的投影,不是独立队列。
-4. **判定权在调用方**:`ImpactResolver` / `RoutePlanner` / `AiDriver` / `ActionTranslator` / `TargetLookup` / `StrategicScheduler` / `StrategicCadence` 一律必须注入,引擎不提供默认实现。
-5. **不静默降级**:缺配置、缺渠道表、重复注册、重复入队一律报错。
-6. **可复现排序**:任何跨主体 / 跨事件的迭代顺序都必须显式稳定排序。
-7. C# 镜像实现语言上限 **C# 9**(`LangVersion=9`,`Nullable=disable`,`TreatWarningsAsErrors=true`);Rust 侧 `#![forbid(unsafe_code)]`、零第三方依赖。
+1. **零反向依赖**：引擎不得引用具体游戏项目，不得出现具体势力名 / 人名 / 地名，不得硬编码游戏数据路径。
+2. **唯一随机源**：随机只能走引擎提供的 `SimRNG` / `SimRng`；禁止绕过统一随机源创建随机实例。
+3. **append-only 世界史**：发生过的事实只增不改；在途消息是世界史的投影，不是独立事实源。
+4. **判定权在调用方**：影响解析、路径规划、AI 驱动、行动翻译、目标查找和战略调度等策略由调用方注入；引擎不擅自提供游戏专属默认规则。
+5. **不静默降级**：缺配置、缺渠道表、重复注册、重复入队等非法状态必须显式报错。
+6. **可复现排序**：任何跨主体 / 跨事件的迭代顺序都必须显式稳定排序。
 
-编码标准与架构约束的完整入口见 [CLAUDE.md](CLAUDE.md);引擎说明见 `docs/engine/README.md` 与 `docs/engine/build-and-testing.md`。
+编码标准与架构约束见 [CLAUDE.md](CLAUDE.md)；引擎说明见 [docs/engine/README.md](docs/engine/README.md) 与 [docs/engine/build-and-testing.md](docs/engine/build-and-testing.md)。
 
-## 构建
+## 构建与测试
+
+### 当前快速开发路径：C#
+
+以下命令在仓库根目录执行，不依赖 Rust 编译：
 
 ```bash
-# Rust 主实现
-cargo test --manifest-path rust/Cargo.toml        # 引擎测试 + C# 黄金向量逐位对拍
-cargo test --manifest-path games/ShadowEmpire.Bevy/Cargo.toml   # 游戏层(含跨语言气候 golden)
-
-# .NET 数据侧(C# 镜像与快速验证环,2026-12-12 恢复维护)
 dotnet build verify/ShadowEmpire.Sim.sln
 dotnet test  verify/ShadowEmpire.Sim.sln
-dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --verify    # 界河双跑推演对拍
-dotnet run --project verify/ParityDump                             # 重新生成黄金向量(由 C# 侧采样)
+
+# 示例推演与验证
+dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --verify
+dotnet run --project verify/ShadowEmpire.Demo.WarMap -- --climate
+
+# 重新生成跨语言黄金向量（仅在明确进行跨语言一致性工作时需要）
+dotnet run --project verify/ParityDump
 ```
 
-**Bevy 前端最小装配样板**见 [games/ShadowEmpire.Bevy](games/ShadowEmpire.Bevy/README.md) ——
-演示引擎状态怎么进 Bevy(`NonSendMut` 非 Send 资源)、判定权怎么留在游戏侧、
-以及「看见 ≠ 知道」的消息机制。移植规约、C#↔Rust 映射表与显式差异清单见
-[rust/PORTING.md](rust/PORTING.md)。
+### Rust 路径（独立使用）
+
+```bash
+cargo test --manifest-path rust/Cargo.toml
+cargo test --manifest-path games/ShadowEmpire.Bevy/Cargo.toml
+```
+
+Rust 命令不属于当前 C# 快速开发与测试的必经步骤。跨语言对拍应由明确的兼容性任务触发，而不是默认加入每次 C# 迭代。
+
+**Bevy 前端样板**见 [games/ShadowEmpire.Bevy](games/ShadowEmpire.Bevy/README.md)。Rust 移植资料见 [rust/PORTING.md](rust/PORTING.md)。
 
 ## 数据
 
-**本仓库不含任何游戏数据。** seed / tuning / schema 由调用方提供,通过 `IGameDataPaths` 注入。
+**本仓库不含任何游戏数据。** seed / tuning / schema 由调用方提供，通过数据路径接口注入。
