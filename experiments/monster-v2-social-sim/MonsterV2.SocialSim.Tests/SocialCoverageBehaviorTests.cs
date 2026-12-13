@@ -84,8 +84,9 @@ public class SocialCoverageBehaviorTests
         CaPhase.Run(state);
     }
 
-    private static int EligibleNow(SimState state, CollectiveActor ca) =>
-        state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
+    private static int CoverageLimit(Organizer organizer) =>
+        SocialCoverageModel.ReachCount(organizer.SocialCoverageBaseCohortCount
+            ?? throw new InvalidOperationException("CA 首次有效联络后必须固定覆盖基数"), organizer.SocialCoverageRate);
 
     /// <summary>仍从未联络过、且有真实动因与信息的存活子组数（>0 说明停止联络不是意愿池枯竭）。</summary>
     private static int FreshWillingCount(SimState state, CollectiveActor ca) =>
@@ -102,8 +103,7 @@ public class SocialCoverageBehaviorTests
         var ca = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
         Assert.Equal("O-T0", ca.OrganizerId);
 
-        int initialEligible = EligibleNow(state, ca);
-        int generousLimit = SocialCoverageModel.ReachCount(initialEligible, RuralRate);
+        int generousLimit = CoverageLimit(organizer);
         Assert.True(generousLimit >= 2, $"场景前提：覆盖上限应大于单 Tick 预算才有累计过程（{generousLimit}）");
 
         // 累计推进：每 Tick 预算 = min(3, 覆盖余量)，跨 Tick 逐步逼近上限
@@ -122,7 +122,7 @@ public class SocialCoverageBehaviorTests
                 break;
             }
             if (organizer.CumulativeContactedCohortIds.Count ==
-                SocialCoverageModel.ReachCount(EligibleNow(state, ca), RuralRate))
+                CoverageLimit(organizer))
             {
                 stallTick = state.Tick; // eligible 缩小后上限收紧，同样视为触顶
                 break;
@@ -257,8 +257,7 @@ public class SocialCoverageBehaviorTests
             Assert.Equal(contacted + 3, ca.ContactedCohortIds.Count); // 每 Tick 恰好 +3，无累计钳制
             contacted = ca.ContactedCohortIds.Count;
         }
-        Assert.True(contacted > SocialCoverageModel.ReachCount(
-                EligibleNow(state, ca), RuralRate),
+        Assert.True(contacted > CoverageLimit(organizer),
             "无组织者时的累计联络可以超过任何覆盖率上限（保持 V0.2 行为）");
     }
 
@@ -272,8 +271,7 @@ public class SocialCoverageBehaviorTests
 
         // 组织者退出（不可用）但仍在册：其累计覆盖上限仍然约束该 CA
         organizer.Available = false;
-        int initialEligible = EligibleNow(state, ca);
-        int generousLimit = SocialCoverageModel.ReachCount(initialEligible, RuralRate);
+        int generousLimit = CoverageLimit(organizer);
         for (int i = 0; i < 12; i++)
         {
             SeedIntentsForAll(state);
@@ -282,7 +280,7 @@ public class SocialCoverageBehaviorTests
                 "组织者退出后，CA 联络仍不得突破其覆盖上限");
             if (FreshWillingCount(state, ca) > 0 &&
                 organizer.CumulativeContactedCohortIds.Count ==
-                SocialCoverageModel.ReachCount(EligibleNow(state, ca), RuralRate))
+                CoverageLimit(organizer))
                 break;
         }
         int atCap = organizer.CumulativeContactedCohortIds.Count;
@@ -301,7 +299,7 @@ public class SocialCoverageBehaviorTests
         CaPhase.Run(state);
         var ca1 = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
         for (int i = 0; i < 12 && organizer.CumulativeContactedCohortIds.Count <
-                 SocialCoverageModel.ReachCount(EligibleNow(state, ca1), RuralRate); i++)
+                 CoverageLimit(organizer); i++)
         {
             SeedIntentsForAll(state);
             AdvanceCaTick(state);
@@ -336,7 +334,7 @@ public class SocialCoverageBehaviorTests
         // CA-1 收尾，组织者释放；覆盖余量仍 > 0（区别于额度耗尽场景，预算非零是本测试前提）
         ca1.Status = CaStatus.Dissolved;
         organizer.LeadingCaId = null;
-        int remaining = SocialCoverageModel.ReachCount(EligibleNow(state, ca1), RuralRate) - contacted;
+        int remaining = CoverageLimit(organizer) - contacted;
         Assert.True(remaining > 0, $"场景前提：覆盖余量应仍有剩余（实际 {remaining}）");
 
         // 第二段：意愿池只含「成员已整块进入 CA-1 的来源子组」（已登记但人口为 0）与不存在的 id
