@@ -81,7 +81,7 @@ public static class CaPhase
             {
                 OrganizerId = state.NewOrganizerId(),
                 GroupType = SocialGroupType.RuralHousehold,
-                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, state.Rng),
+                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, state.CoverageRng),
                 RegionId = c.RegionId,
                 Stratum = c.Stratum,
                 SourceCohortId = c.CohortId,
@@ -206,34 +206,49 @@ public static class CaPhase
 
     /// <summary>
     /// 七步之⑤：组织者实际联络。从未联络过且有本目标意向的来源子组中，
-    /// 按意向人数降序（稳定排序）取前 contactCohortsPerTick 个建立联系并接纳加入。
+    /// 按意向人数降序（稳定排序）建立联系并接纳加入。每 Tick 联络数受 ContactCohortsPerTick
+    /// 与 SocialConnections 限制；有组织者时另受其覆盖率换算的累计上限约束
+    /// （按组织者整个模拟期间累计，跨 CA 不重置；无效联络对象不消耗名额）。
     /// 联络动作记录进 CA 历史与结构事件 —— 协调是逐子组建立的真实过程。
     /// </summary>
     private static int ContactAndJoin(SimState state, CollectiveActor ca, TickIntents intents, Organizer? organizer)
     {
         var cfg = state.Config.Organizer;
-        int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
-        int reachLimit = organizer is null ? cfg.ContactCohortsPerTick : SocialCoverageModel.ReachCount(eligibleCount, organizer.SocialCoverageRate);
-        int remainingReach = Math.Max(0, reachLimit - ca.ContactedCohortIds.Count);
-        int budget = organizer?.Available == true
-            ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, remainingReach))
-            : Math.Min(cfg.ContactCohortsPerTick, remainingReach); // 覆盖是该群体可触达的累计范围，不是每 Tick 重置的配额
+        int budget;
+        if (organizer is null)
+        {
+            // 无组织者：保持 V0.2 行为（每 Tick 配额），不受任何覆盖率约束
+            budget = cfg.ContactCohortsPerTick;
+        }
+        else
+        {
+            // 覆盖上限按组织者整个模拟期间累计记账（跨其先后牵头的所有 CA），不是每 Tick 重置的配额
+            int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
+            int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, organizer.SocialCoverageRate);
+            int remainingReach = Math.Max(0, reachLimit - organizer.CumulativeContactedCohortIds.Count);
+            budget = organizer.Available
+                ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, remainingReach))
+                : Math.Min(cfg.ContactCohortsPerTick, remainingReach); // 组织者退出后 CA 靠既有联系维持
+        }
 
         var willing = WillingCohorts(state, intents, ca.Objective)
             .Where(kv => !ca.ContactedCohortIds.Contains(kv.Key, StringComparer.Ordinal))
             .OrderByDescending(kv => kv.Value)
             .ThenBy(kv => kv.Key, StringComparer.Ordinal)
-            .Take(budget)
             .ToList();
 
         int joinersTotal = 0;
         foreach (var (originId, willingCount) in willing)
         {
-            ca.ContactedCohortIds.Add(originId);
+            if (budget <= 0) break;
             var origin = state.FindCohort(state.ResolveLineage(originId))
                          ?? state.FindCohort(originId);
-            if (origin is null || origin.PopulationCount <= 0 || origin.IsCaParticipant) continue;
+            if (origin is null || origin.PopulationCount <= 0 || origin.IsCaParticipant)
+                continue; // 无效联络对象：不记账、不消耗覆盖名额
 
+            budget -= 1;
+            ca.ContactedCohortIds.Add(originId);
+            organizer?.CumulativeContactedCohortIds.Add(origin.CohortId); // 按实际联络的存活子组累计
             int joiners = Math.Min(willingCount, origin.PopulationCount);
             var to = state.GetOrCreateCaCohort(ca, origin);
             CohortOps.MoveMembers(origin, to, joiners, $"加入 CA {ca.CaId}");
@@ -390,17 +405,22 @@ public static class CaPhase
             leader.SourceCohortId);
 
         // ⑤ 首批联络：意向最大的子组先建立联系并入伙（参与者整块分离；按意向人数降序）
+        // 覆盖上限按组织者累计记账（跨其先后牵头的所有 CA）；无效联络对象不记账、不消耗名额
         int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == leader.RegionId && c.PopulationCount > 0);
         int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, leader.SocialCoverageRate);
-        int budget = Math.Min(cfg.Organizer.ContactCohortsPerTick, Math.Min(leader.SocialConnections, reachLimit));
+        int remainingReach = Math.Max(0, reachLimit - leader.CumulativeContactedCohortIds.Count);
+        int budget = Math.Min(cfg.Organizer.ContactCohortsPerTick, Math.Min(leader.SocialConnections, remainingReach));
         foreach (var (originId, willingCount) in withGrievance
                      .OrderByDescending(kv => kv.Value)
                      .ThenBy(kv => kv.Key, StringComparer.Ordinal)
-                     .Take(budget))
+                     .ToList())
         {
-            ca.ContactedCohortIds.Add(originId);
+            if (budget <= 0) break;
             var origin = state.FindCohort(originId);
             if (origin is null || origin.PopulationCount <= 0) continue;
+            budget -= 1;
+            ca.ContactedCohortIds.Add(originId);
+            leader.CumulativeContactedCohortIds.Add(origin.CohortId);
             int n = Math.Min(willingCount, origin.PopulationCount);
             var to = state.GetOrCreateCaCohort(ca, origin);
             CohortOps.MoveMembers(origin, to, n, $"参与形成 {ca.CaId}");
