@@ -145,6 +145,8 @@ public sealed class SimState
             var org = new Organizer
             {
                 OrganizerId = NewOrganizerId(),
+                GroupType = SocialGroupType.RuralHousehold,
+                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, Rng),
                 RegionId = config.Scenario.RegionId,
                 Stratum = SimState.ParseStratum(seed.Stratum),
                 SourceCohortId = host.CohortId,
