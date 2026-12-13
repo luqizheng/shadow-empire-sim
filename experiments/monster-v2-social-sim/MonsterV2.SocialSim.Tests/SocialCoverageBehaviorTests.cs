@@ -328,6 +328,50 @@ public class SocialCoverageBehaviorTests
     }
 
     [Fact]
+    public void Serial_Leadership_Second_CA_Reuses_The_Fixed_Coverage_Base()
+    {
+        var (state, organizer, cfg) = MakeScene(rate: RuralRate, perTick: 3);
+        int eligibleBeforeFormation = state.Cohorts.Count(c =>
+            !c.IsCaParticipant && c.RegionId == cfg.Scenario.RegionId && c.PopulationCount > 0);
+
+        // 第一段：CA-1 形成并完成首批联络，覆盖基数固定为首次联络前的规模
+        SeedIntentsForAll(state);
+        CaPhase.Run(state);
+        var ca1 = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
+        Assert.Equal(eligibleBeforeFormation, organizer.SocialCoverageBaseCohortCount!.Value);
+        int fixedBase = organizer.SocialCoverageBaseCohortCount.Value;
+        int limit = CoverageLimit(organizer);
+
+        // CA-1 收尾（首批成员仍滞留其参与子组），组织者释放；此时可联络集合已小于固定基数
+        ca1.Status = CaStatus.Dissolved;
+        organizer.LeadingCaId = null;
+        Assert.True(
+            state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == cfg.Scenario.RegionId && c.PopulationCount > 0)
+            < fixedBase,
+            "场景前提：CA-1 首批成员转入后，当前可联络集合应小于固定基数");
+
+        // 第二段：覆盖余量尚存，同一组织者对未联络过的有效子组形成 CA-2 —— 基数不得按缩小后的集合重算
+        SeedIntentsForAll(state);
+        AdvanceCaTick(state);
+        Assert.Equal(2, state.Cas.Count);
+        var ca2 = state.Cas.First(c => c.CaId != ca1.CaId);
+        Assert.Equal("O-T0", ca2.OrganizerId);
+        Assert.True(ca2.ParticipantCount > 0, "第二个 CA 必须带首批有效联络形成，不得空转");
+        Assert.Equal(fixedBase, organizer.SocialCoverageBaseCohortCount);
+
+        // 跨两个 CA 的累计联络总数逼近固定基数换算的上限，且全程不得突破
+        for (int i = 0; i < 15 && organizer.CumulativeContactedCohortIds.Count < limit; i++)
+        {
+            SeedIntentsForAll(state);
+            AdvanceCaTick(state);
+            Assert.True(organizer.CumulativeContactedCohortIds.Count <= limit,
+                "跨 CA 的累计联络总数不得突破固定覆盖基数换算的上限");
+        }
+        Assert.Equal(limit, organizer.CumulativeContactedCohortIds.Count);
+        Assert.True(FreshWillingCount(state, ca2) > 0, "场景前提：触顶后 CA-2 仍有未联络的意愿子组");
+    }
+
+    [Fact]
     public void Invalid_Only_Initial_Contact_Sources_Do_Not_Form_Idle_CA()
     {
         var (state, organizer, _) = MakeScene(rate: RuralRate, perTick: 3);
@@ -343,6 +387,7 @@ public class SocialCoverageBehaviorTests
         organizer.LeadingCaId = null;
         int remaining = CoverageLimit(organizer) - contacted;
         Assert.True(remaining > 0, $"场景前提：覆盖余量应仍有剩余（实际 {remaining}）");
+        int baseBeforeBlockedAttempt = organizer.SocialCoverageBaseCohortCount!.Value;
 
         // 第二段：意愿池只含「成员已整块进入 CA-1 的来源子组」（已登记但人口为 0）与不存在的 id
         // 预算非零、但不存在任何有效首批联络对象 → 不得创建空转 CA
@@ -357,6 +402,8 @@ public class SocialCoverageBehaviorTests
         Assert.Equal(CaStatus.Dissolved, ca1.Status);
         Assert.Null(organizer.LeadingCaId);
         Assert.Equal(contacted, organizer.CumulativeContactedCohortIds.Count); // 无效对象不记账
+        // 被阻断的形成尝试不得改写已固定的覆盖基数（当前可联络集合已缩小，重算必然得到错误值）
+        Assert.Equal(baseBeforeBlockedAttempt, organizer.SocialCoverageBaseCohortCount);
     }
 
     [Fact]
@@ -370,5 +417,6 @@ public class SocialCoverageBehaviorTests
         Assert.Empty(state.Cas);
         Assert.Null(organizer.LeadingCaId);
         Assert.Empty(organizer.CumulativeContactedCohortIds);
+        Assert.Null(organizer.SocialCoverageBaseCohortCount); // 从未发生有效联络，不得固定覆盖基数
     }
 }
