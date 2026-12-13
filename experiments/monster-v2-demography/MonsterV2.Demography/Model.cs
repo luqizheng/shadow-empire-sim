@@ -17,7 +17,7 @@ namespace MonsterV2.Demography
         public double EventMortalityRate { get; set; } = 0;
         public SimulationMode Mode { get; set; } = SimulationMode.Deterministic;
         public int Seed { get; set; } = 1000;
-        public double[] BirthCoefficients { get; set; } =
+        public double[] BirthCoefficients { get; set; } = new double[]
         {
             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
             0.0107,0.0107,0.0107,0.0107,0.0107,
@@ -251,7 +251,10 @@ namespace MonsterV2.Demography
         {
             using (var writer = new StreamWriter(path, false, new UTF8Encoding(false)))
             {
-                writer.WriteLine("year,start_population,births,natural_deaths,event_deaths,birth_rate_per_1000,natural_death_rate_per_1000,event_death_rate_per_1000,net_growth_per_1000,end_population");
+                var header = new List<string> { "year", "start_population", "births", "natural_deaths", "event_deaths", "birth_rate_per_1000", "natural_death_rate_per_1000", "event_death_rate_per_1000", "net_growth_per_1000", "end_population" };
+                for (int age = 0; age < 95; age++) header.Add("age_" + age.ToString(CultureInfo.InvariantCulture));
+                header.Add("age_95_plus");
+                writer.WriteLine(string.Join(",", header));
                 foreach (var r in rows)
                 {
                     writer.WriteLine(string.Join(",", new[]
@@ -266,7 +269,7 @@ namespace MonsterV2.Demography
                         r.EventDeathRatePerThousand.ToString("R", CultureInfo.InvariantCulture),
                         r.NetGrowthPerThousand.ToString("R", CultureInfo.InvariantCulture),
                         r.EndPopulation.ToString("R", CultureInfo.InvariantCulture)
-                    }));
+                    }.Concat(r.AgePopulation.Select(x => x.ToString("R", CultureInfo.InvariantCulture)))));
                 }
             }
         }
