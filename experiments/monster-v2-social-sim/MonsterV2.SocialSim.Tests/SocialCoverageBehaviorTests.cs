@@ -107,7 +107,7 @@ public class SocialCoverageBehaviorTests
         Assert.Equal(eligibleBeforeFormation, organizer.SocialCoverageBaseCohortCount);
         Assert.True(state.Cohorts.Count(c =>
                 !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0)
-            < organizer.SocialCoverageBaseCohortCount,
+            < organizer.SocialCoverageBaseCohortCount!.Value,
             "首批成员转入 CA 后，当前可联络集合应缩小，但覆盖基数必须保持首次联络前的值");
 
         int generousLimit = CoverageLimit(organizer);
