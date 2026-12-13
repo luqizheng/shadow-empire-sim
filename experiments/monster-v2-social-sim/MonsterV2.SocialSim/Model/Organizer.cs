@@ -8,6 +8,8 @@ namespace MonsterV2.SocialSim.Model;
 public sealed class Organizer
 {
     public required string OrganizerId { get; init; }
+    public required SocialGroupType GroupType { get; init; }
+    public double SocialCoverageRate { get; init; }
     public required int RegionId { get; init; }
 
     /// <summary>来源阶层与来源子组（组织者始终带着出处，不代表整个阶层）。</summary>
