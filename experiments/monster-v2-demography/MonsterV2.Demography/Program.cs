@@ -12,6 +12,7 @@ internal static class Program
         {
             DemographyConfig config = new DemographyConfig();
             string? output = null;
+            string? jsonOutput = null;
             for (int i = 0; i < args.Length; i++)
             {
                 string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException("Missing value for " + args[i]);
@@ -24,9 +25,11 @@ internal static class Program
                     case "--seed": config.Seed = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--mode": config.Mode = Enum.Parse<SimulationMode>(Value(), true); break;
                     case "--output": output = Value(); break;
+                    case "--json-output": jsonOutput = Value(); break;
                     case "--help":
-                        Console.WriteLine("Usage: [--config path.json] --years N --curve 5|6|7 --event-rate 0.006 --mode Deterministic|Stochastic --seed N --output path.csv");
+                        Console.WriteLine("Usage: [--config path.json] --years N --curve 5|6|7 --event-rate 0.006 --mode Deterministic|Stochastic --seed N [--output path.csv] [--json-output path.json]");
                         Console.WriteLine("--config loads a complete JSON configuration (schemaVersion 1); flags given after it override individual fields.");
+                        Console.WriteLine("--output writes the CSV annual results; --json-output writes structured JSON results (schemaVersion 1).");
                         return 0;
                     default: throw new ArgumentException("Unknown argument: " + args[i]);
                 }
@@ -35,6 +38,7 @@ internal static class Program
             var model = new DemographyModel(config);
             var results = model.Run();
             if (output != null) CsvWriter.Write(output, results);
+            if (jsonOutput != null) JsonResultWriter.Write(jsonOutput, results, config);
             Console.WriteLine("year,population_millions,births,natural_deaths,event_deaths,birth_rate‰,natural_death_rate‰,net_growth‰");
             foreach (var r in results.Where(x => x.Year == 1 || x.Year == 10 || x.Year == 20 || x.Year == config.Years))
             {
