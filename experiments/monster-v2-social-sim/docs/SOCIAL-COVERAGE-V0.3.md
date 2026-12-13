@@ -33,7 +33,7 @@
 
 覆盖率在组织者创建时抽样一次并保存。抽样使用独立的覆盖率随机流（`SimState.CoverageRng`，由主种子 XOR 黄金比率常数派生），不消耗主随机流 `SimState.Rng`：覆盖率引入的额外抽样不得漂移 V0.2 已确认的全部随机轨迹（否则既有验收回归会随之翻转）。相同种子和相同消耗顺序下覆盖率仍然完全可复现。
 
-覆盖区间换算为该组织者可触达的 Cohort 数量上限；此上限是整个模拟期间的累计覆盖范围，不会每 Tick 重置，也不会在该组织者先后牵头多个 CA 时重置（累计按组织者记账，记录于 `Organizer.CumulativeContactedCohortIds`，按谱系解析后的实际子组去重）。每 Tick 的实际联络数量仍受既有 `ContactCohortsPerTick` 限制。原有 `SocialConnections` 继续作为额外联络能力上限。
+覆盖区间换算为该组织者可触达的 Cohort 数量上限。分母采用首次建立有效联络前的可联络 Cohort 基数，并在首次有效联络时固定（记录于 `Organizer.SocialCoverageBaseCohortCount`）；后续 Cohort 转入 CA、人口变化或组织者先后牵头多个 CA，均不重新计算分母。上限是整个模拟期间的累计覆盖范围，不会每 Tick 重置（累计按组织者记账，记录于 `Organizer.CumulativeContactedCohortIds`，按谱系解析后的实际子组去重）。每 Tick 的实际联络数量仍受既有 `ContactCohortsPerTick` 限制。原有 `SocialConnections` 继续作为额外联络能力上限。
 
 联络记账规则：
 - 无效联络对象（子组已消亡、人口为 0 或不存在）不记账、不消耗覆盖名额；
