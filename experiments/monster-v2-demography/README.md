@@ -28,6 +28,18 @@ dotnet run --project experiments/monster-v2-demography/MonsterV2.Demography -- -
 dotnet run --project experiments/monster-v2-demography/MonsterV2.Demography -- --years 30 --curve 7 --mode Stochastic --seed 1000 --output west7-seed1000.csv
 ```
 
+### 50 seeds 批量实验（临时统计工具）
+
+在 Windows PowerShell 中从仓库根目录运行：
+
+```powershell
+pwsh -File experiments/monster-v2-demography/scripts/run-50-seeds.ps1
+```
+
+默认执行 West 5/6/7 × 无事件/6‰ 事件死亡 × seeds 1000–1049，共 300 次 30 年模拟。每个 seed 的完整年龄队列 CSV 保存在 `artifacts/monster-v2-demography/50-seeds/`，并生成 `summary.csv` 与 `summary.json`（均值、样本标准差、P05/P95）。
+
+该脚本会先执行 Release build。它只是批量运行与汇总工具；**当前随机抽样仍是正态近似，汇总结果必须标注 PROVISIONAL，不能据此完成随机验收**。运行脚本前仍须先通过自动化测试。
+
 ## 结算定义
 
 每年顺序：
