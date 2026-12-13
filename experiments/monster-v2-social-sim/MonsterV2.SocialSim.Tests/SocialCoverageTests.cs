@@ -18,6 +18,14 @@ public class SocialCoverageTests
     }
 
     [Fact]
+    public void Every_Declared_Group_Type_Must_Be_Registered()
+    {
+        foreach (var type in Enum.GetValues<SocialGroupType>())
+            Assert.True(SocialCoverageModel.RangeFor(type).Max > SocialCoverageModel.RangeFor(type).Min,
+                $"群体类型 {type} 缺少有效覆盖区间");
+    }
+
+    [Fact]
     public void Unregistered_Group_Type_Fails_Instead_Of_Using_A_Default()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => SocialCoverageModel.RangeFor((SocialGroupType)999));
