@@ -63,7 +63,7 @@ namespace MonsterV2.Demography
         private readonly DemographyConfig _config;
         private readonly double[] _annualDeathRisk = new double[96];
         private readonly double[] _birthCoefficients;
-        private readonly DeterministicRandom _random;
+        private readonly Rng _rng;
         private double[] _population = new double[96];
 
         public DemographyModel(DemographyConfig config)
@@ -72,7 +72,7 @@ namespace MonsterV2.Demography
             _config.Validate();
             _birthCoefficients = new double[96];
             Array.Copy(_config.BirthCoefficients, _birthCoefficients, _config.BirthCoefficients.Length);
-            _random = new DeterministicRandom(_config.Seed);
+            _rng = new Rng(_config.Seed);
             BuildMortalityCurve();
             InitializePopulation();
         }
@@ -143,7 +143,7 @@ namespace MonsterV2.Demography
                 birthsExpected += _population[age] * _birthCoefficients[age];
 
             double births = _config.Mode == SimulationMode.Deterministic
-                ? birthsExpected : _random.Poisson(birthsExpected);
+                ? birthsExpected : Sampling.Poisson(_rng, birthsExpected);
 
             var survivorsByAge = new double[96];
             double naturalDeaths = 0;
@@ -152,7 +152,7 @@ namespace MonsterV2.Demography
                 double count = _population[age];
                 double risk = _annualDeathRisk[age];
                 double deaths = _config.Mode == SimulationMode.Deterministic
-                    ? count * risk : _random.BinomialApprox(count, risk);
+                    ? count * risk : Sampling.Binomial(_rng, count, risk);
                 deaths = Math.Max(0, Math.Min(count, deaths));
                 naturalDeaths += deaths;
                 survivorsByAge[age] = count - deaths;
@@ -163,7 +163,7 @@ namespace MonsterV2.Demography
             double postNatural = survivorsByAge.Sum();
             double eventDeaths = Math.Min(postNatural, eventBudget);
             if (_config.Mode == SimulationMode.Stochastic)
-                eventDeaths = _random.BinomialApprox(postNatural,
+                eventDeaths = Sampling.Binomial(_rng, postNatural,
                     postNatural <= 0 ? 0 : Math.Min(1, eventBudget / postNatural));
             double eventScale = postNatural <= 0 ? 0 : (postNatural - eventDeaths) / postNatural;
             for (int age = 0; age < survivorsByAge.Length; age++)
@@ -198,51 +198,6 @@ namespace MonsterV2.Demography
             var results = new List<YearResult>();
             for (int year = 1; year <= _config.Years; year++) results.Add(Step(year));
             return results;
-        }
-    }
-
-    // Small deterministic PRNG. Large-count binomial/Poisson draws use a normal approximation.
-    internal sealed class DeterministicRandom
-    {
-        private uint _state;
-        public DeterministicRandom(int seed) { _state = unchecked((uint)seed) + 0x9E3779B9u; }
-        private uint NextUInt()
-        {
-            unchecked
-            {
-                _state += 0x6D2B79F5u;
-                uint z = _state;
-                z = (z ^ (z >> 15)) * (z | 1);
-                z ^= z + (z ^ (z >> 7)) * (z | 61);
-                return z ^ (z >> 14);
-            }
-        }
-        private double Uniform() => (NextUInt() + 0.5) / 4294967296.0;
-        private double Normal()
-        {
-            double u1 = Math.Max(1e-15, Uniform());
-            double u2 = Uniform();
-            return Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
-        }
-        public double BinomialApprox(double n, double p)
-        {
-            if (n <= 0 || p <= 0) return 0;
-            if (p >= 1) return n;
-            double mean = n * p;
-            double variance = mean * (1 - p);
-            return Math.Max(0, Math.Min(n, Math.Round(mean + Math.Sqrt(variance) * Normal())));
-        }
-        public double Poisson(double lambda)
-        {
-            if (lambda <= 0) return 0;
-            if (lambda < 30)
-            {
-                double limit = Math.Exp(-lambda), product = 1;
-                int k = 0;
-                do { k++; product *= Uniform(); } while (product > limit);
-                return k - 1;
-            }
-            return Math.Max(0, Math.Round(lambda + Math.Sqrt(lambda) * Normal()));
         }
     }
 
