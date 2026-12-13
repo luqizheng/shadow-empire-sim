@@ -104,7 +104,7 @@ public class SocialCoverageBehaviorTests
         CaPhase.Run(state); // 第 0 Tick：形成 CA-1 并完成首批联络
         var ca = Assert.Single(state.Cas, c => c.Objective == CaObjectiveType.FoodRelief);
         Assert.Equal("O-T0", ca.OrganizerId);
-        Assert.Equal(eligibleBeforeFormation, organizer.SocialCoverageBaseCohortCount);
+        Assert.Equal(eligibleBeforeFormation, organizer.SocialCoverageBaseCohortCount!.Value);
         Assert.True(state.Cohorts.Count(c =>
                 !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0)
             < organizer.SocialCoverageBaseCohortCount!.Value,
