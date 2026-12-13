@@ -1,15 +1,15 @@
 # MONSTER V2 人口社会行为模拟器 — 测试报告（V0.2）
 
-- **分支 / 提交**: `monster/population-ca-sim-v0.2`（自 v0.1 @ `9ea4011` 演进）
+- **历史基线分支 / 提交**: `monster/population-ca-sim-v0.2`（原始 V0.2 基线，自 v0.1 @ `9ea4011` 演进）
 - **测试对象**: `MonsterV2.SocialSim.Tests`（xunit 2.9.2 / net10.0）
-- **运行日期**: 2026-12-12
+- **历史基线运行日期**: 2026-12-12
 - **环境**: Windows 10.0.26300 x64 · .NET SDK 11.0.100 · Microsoft.NET.Test.Sdk 17.11.1
 - **运行命令**:
   ```
   cd experiments/monster-v2-social-sim
   dotnet test MonsterV2.SocialSim.sln --logger "console;verbosity=normal"
   ```
-- **结果**: **28 个测试全部通过，0 个失败**（净耗时 1.26s）
+- **历史基线结果**: **28 个测试全部通过，0 个失败**（净耗时 1.26s）
 
 ## 审查修订分支验证（2026-12-13）
 
