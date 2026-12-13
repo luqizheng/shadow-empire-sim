@@ -293,7 +293,7 @@ public class SocialCoverageBehaviorTests
     }
 
     [Fact]
-    public void Serial_Leadership_Carries_Coverage_Across_Cas()
+    public void Serial_Leadership_Cannot_Form_Another_CA_After_Coverage_Is_Exhausted()
     {
         var (state, organizer, _) = MakeScene(rate: RuralRate, perTick: 3);
         // 第一段：把 CA-1 联络到覆盖上限
@@ -307,18 +307,31 @@ public class SocialCoverageBehaviorTests
             AdvanceCaTick(state);
         }
         int exhausted = organizer.CumulativeContactedCohortIds.Count;
+        Assert.True(exhausted > 0);
 
         // CA-1 收尾（模拟完成/解散），组织者释放
         ca1.Status = CaStatus.Dissolved;
         organizer.LeadingCaId = null;
 
-        // 第二段：同一组织者牵头新 CA —— 新 CA 自身记账为空，但覆盖余量为 0，不得再联络任何新子组
+        // 第二段：覆盖余量为 0，同一组织者不能再创建没有首批联络对象的空转 CA
         SeedIntentsForAll(state);
         AdvanceCaTick(state);
-        var ca2 = state.Cas.FirstOrDefault(c => c.CaId != ca1.CaId);
-        Assert.NotNull(ca2);
-        Assert.Equal("O-T0", ca2!.OrganizerId);
-        Assert.Empty(ca2.ContactedCohortIds); // 覆盖上限跨 CA 累计，不给新配额
+        Assert.Single(state.Cas);
+        Assert.Equal(CaStatus.Dissolved, ca1.Status);
+        Assert.Null(organizer.LeadingCaId);
         Assert.Equal(exhausted, organizer.CumulativeContactedCohortIds.Count);
+    }
+
+    [Fact]
+    public void Zero_Initial_Contact_Capacity_Does_Not_Form_CA()
+    {
+        var (state, organizer, _) = MakeScene(rate: RuralRate, connections: 0, perTick: 3);
+        SeedIntentsForAll(state);
+
+        CaPhase.Run(state);
+
+        Assert.Empty(state.Cas);
+        Assert.Null(organizer.LeadingCaId);
+        Assert.Empty(organizer.CumulativeContactedCohortIds);
     }
 }
