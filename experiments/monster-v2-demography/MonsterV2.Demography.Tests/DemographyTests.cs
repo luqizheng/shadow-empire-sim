@@ -91,6 +91,16 @@ namespace MonsterV2.Demography.Tests
                 new DemographyModel(new DemographyConfig { InitialPopulation = -1 }));
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new DemographyModel(new DemographyConfig { EventMortalityRate = 1 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DemographyModel(new DemographyConfig { InitialPopulation = double.PositiveInfinity }));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DemographyModel(new DemographyConfig { EventMortalityRate = double.NaN }));
+            Assert.Throws<ArgumentException>(() =>
+                new DemographyModel(new DemographyConfig
+                {
+                    BirthCoefficients = new[] { double.PositiveInfinity }
+                        .Concat(Enumerable.Repeat(0.0, 44)).ToArray()
+                }));
         }
     }
 }
