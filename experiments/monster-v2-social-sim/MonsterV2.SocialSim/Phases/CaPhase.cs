@@ -80,6 +80,8 @@ public static class CaPhase
             var organizer = new Organizer
             {
                 OrganizerId = state.NewOrganizerId(),
+                GroupType = SocialGroupType.RuralHousehold,
+                SocialCoverageRate = SocialCoverageModel.SampleRate(SocialGroupType.RuralHousehold, state.Rng),
                 RegionId = c.RegionId,
                 Stratum = c.Stratum,
                 SourceCohortId = c.CohortId,
@@ -210,9 +212,11 @@ public static class CaPhase
     private static int ContactAndJoin(SimState state, CollectiveActor ca, TickIntents intents, Organizer? organizer)
     {
         var cfg = state.Config.Organizer;
+        int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == ca.RegionId && c.PopulationCount > 0);
+        int reachLimit = organizer is null ? cfg.ContactCohortsPerTick : SocialCoverageModel.ReachCount(eligibleCount, organizer.SocialCoverageRate);
         int budget = organizer?.Available == true
-            ? Math.Min(cfg.ContactCohortsPerTick, organizer.SocialConnections)
-            : cfg.ContactCohortsPerTick; // 组织者退出后 CA 靠既有联系维持
+            ? Math.Min(cfg.ContactCohortsPerTick, Math.Min(organizer.SocialConnections, reachLimit))
+            : Math.Min(cfg.ContactCohortsPerTick, reachLimit); // 组织者退出后仅保留已建立的社会联系上限
 
         var willing = WillingCohorts(state, intents, ca.Objective)
             .Where(kv => !ca.ContactedCohortIds.Contains(kv.Key, StringComparer.Ordinal))
@@ -385,7 +389,9 @@ public static class CaPhase
             leader.SourceCohortId);
 
         // ⑤ 首批联络：意向最大的子组先建立联系并入伙（参与者整块分离；按意向人数降序）
-        int budget = Math.Min(cfg.Organizer.ContactCohortsPerTick, leader.SocialConnections);
+        int eligibleCount = state.Cohorts.Count(c => !c.IsCaParticipant && c.RegionId == leader.RegionId && c.PopulationCount > 0);
+        int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, leader.SocialCoverageRate);
+        int budget = Math.Min(cfg.Organizer.ContactCohortsPerTick, Math.Min(leader.SocialConnections, reachLimit));
         foreach (var (originId, willingCount) in withGrievance
                      .OrderByDescending(kv => kv.Value)
                      .ThenBy(kv => kv.Key, StringComparer.Ordinal)
