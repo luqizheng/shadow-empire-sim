@@ -351,8 +351,49 @@ public static class CaPhase
             return;
         }
 
+        // ⑤⑥⑦ 成立前置条件：首批至少有一个真实、有效且可联络的子组。
+        // 覆盖余量或联系能力为 0 时，不创建空转 CA。
+        if (!HasValidInitialContact(state, leader, withGrievance))
+        {
+            state.TickNotes.Add(
+                $"{ModelNames.DisplayName(objective)}：组织者 {leader.OrganizerId} 没有剩余覆盖额度或有效首批联络对象，未形成 CA。");
+            return;
+        }
+
         // ⑤⑥⑦ 成立：组织者确立，进入酝酿（协调强度按组织者能力逐 Tick 积累）
         FormCa(state, objective, leader, withGrievance);
+    }
+
+    /// <summary>
+    /// 新 CA 必须能在形成当 Tick 建立至少一条真实联系；没有首批有效联络时不创建空转 CA。
+    /// 这里的预算计算与 FormCa 的首批联络保持一致。
+    /// </summary>
+    private static bool HasValidInitialContact(
+        SimState state,
+        Organizer leader,
+        List<KeyValuePair<string, int>> withGrievance)
+    {
+        int eligibleCount = state.Cohorts.Count(c =>
+            !c.IsCaParticipant && c.RegionId == leader.RegionId && c.PopulationCount > 0);
+        int reachLimit = SocialCoverageModel.ReachCount(eligibleCount, leader.SocialCoverageRate);
+        int remainingReach = Math.Max(0, reachLimit - leader.CumulativeContactedCohortIds.Count);
+        int budget = Math.Min(
+            state.Config.Organizer.ContactCohortsPerTick,
+            Math.Min(leader.SocialConnections, remainingReach));
+        if (budget <= 0) return false;
+
+        return withGrievance
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .Any(kv =>
+            {
+                var origin = state.FindCohort(kv.Key);
+                return origin is not null
+                       && origin.RegionId == leader.RegionId
+                       && origin.PopulationCount > 0
+                       && !origin.IsCaParticipant
+                       && !leader.CumulativeContactedCohortIds.Contains(origin.CohortId);
+            });
     }
 
     /// <summary>② 的信息判定（供 TryFormCa 与测试使用）。</summary>
@@ -417,7 +458,10 @@ public static class CaPhase
         {
             if (budget <= 0) break;
             var origin = state.FindCohort(originId);
-            if (origin is null || origin.PopulationCount <= 0) continue;
+            if (origin is null || origin.RegionId != leader.RegionId
+                || origin.PopulationCount <= 0 || origin.IsCaParticipant
+                || leader.CumulativeContactedCohortIds.Contains(origin.CohortId))
+                continue;
             budget -= 1;
             ca.ContactedCohortIds.Add(originId);
             leader.CumulativeContactedCohortIds.Add(origin.CohortId);
