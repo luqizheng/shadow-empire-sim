@@ -10,6 +10,9 @@ public sealed class Organizer
     public required string OrganizerId { get; init; }
     public required SocialGroupType GroupType { get; init; }
     public double SocialCoverageRate { get; init; }
+
+    /// <summary>首次建立有效联络前的可联络 Cohort 基数；首次有效联络时固定，之后不随 CA 成员转移而变化。</summary>
+    public int? SocialCoverageBaseCohortCount { get; set; }
     public required int RegionId { get; init; }
 
     /// <summary>来源阶层与来源子组（组织者始终带着出处，不代表整个阶层）。</summary>
